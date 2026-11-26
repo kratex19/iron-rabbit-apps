@@ -1,0 +1,446 @@
+
+/**
+ * IRON RABBIT — HIERARCHY MODEL
+ *
+ * First isolated implementation of the ID-based hierarchy engine.
+ *
+ * IMPORTANT:
+ * - Does not modify the existing storage service.
+ * - Does not modify existing notes or category_path.
+ * - Permanent IDs must never change when items are renamed or moved.
+ * - All hierarchy changes return a new state; the caller persists it.
+ *
+ * Approved initial parent/child rules:
+ * M  -> SC
+ * SC -> L
+ * L  -> L, SL, BR
+ * SL -> SL
+ * BR -> L (starts a fresh L sequence)
+ */
+
+export const HIERARCHY_TYPES = Object.freeze({
+  MAIN: "M",
+  SUBCATEGORY: "SC",
+  LEVEL: "L",
+  SUBLEVEL: "SL",
+  BRANCH: "BR",
+});
+
+const TYPES = new Set(Object.values(HIERARCHY_TYPES));
+
+export class HierarchyError extends Error {
+  constructor(message, code = "HIERARCHY_ERROR") {
+    super(message);
+    this.name = "HierarchyError";
+    this.code = code;
+  }
+}
+
+function makeId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === "x" ? r : (r & 3) | 8).toString(16);
+  });
+}
+
+function timestamp() {
+  return new Date().toISOString();
+}
+
+function cloneState(state) {
+  return {
+    version: state.version,
+    root_ids: [...state.root_ids],
+    nodes: Object.fromEntries(
+      Object.entries(state.nodes).map(([id, node]) => [
+        id,
+        {
+          ...node,
+          children_ids: [...node.children_ids],
+          appearance: { ...node.appearance },
+          seo: { ...node.seo },
+          ecommerce: { ...node.ecommerce },
+        },
+      ])
+    ),
+  };
+}
+
+function getNode(state, id) {
+  const node = state.nodes[id];
+
+  if (!node) {
+    throw new HierarchyError(
+      `Hierarchy item not found: ${id}`,
+      "NODE_NOT_FOUND"
+    );
+  }
+
+  return node;
+}
+
+function allowedChildren(parentType) {
+  switch (parentType) {
+    case null:
+      return [HIERARCHY_TYPES.MAIN];
+    case "M":
+      return ["SC"];
+    case "SC":
+      return ["L"];
+    case "L":
+      return ["L", "SL", "BR"];
+    case "SL":
+      return ["SL"];
+    case "BR":
+      return ["L"];
+    default:
+      return [];
+  }
+}
+
+function validateParent(state, parentId, childType) {
+  if (!TYPES.has(childType)) {
+    throw new HierarchyError(
+      `Unknown hierarchy type: ${childType}`,
+      "INVALID_TYPE"
+    );
+  }
+
+  if (parentId == null) {
+    if (childType !== "M") {
+      throw new HierarchyError(
+        "Only Main Categories can be root items.",
+        "INVALID_ROOT"
+      );
+    }
+    return null;
+  }
+
+  const parent = getNode(state, parentId);
+
+  if (!allowedChildren(parent.type).includes(childType)) {
+    throw new HierarchyError(
+      `${childType} cannot be created beneath ${parent.type}.`,
+      "INVALID_PARENT"
+    );
+  }
+
+  return parent;
+}
+
+function renumberPositions(state, ids) {
+  ids.forEach((id, index) => {
+    state.nodes[id].position = index;
+  });
+}
+
+export function createEmptyHierarchy() {
+  return {
+    version: 1,
+    root_ids: [],
+    nodes: {},
+  };
+}
+
+/**
+ * Add a new hierarchy item.
+ * Returns a new state and leaves the original unchanged.
+ */
+export function addHierarchyNode(
+  state,
+  { type, name, parentId = null, position, id = makeId() }
+) {
+  const cleanName = typeof name === "string" ? name.trim() : "";
+
+  if (!cleanName) {
+    throw new HierarchyError("An item name is required.", "EMPTY_NAME");
+  }
+
+  if (state.nodes[id]) {
+    throw new HierarchyError("Duplicate permanent ID.", "DUPLICATE_ID");
+  }
+
+  const next = cloneState(state);
+  const parent = validateParent(next, parentId, type);
+  const siblings = parent ? parent.children_ids : next.root_ids;
+
+  const insertAt = Number.isInteger(position)
+    ? Math.max(0, Math.min(position, siblings.length))
+    : siblings.length;
+
+  const now = timestamp();
+
+  next.nodes[id] = {
+    id,
+    type,
+    name: cleanName,
+    parent_id: parentId,
+    children_ids: [],
+    position: insertAt,
+
+    accordion_open: false,
+    favorite: false,
+    pinned: false,
+
+    icon: null,
+    appearance: {},
+    description: "",
+
+    seo: {
+      slug: null,
+      canonical_url: null,
+      title: null,
+      description: null,
+      keywords: [],
+    },
+
+    ecommerce: {
+      enabled: false,
+      sku: null,
+      product_id: null,
+      attributes: {},
+    },
+
+    created_at: now,
+    updated_at: now,
+  };
+
+  siblings.splice(insertAt, 0, id);
+  renumberPositions(next, siblings);
+
+  return next;
+}
+
+/**
+ * Rename or update optional attributes.
+ * Permanent ID and item type cannot be changed here.
+ */
+export function updateHierarchyNode(state, id, changes) {
+  const current = getNode(state, id);
+  const next = cloneState(state);
+  const node = next.nodes[id];
+
+  if ("id" in changes && changes.id !== id) {
+    throw new HierarchyError(
+      "Permanent IDs cannot be changed.",
+      "IMMUTABLE_ID"
+    );
+  }
+
+  if ("type" in changes && changes.type !== current.type) {
+    throw new HierarchyError(
+      "Changing item type requires a migration.",
+      "IMMUTABLE_TYPE"
+    );
+  }
+
+  if ("name" in changes) {
+    const name = String(changes.name || "").trim();
+
+    if (!name) {
+      throw new HierarchyError("An item name is required.", "EMPTY_NAME");
+    }
+
+    node.name = name;
+  }
+
+  const fields = [
+    "accordion_open",
+    "favorite",
+    "pinned",
+    "icon",
+    "appearance",
+    "description",
+    "seo",
+    "ecommerce",
+  ];
+
+  fields.forEach(field => {
+    if (field in changes) {
+      const value = changes[field];
+
+      if (["appearance", "seo", "ecommerce"].includes(field)) {
+        node[field] = { ...node[field], ...value };
+      } else {
+        node[field] = value;
+      }
+    }
+  });
+
+  node.updated_at = timestamp();
+  return next;
+}
+
+/**
+ * Move an item while preserving its ID and all descendants.
+ */
+export function moveHierarchyNode(state, id, newParentId, position) {
+  const moving = getNode(state, id);
+
+  validateParent(state, newParentId, moving.type);
+
+  let cursor = newParentId;
+
+  while (cursor != null) {
+    if (cursor === id) {
+      throw new HierarchyError(
+        "An item cannot be moved beneath itself or its descendants.",
+        "HIERARCHY_CYCLE"
+      );
+    }
+
+    cursor = state.nodes[cursor]?.parent_id ?? null;
+  }
+
+  const next = cloneState(state);
+  const node = next.nodes[id];
+
+  const oldSiblings = node.parent_id == null
+    ? next.root_ids
+    : getNode(next, node.parent_id).children_ids;
+
+  oldSiblings.splice(oldSiblings.indexOf(id), 1);
+
+  const newParent = newParentId == null
+    ? null
+    : getNode(next, newParentId);
+
+  const newSiblings = newParent
+    ? newParent.children_ids
+    : next.root_ids;
+
+  const insertAt = Number.isInteger(position)
+    ? Math.max(0, Math.min(position, newSiblings.length))
+    : newSiblings.length;
+
+  node.parent_id = newParentId;
+  node.updated_at = timestamp();
+
+  newSiblings.splice(insertAt, 0, id);
+
+  renumberPositions(next, oldSiblings);
+  renumberPositions(next, newSiblings);
+
+  return next;
+}
+
+export function getHierarchyNode(state, id) {
+  const node = state.nodes[id];
+  return node ? { ...node } : null;
+}
+
+export function getHierarchyChildren(state, parentId = null) {
+  const ids = parentId == null
+    ? state.root_ids
+    : getNode(state, parentId).children_ids;
+
+  return ids.map(id => ({ ...state.nodes[id] }));
+}
+
+/**
+ * Calculate a display label.
+ * Display labels are derived; they are never permanent IDs or names.
+ */
+export function getHierarchyDisplayLabel(state, id) {
+  const node = getNode(state, id);
+
+  if (node.type === "M" || node.type === "SC" || node.type === "BR") {
+    return node.type;
+  }
+
+  const parent = node.parent_id == null
+    ? null
+    : getNode(state, node.parent_id);
+
+  const siblings = parent
+    ? parent.children_ids
+    : state.root_ids;
+
+  const sameTypeIndex = siblings
+    .slice(0, siblings.indexOf(id))
+    .filter(siblingId => state.nodes[siblingId].type === node.type)
+    .length;
+
+  if (node.type === "SL") {
+    return `SL${sameTypeIndex + 1}`;
+  }
+
+  if (node.type === "L") {
+    if (parent?.type === "SC" || parent?.type === "BR") {
+      return `L${sameTypeIndex + 1}`;
+    }
+
+    const parentLabel = parent
+      ? getHierarchyDisplayLabel(state, parent.id)
+      : "";
+
+    const match = /^L(\d+)$/.exec(parentLabel);
+
+    return match
+      ? `L${Number(match[1]) + 1}`
+      : `L${sameTypeIndex + 1}`;
+  }
+
+  return node.type;
+}
+
+/**
+ * Check parent/child consistency and detect missing references.
+ */
+export function validateHierarchy(state) {
+  const errors = [];
+
+  for (const rootId of state.root_ids) {
+    const root = state.nodes[rootId];
+
+    if (!root) {
+      errors.push(`Missing root: ${rootId}`);
+    } else if (root.parent_id !== null) {
+      errors.push(`Root has a parent: ${rootId}`);
+    }
+  }
+
+  for (const [id, node] of Object.entries(state.nodes)) {
+    if (id !== node.id) {
+      errors.push(`Node ID mismatch: ${id}`);
+    }
+
+    for (const childId of node.children_ids) {
+      const child = state.nodes[childId];
+
+      if (!child) {
+        errors.push(`Missing child: ${childId}`);
+        continue;
+      }
+
+      if (child.parent_id !== id) {
+        errors.push(`Parent mismatch: ${childId}`);
+      }
+
+      if (!allowedChildren(node.type).includes(child.type)) {
+        errors.push(`Invalid child type: ${childId}`);
+      }
+    }
+
+    if (node.parent_id != null) {
+      const parent = state.nodes[node.parent_id];
+
+      if (!parent) {
+        errors.push(`Missing parent: ${id}`);
+      } else if (!parent.children_ids.includes(id)) {
+        errors.push(`Parent does not reference child: ${id}`);
+      }
+    } else if (!state.root_ids.includes(id)) {
+      errors.push(`Orphan root: ${id}`);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
