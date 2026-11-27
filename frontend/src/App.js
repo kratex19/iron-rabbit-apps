@@ -1,3 +1,4 @@
+
 import React from "react";
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
 import { Toaster } from "sonner";
@@ -28,6 +29,7 @@ import Traffic from "./dashboard/pages/Traffic";
 import DashboardSettings from "./dashboard/pages/DashboardSettings";
 import { BackGuard } from "./hooks/useBackGuard";
 import GlobalFocusChip from "./components/GlobalFocusChip";
+import CategoryMigrationAuditScreen from "./hierarchy/CategoryMigrationAuditScreen";
 
 function NotFound() {
   return (
@@ -50,6 +52,14 @@ export default function App() {
         <Route path="/" element={<NotesApp />} />
         {/* Legacy alias so existing links keep working */}
         <Route path="/apps/iron-rabbit-notes/launch" element={<NotesApp />} />
+
+        {/* Development-only category migration audit; excluded from production builds */}
+        {process.env.NODE_ENV === "development" && (
+          <Route
+            path="/__dev/category-audit"
+            element={<CategoryMigrationAuditScreen />}
+          />
+        )}
 
         {/* Community Dashboard — admin-only, gated by ADMIN_TOKEN */}
         <Route path="/admin/community" element={<CommunityDashboard />} />
