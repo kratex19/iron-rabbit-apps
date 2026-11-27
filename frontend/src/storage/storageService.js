@@ -1,3 +1,4 @@
+
 // storage/storageService.js
 // Modular storage service - offline-first with future cloud sync support
 // All cloud functionality is isolated behind this interface
@@ -792,6 +793,15 @@ export const StorageService = {
    * Get the global category tree from settings
    * @returns {Promise<Object>} Category tree object
    */
+  /**
+   * Read the existing category tree without initializing default settings.
+   * Audit-only method: one direct read, with no writes or default creation.
+   */
+  async getCategoryTreeForAudit() {
+    const settings = await settingsStore.getItem('app_settings');
+    return settings?.category_tree || {};
+  },
+
   async getCategoryTree() {
     const settings = await this.getSettings();
     return settings?.category_tree || {};
