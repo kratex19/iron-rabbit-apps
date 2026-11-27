@@ -13,9 +13,9 @@
  */
 /**
  * Current parent/child rules:
- * M  -> SC, BR
+ * M  -> L, SC, BR
  * SC -> L, BR
- * L  -> L, SL, BR
+ * L  -> L, SL, SC, BR
  * SL -> SL, BR
  * BR -> M, SC, L, SL, BR
  *
@@ -95,11 +95,12 @@ function allowedChildren(parentType) {
     case null:
       return [HIERARCHY_TYPES.MAIN];
 
-    case "M":
-      return [
-        HIERARCHY_TYPES.SUBCATEGORY,
-        HIERARCHY_TYPES.BRANCH,
-      ];
+   case "M":
+  return [
+    HIERARCHY_TYPES.LEVEL,
+    HIERARCHY_TYPES.SUBCATEGORY,
+    HIERARCHY_TYPES.BRANCH,
+  ];
 
     case "SC":
       return [
@@ -107,12 +108,13 @@ function allowedChildren(parentType) {
         HIERARCHY_TYPES.BRANCH,
       ];
 
-    case "L":
-      return [
-        HIERARCHY_TYPES.LEVEL,
-        HIERARCHY_TYPES.SUBLEVEL,
-        HIERARCHY_TYPES.BRANCH,
-      ];
+  case "L":
+  return [
+    HIERARCHY_TYPES.LEVEL,
+    HIERARCHY_TYPES.SUBLEVEL,
+    HIERARCHY_TYPES.SUBCATEGORY,
+    HIERARCHY_TYPES.BRANCH,
+  ];
 
     case "SL":
       return [
