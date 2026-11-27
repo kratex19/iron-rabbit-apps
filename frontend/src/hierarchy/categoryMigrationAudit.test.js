@@ -7,7 +7,7 @@ describe("runCategoryMigrationAudit", () => {
     warn: jest.fn(),
   });
 
-  test("reads the notes and category tree and returns a clean summary", async () => {
+  test("uses the side-effect-free category-tree read and returns a clean summary", async () => {
     const storage = {
       getAllNotes: jest.fn().mockResolvedValue([
         {
@@ -16,7 +16,7 @@ describe("runCategoryMigrationAudit", () => {
           category_path: ["School Supplies", "Writing"],
         },
       ]),
-      getCategoryTree: jest.fn().mockResolvedValue({
+      getCategoryTreeForAudit: jest.fn().mockResolvedValue({
         "School Supplies": {
           id: "main-1",
           name: "School Supplies",
@@ -29,6 +29,9 @@ describe("runCategoryMigrationAudit", () => {
           },
         },
       }),
+      // The old method is deliberately present so the test can prove
+      // that the audit runner does not call it.
+      getCategoryTree: jest.fn(),
       saveNote: jest.fn(),
       saveSettings: jest.fn(),
       saveCategoryTree: jest.fn(),
@@ -38,7 +41,8 @@ describe("runCategoryMigrationAudit", () => {
     const result = await runCategoryMigrationAudit({ storage, logger });
 
     expect(storage.getAllNotes).toHaveBeenCalledTimes(1);
-    expect(storage.getCategoryTree).toHaveBeenCalledTimes(1);
+    expect(storage.getCategoryTreeForAudit).toHaveBeenCalledTimes(1);
+    expect(storage.getCategoryTree).not.toHaveBeenCalled();
     expect(result.summary.readOnly).toBe(true);
     expect(result.summary.safeToProceed).toBe(true);
     expect(result.summary.notes.total).toBe(1);
@@ -63,32 +67,43 @@ describe("runCategoryMigrationAudit", () => {
           category_path: ["Missing Category"],
         },
       ]),
-      getCategoryTree: jest.fn().mockResolvedValue({}),
+      getCategoryTreeForAudit: jest.fn().mockResolvedValue({}),
+      getCategoryTree: jest.fn(),
+      saveNote: jest.fn(),
+      saveSettings: jest.fn(),
+      saveCategoryTree: jest.fn(),
     };
     const logger = makeLogger();
 
     const result = await runCategoryMigrationAudit({ storage, logger });
 
+    expect(storage.getAllNotes).toHaveBeenCalledTimes(1);
+    expect(storage.getCategoryTreeForAudit).toHaveBeenCalledTimes(1);
+    expect(storage.getCategoryTree).not.toHaveBeenCalled();
     expect(result.summary.safeToProceed).toBe(false);
     expect(result.summary.notes.orphanedPaths).toBe(1);
     expect(result.summary.issues).toContain(
       "Some note category paths do not exist in the category tree."
     );
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(storage.saveNote).not.toHaveBeenCalled();
+    expect(storage.saveSettings).not.toHaveBeenCalled();
+    expect(storage.saveCategoryTree).not.toHaveBeenCalled();
   });
 
   test("rejects a storage adapter missing either required read method", async () => {
     await expect(
       runCategoryMigrationAudit({ storage: { getAllNotes: jest.fn() } })
     ).rejects.toThrow(
-      "Category audit requires getAllNotes() and getCategoryTree() read methods."
+      "Category audit requires getAllNotes() and getCategoryTreeForAudit() read methods."
     );
   });
 
   test("propagates storage read errors without hiding them", async () => {
     const storage = {
       getAllNotes: jest.fn().mockRejectedValue(new Error("IndexedDB unavailable")),
-      getCategoryTree: jest.fn().mockResolvedValue({}),
+      getCategoryTreeForAudit: jest.fn().mockResolvedValue({}),
+      getCategoryTree: jest.fn(),
     };
 
     await expect(
