@@ -5,6 +5,7 @@ import {
   createEmptyHierarchy,
   addHierarchyNode,
   moveHierarchyNode,
+  insertSubcategoryAfter,
   getHierarchyDisplayLabel,
   validateHierarchy,
 } from "./hierarchyModel";
@@ -23,22 +24,101 @@ const makeBasicHierarchy = () => {
   return state;
 };
 
-describe("Iron Rabbit hierarchy model — Branch requirements", () => {
-  test("a Subcategory can be created beneath a Level without moving existing children", () => {
+describe("Iron Rabbit hierarchy model — SC insertion requirements", () => {
+  test("SC insertion reparents the existing Level sequence and preserves IDs", () => {
+    let state = createEmptyHierarchy();
+
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.LEVEL, "Writing", "main", "l1");
+    state = add(state, T.LEVEL, "Pencils", "l1", "l2");
+    state = add(state, T.LEVEL, "#2 Lead", "l2", "l3");
+    state = add(state, T.LEVEL, "Yellow", "l3", "l4");
+    state = add(state, T.LEVEL, "Ticonderoga", "l4", "l5");
+
+    const originalIds = Object.keys(state.nodes).sort();
+
+    state = insertSubcategoryAfter(state, "l2", {
+      id: "standard-pencils",
+      name: "Standard Pencils",
+    });
+
+    expect(state.nodes["standard-pencils"].parent_id).toBe("l2");
+    expect(state.nodes.l3.parent_id).toBe("standard-pencils");
+    expect(state.nodes.l4.parent_id).toBe("l3");
+    expect(state.nodes.l5.parent_id).toBe("l4");
+
+    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L2");
+    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L3");
+
+    expect(Object.keys(state.nodes).sort()).toEqual(
+      [...originalIds, "standard-pencils"].sort()
+    );
+
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("SC insertion preserves independent Branches and existing Subcategories", () => {
     let state = createEmptyHierarchy();
 
     state = add(state, T.MAIN, "Main", null, "main");
     state = add(state, T.LEVEL, "Level 1", "main", "l1");
     state = add(state, T.LEVEL, "Level 2", "l1", "l2");
+    state = add(state, T.BRANCH, "Independent Branch", "l2", "branch");
+    state = add(state, T.SUBCATEGORY, "Existing SC", "l2", "existing-sc");
 
-    state = add(state, T.SUBCATEGORY, "New Subcategory", "l1", "new-sc");
+    state = insertSubcategoryAfter(state, "l2", {
+      id: "new-sc",
+      name: "New SC",
+    });
 
-    expect(state.nodes["new-sc"].parent_id).toBe("l1");
-    expect(state.nodes.l2.parent_id).toBe("l1");
-    expect(state.nodes.l1.children_ids).toEqual(["l2", "new-sc"]);
+    expect(state.nodes.branch.parent_id).toBe("l2");
+    expect(state.nodes["existing-sc"].parent_id).toBe("l2");
+    expect(state.nodes["new-sc"].parent_id).toBe("l2");
+
+    expect(state.nodes.l2.children_ids).toEqual([
+      "branch",
+      "existing-sc",
+      "new-sc",
+    ]);
+
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
+  test("SC insertion works when the selected Level has no descendants", () => {
+    let state = createEmptyHierarchy();
+
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Level 1", "main", "l1");
+
+    state = insertSubcategoryAfter(state, "l1", {
+      id: "new-sc",
+      name: "New SC",
+    });
+
+    expect(state.nodes["new-sc"].parent_id).toBe("l1");
+    expect(state.nodes.l1.children_ids).toEqual(["new-sc"]);
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("failed SC insertion leaves the original hierarchy unchanged", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+
+    const originalSnapshot = JSON.stringify(state);
+
+    expect(() =>
+      insertSubcategoryAfter(state, "missing-level", {
+        id: "new-sc",
+        name: "New SC",
+      })
+    ).toThrow(HierarchyError);
+
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
+
+describe("Iron Rabbit hierarchy model — Branch requirements", () => {
   test("a Branch can be created beneath a Main Category", () => {
     let state = add(
       createEmptyHierarchy(),
@@ -227,7 +307,9 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
     expect(state.nodes["branch-sc"].parent_id).toBe("branch-main");
     expect(validateHierarchy(state).valid).toBe(true);
   });
+});
 
+describe("Iron Rabbit hierarchy model — Legacy compatibility", () => {
   test("a Main Category accepts its legacy Level sequence", () => {
     let state = add(
       createEmptyHierarchy(),
