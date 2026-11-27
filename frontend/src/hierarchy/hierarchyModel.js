@@ -10,13 +10,19 @@
  * - Permanent IDs must never change when items are renamed or moved.
  * - All hierarchy changes return a new state; the caller persists it.
  *
- * Approved initial parent/child rules:
- * M  -> SC
- * SC -> L
+
+/**
+ * Current parent/child rules:
+ * M  -> SC, BR
+ * SC -> L, BR
  * L  -> L, SL, BR
- * SL -> SL
- * BR -> L (starts a fresh L sequence)
+ * SL -> SL, BR
+ * BR -> M, SC, L, SL, BR
+ *
+ * Root items: M only.
+ * Branches support independent, recursively nested hierarchies.
  */
+
 
 export const HIERARCHY_TYPES = Object.freeze({
   MAIN: "M",
@@ -83,24 +89,51 @@ function getNode(state, id) {
   return node;
 }
 
+
 function allowedChildren(parentType) {
   switch (parentType) {
     case null:
       return [HIERARCHY_TYPES.MAIN];
+
     case "M":
-      return ["SC"];
+      return [
+        HIERARCHY_TYPES.SUBCATEGORY,
+        HIERARCHY_TYPES.BRANCH,
+      ];
+
     case "SC":
-      return ["L"];
+      return [
+        HIERARCHY_TYPES.LEVEL,
+        HIERARCHY_TYPES.BRANCH,
+      ];
+
     case "L":
-      return ["L", "SL", "BR"];
+      return [
+        HIERARCHY_TYPES.LEVEL,
+        HIERARCHY_TYPES.SUBLEVEL,
+        HIERARCHY_TYPES.BRANCH,
+      ];
+
     case "SL":
-      return ["SL"];
+      return [
+        HIERARCHY_TYPES.SUBLEVEL,
+        HIERARCHY_TYPES.BRANCH,
+      ];
+
     case "BR":
-      return ["L"];
+      return [
+        HIERARCHY_TYPES.MAIN,
+        HIERARCHY_TYPES.SUBCATEGORY,
+        HIERARCHY_TYPES.LEVEL,
+        HIERARCHY_TYPES.SUBLEVEL,
+        HIERARCHY_TYPES.BRANCH,
+      ];
+
     default:
       return [];
   }
 }
+
 
 function validateParent(state, parentId, childType) {
   if (!TYPES.has(childType)) {
