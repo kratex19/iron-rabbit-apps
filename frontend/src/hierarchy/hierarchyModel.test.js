@@ -24,6 +24,21 @@ const makeBasicHierarchy = () => {
 };
 
 describe("Iron Rabbit hierarchy model — Branch requirements", () => {
+  test("a Subcategory can be created beneath a Level without moving existing children", () => {
+    let state = createEmptyHierarchy();
+
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Level 1", "main", "l1");
+    state = add(state, T.LEVEL, "Level 2", "l1", "l2");
+
+    state = add(state, T.SUBCATEGORY, "New Subcategory", "l1", "new-sc");
+
+    expect(state.nodes["new-sc"].parent_id).toBe("l1");
+    expect(state.nodes.l2.parent_id).toBe("l1");
+    expect(state.nodes.l1.children_ids).toEqual(["l2", "new-sc"]);
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
   test("a Branch can be created beneath a Main Category", () => {
     let state = add(
       createEmptyHierarchy(),
@@ -213,8 +228,8 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
-  test("ordinary Main Category rules remain enforced outside Branches", () => {
-    const state = add(
+  test("a Main Category accepts its legacy Level sequence", () => {
+    let state = add(
       createEmptyHierarchy(),
       T.MAIN,
       "Main",
@@ -222,8 +237,17 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
       "main"
     );
 
+    state = add(state, T.LEVEL, "Level 1", "main", "l1");
+    state = add(state, T.LEVEL, "Level 2", "l1", "l2");
+
+    expect(state.nodes.l1.parent_id).toBe("main");
+    expect(state.nodes.l2.parent_id).toBe("l1");
+    expect(getHierarchyDisplayLabel(state, "l1")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "l2")).toBe("L2");
+    expect(validateHierarchy(state).valid).toBe(true);
+
     expect(() =>
-      add(state, T.LEVEL, "Invalid Level", "main", "bad-level")
+      add(state, T.SUBLEVEL, "Invalid direct Sublevel", "main", "bad-level")
     ).toThrow(HierarchyError);
   });
 
@@ -261,7 +285,7 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
     const originalNodeCount = Object.keys(original.nodes).length;
 
     expect(() =>
-      add(original, T.LEVEL, "Invalid", "main", "invalid")
+      add(original, T.SUBLEVEL, "Invalid", "main", "invalid")
     ).toThrow(HierarchyError);
 
     expect(Object.keys(original.nodes)).toHaveLength(originalNodeCount);
