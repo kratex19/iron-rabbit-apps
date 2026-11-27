@@ -7,6 +7,7 @@ on:
       - iron-rabbit-code-rewrite
     paths:
       - "frontend/src/hierarchy/**"
+      - "frontend/src/App.js"
       - "frontend/package.json"
       - "frontend/yarn.lock"
       - ".github/workflows/hierarchy-tests.yml"
