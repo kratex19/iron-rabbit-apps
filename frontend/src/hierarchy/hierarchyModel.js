@@ -10,7 +10,7 @@
  * - Permanent IDs must never change when items are renamed or moved.
  * - All hierarchy changes return a new state; the caller persists it.
  *
-
+ */
 /**
  * Current parent/child rules:
  * M  -> SC, BR
