@@ -251,6 +251,66 @@ export function addHierarchyNode(
 }
 
 /**
+ * Insert a Subcategory beneath a selected Level.
+ *
+ * Direct Level children of the selected Level are moved beneath the new
+ * Subcategory as one intact subtree. Their permanent IDs and all descendant
+ * relationships are preserved. Other direct children (Branches and existing
+ * Subcategories) remain attached to the selected Level.
+ *
+ * The operation is immutable: the supplied state is never modified.
+ */
+export function insertSubcategoryAfter(
+  state,
+  selectedLevelId,
+  { name, id = makeId() } = {}
+) {
+  const selectedLevel = getNode(state, selectedLevelId);
+
+  if (selectedLevel.type !== HIERARCHY_TYPES.LEVEL) {
+    throw new HierarchyError(
+      "A Subcategory can only be inserted beneath a Level.",
+      "INVALID_INSERTION_PARENT"
+    );
+  }
+
+  // addHierarchyNode performs name, duplicate-ID, and parent/child validation.
+  const next = addHierarchyNode(state, {
+    type: HIERARCHY_TYPES.SUBCATEGORY,
+    name,
+    parentId: selectedLevelId,
+    id,
+  });
+
+  const selected = getNode(next, selectedLevelId);
+  const subcategory = getNode(next, id);
+
+  // Move only direct Level children. Branches and existing Subcategories
+  // remain in place, and every moved Level keeps its own descendants.
+  const movedLevelIds = selected.children_ids.filter(
+    childId => next.nodes[childId].type === HIERARCHY_TYPES.LEVEL
+  );
+
+  selected.children_ids = selected.children_ids.filter(
+    childId => next.nodes[childId].type !== HIERARCHY_TYPES.LEVEL
+  );
+
+  subcategory.children_ids = [...movedLevelIds];
+
+  movedLevelIds.forEach((childId, index) => {
+    const child = getNode(next, childId);
+    child.parent_id = id;
+    child.position = index;
+    child.updated_at = timestamp();
+  });
+
+  renumberPositions(next, selected.children_ids);
+  selected.updated_at = timestamp();
+
+  return next;
+}
+
+/**
  * Rename or update optional attributes.
  * Permanent ID and item type cannot be changed here.
  */
