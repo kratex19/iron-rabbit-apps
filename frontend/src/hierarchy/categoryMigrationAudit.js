@@ -25,17 +25,18 @@ export async function runCategoryMigrationAudit({
   if (
     !storage ||
     typeof storage.getAllNotes !== "function" ||
-    typeof storage.getCategoryTree !== "function"
+    typeof storage.getCategoryTreeForAudit !== "function"
   ) {
     throw new Error(
-      "Category audit requires getAllNotes() and getCategoryTree() read methods."
+      "Category audit requires getAllNotes() and getCategoryTreeForAudit() read methods."
     );
   }
 
   // These are the only storage calls made by this runner.
+  // getCategoryTreeForAudit() performs a direct read and cannot initialize defaults.
   const [notes, categoryTree] = await Promise.all([
     storage.getAllNotes(),
-    storage.getCategoryTree(),
+    storage.getCategoryTreeForAudit(),
   ]);
 
   const report = analyzeCategoryMigration({ notes, categoryTree });
