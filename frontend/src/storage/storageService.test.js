@@ -1,34 +1,30 @@
-jest.mock("localforage", () => {
-  const mockStores = new Map();
-  const mockInstances = [];
-  const mockCreateInstance = jest.fn(({ storeName }) => {
-    if (!mockStores.has(storeName)) mockStores.set(storeName, new Map());
-    const data = mockStores.get(storeName);
-    const instance = {
-      storeName,
-      getItem: jest.fn(async (key) => data.has(key) ? data.get(key) : null),
-      setItem: jest.fn(async (key, value) => { data.set(key, value); return value; }),
-      removeItem: jest.fn(async (key) => data.delete(key)),
-      clear: jest.fn(async () => data.clear()),
-      iterate: jest.fn(async (callback) => {
-        for (const [key, value] of data.entries()) callback(value, key);
-      }),
-    };
-    mockInstances.push(instance);
-    return instance;
-  });
-  const mockLocalForage = {
-    createInstance: mockCreateInstance,
-    __stores: mockStores,
-    __instances: mockInstances,
+// Install a concrete module mock before loading the storage service.
+// Using jest.setMock avoids factory-hoisting / default-export interop ambiguity.
+const mockStores = new Map();
+const mockInstances = [];
+const mockCreateInstance = jest.fn(({ storeName }) => {
+  if (!mockStores.has(storeName)) mockStores.set(storeName, new Map());
+  const data = mockStores.get(storeName);
+  const instance = {
+    storeName,
+    getItem: jest.fn(async (key) => data.has(key) ? data.get(key) : null),
+    setItem: jest.fn(async (key, value) => { data.set(key, value); return value; }),
+    removeItem: jest.fn(async (key) => data.delete(key)),
+    clear: jest.fn(async () => data.clear()),
+    iterate: jest.fn(async (callback) => {
+      for (const [key, value] of data.entries()) callback(value, key);
+    }),
   };
-  // localforage is a CommonJS package. Returning the instance directly lets
-  // Babel's default-import interop wrap it consistently for both imports.
-  return mockLocalForage;
+  mockInstances.push(instance);
+  return instance;
 });
+const mockLocalForage = {
+  createInstance: mockCreateInstance,
+  __stores: mockStores,
+  __instances: mockInstances,
+};
+jest.setMock("localforage", mockLocalForage);
 
-// Load both modules only after the mock is registered. This guarantees the
-// storage service creates its six stores from the same mocked module instance.
 const localforage = require("localforage");
 const StorageService = require("./storageService").default;
 
