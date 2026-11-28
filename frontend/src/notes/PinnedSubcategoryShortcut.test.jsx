@@ -1,5 +1,11 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+
+// Keep this focused component test independent of Badge's app-wide alias imports.
+jest.mock("../components/ui/badge", () => ({
+  Badge: ({ children, ...props }) => React.createElement("span", props, children),
+}));
+
 import PinnedSubcategoryShortcut from "./PinnedSubcategoryShortcut";
 
 describe("PinnedSubcategoryShortcut", () => {
