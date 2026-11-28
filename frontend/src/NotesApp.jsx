@@ -68,7 +68,7 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
-import { getPinnedHierarchyOpenKeys } from "./notes/pinnedSubcategoryHelpers";
+import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import PhotoLightbox from "./components/PhotoLightbox";
@@ -2378,37 +2378,13 @@ export default function NotesApp() {
     for (const p of pinnedSubcategoryPaths) s.add(pinnedSubcategoryPathKey(p));
     return s;
   }, [pinnedSubcategoryPaths]);
-  // For each pinned path, gather all notes whose category_path starts
-  // with the pinned path (equal or deeper).
-  const pinnedSubcategoryBuckets = useMemo(() => {
-    if (pinnedSubcategoryPaths.length === 0) return [];
-    const buckets = pinnedSubcategoryPaths.map((path) => ({ path, notes: [] }));
-    const norm = (n) => {
-      const modern = Array.isArray(n?.category_path) ? n.category_path : null;
-      if (modern && modern.length > 0) return modern.map((s) => String(s || "").trim()).filter(Boolean);
-      return [n?.category, n?.subcategory].map((s) => String(s || "").trim()).filter(Boolean);
-    };
-    const startsWith = (p, prefix) => {
-      if (p.length < prefix.length) return false;
-      for (let i = 0; i < prefix.length; i++) if (p[i] !== prefix[i]) return false;
-      return true;
-    };
-    for (const n of processedNotes) {
-      const p = norm(n);
-      if (p.length < 2) continue;
-      // Attach note to the DEEPEST matching pinned bucket only, so a
-      // note nested under two pinned prefixes doesn't duplicate.
-      let bestIdx = -1;
-      let bestLen = -1;
-      for (let i = 0; i < buckets.length; i++) {
-        if (startsWith(p, buckets[i].path) && buckets[i].path.length > bestLen) {
-          bestIdx = i; bestLen = buckets[i].path.length;
-        }
-      }
-      if (bestIdx >= 0) buckets[bestIdx].notes.push(n);
-    }
-    return buckets;
-  }, [pinnedSubcategoryPaths, processedNotes]);
+  // Pinned shortcut counts are based on all active notes, not the current
+  // Home search/date/tag/path-filtered list. This keeps counts stable while
+  // the user browses other views.
+  const pinnedSubcategoryBuckets = useMemo(
+    () => getPinnedSubcategoryBuckets(pinnedSubcategoryPaths, notes),
+    [pinnedSubcategoryPaths, notes]
+  );
   const pinnedSubcategoryCount = pinnedSubcategoryBuckets.length;
 
   // Every unique tag across active notes — used for autocomplete in NoteModal
