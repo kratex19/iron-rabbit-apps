@@ -110,3 +110,61 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toBeNull();
   });
 });
+
+
+describe("legacy category migration isolation", () => {
+  test("migrates legacy note paths into settings without changing ID-based hierarchy data", async () => {
+    const hierarchyRecord = {
+      version: 1,
+      hierarchy: {
+        version: 1,
+        root_ids: ["new-main"],
+        nodes: { "new-main": { id: "new-main", type: "M", children_ids: [] } },
+      },
+      trash: [],
+    };
+
+    await StorageService.saveNote({
+      id: "legacy-note-1",
+      title: "Pencils",
+      category_path: ["School Supplies", "Writing", "Pencils"],
+    });
+    await StorageService.saveNote({
+      id: "legacy-note-2",
+      title: "Pens",
+      category_path: ["School Supplies", "Writing", "Pens"],
+    });
+    await StorageService.saveHierarchyData(hierarchyRecord);
+
+    await StorageService.migrateCategoryTree();
+
+    const legacyTree = await StorageService.getCategoryTree();
+    expect(legacyTree["School Supplies"].children.Writing.children).toHaveProperty("Pencils");
+    expect(legacyTree["School Supplies"].children.Writing.children).toHaveProperty("Pens");
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
+  });
+
+  test("does not overwrite an existing legacy category tree or ID-based hierarchy", async () => {
+    const existingLegacyTree = {
+      Home: { id: "legacy-home", name: "Home", children: {} },
+    };
+    const hierarchyRecord = {
+      version: 1,
+      hierarchy: { version: 1, root_ids: ["main-1"], nodes: {} },
+      trash: [],
+    };
+
+    await StorageService.saveSettings({ category_tree: existingLegacyTree });
+    await StorageService.saveHierarchyData(hierarchyRecord);
+    await StorageService.saveNote({
+      id: "legacy-note",
+      title: "Work item",
+      category_path: ["Work"],
+    });
+
+    await StorageService.migrateCategoryTree();
+
+    await expect(StorageService.getCategoryTree()).resolves.toEqual(existingLegacyTree);
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
+  });
+});
