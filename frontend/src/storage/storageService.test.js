@@ -27,8 +27,10 @@ jest.mock("localforage", () => {
   return mockLocalForage;
 });
 
-import localforage from "localforage";
-import StorageService from "./storageService";
+// Load both modules only after the mock is registered. This guarantees the
+// storage service creates its six stores from the same mocked module instance.
+const localforage = require("localforage");
+const StorageService = require("./storageService").default;
 
 describe("ID-based hierarchy storage", () => {
   beforeEach(() => {
