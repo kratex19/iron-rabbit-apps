@@ -1,4 +1,4 @@
-import { getVisibleSubcategoryBuckets } from "./pinnedSubcategoryHelpers";
+import { getVisibleSubcategoryBuckets, getPinnedHierarchyOpenKeys } from "./pinnedSubcategoryHelpers";
 
 describe("getVisibleSubcategoryBuckets", () => {
   const buckets = [
