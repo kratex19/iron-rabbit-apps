@@ -251,12 +251,11 @@ export function addHierarchyNode(
 }
 
 /**
- * Insert a Subcategory beneath a selected Level.
+ * Insert a Subcategory immediately after a selected Level.
  *
- * Direct Level children of the selected Level are moved beneath the new
- * Subcategory as one intact subtree. Their permanent IDs and all descendant
- * relationships are preserved. Other direct children (Branches and existing
- * Subcategories) remain attached to the selected Level.
+ * The new Subcategory becomes a direct child of the selected Level and is
+ * placed before its existing children. Existing Levels, Branches,
+ * Subcategories, descendants, parent relationships, and IDs are preserved.
  *
  * The operation is immutable: the supplied state is never modified.
  */
@@ -274,40 +273,46 @@ export function insertSubcategoryAfter(
     );
   }
 
-  // addHierarchyNode performs name, duplicate-ID, and parent/child validation.
-  const next = addHierarchyNode(state, {
+  return addHierarchyNode(state, {
     type: HIERARCHY_TYPES.SUBCATEGORY,
     name,
     parentId: selectedLevelId,
+    position: 0,
     id,
   });
+}
 
-  const selected = getNode(next, selectedLevelId);
-  const subcategory = getNode(next, id);
+/**
+ * Insert a Branch immediately after a selected Level.
+ *
+ * The new Branch becomes a direct child of the selected Level and is
+ * placed before its existing children. Existing Levels, Subcategories,
+ * Branches, descendants, parent relationships, and IDs are preserved.
+ *
+ * The Branch may subsequently contain its own independent hierarchy.
+ * The operation is immutable: the supplied state is never modified.
+ */
+export function insertBranchAfter(
+  state,
+  selectedLevelId,
+  { name, id = makeId() } = {}
+) {
+  const selectedLevel = getNode(state, selectedLevelId);
 
-  // Move only direct Level children. Branches and existing Subcategories
-  // remain in place, and every moved Level keeps its own descendants.
-  const movedLevelIds = selected.children_ids.filter(
-    childId => next.nodes[childId].type === HIERARCHY_TYPES.LEVEL
-  );
+  if (selectedLevel.type !== HIERARCHY_TYPES.LEVEL) {
+    throw new HierarchyError(
+      "A Branch can only be inserted beneath a Level.",
+      "INVALID_INSERTION_PARENT"
+    );
+  }
 
-  selected.children_ids = selected.children_ids.filter(
-    childId => next.nodes[childId].type !== HIERARCHY_TYPES.LEVEL
-  );
-
-  subcategory.children_ids = [...movedLevelIds];
-
-  movedLevelIds.forEach((childId, index) => {
-    const child = getNode(next, childId);
-    child.parent_id = id;
-    child.position = index;
-    child.updated_at = timestamp();
+  return addHierarchyNode(state, {
+    type: HIERARCHY_TYPES.BRANCH,
+    name,
+    parentId: selectedLevelId,
+    position: 0,
+    id,
   });
-
-  renumberPositions(next, selected.children_ids);
-  selected.updated_at = timestamp();
-
-  return next;
 }
 
 /**
