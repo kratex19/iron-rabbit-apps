@@ -4,6 +4,7 @@ import { Droppable, Draggable } from "@hello-pangea/dnd";
 import { Badge } from "@/components/ui/badge";
 import AccordionNoteItem from "./AccordionNoteItem";
 import HierarchyPathButton from "./HierarchyPathButton";
+import { getVisibleSubcategoryBuckets } from "./pinnedSubcategoryHelpers";
 
 /**
  * Extract the nested category path off a note. Prefers the modern
@@ -85,11 +86,10 @@ export default function NestedSubGroup(props) {
       if (!m.has(key)) m.set(key, []);
       m.get(key).push(n);
     }
-    // Filter out sub-buckets that are pinned — they render in the
-    // Green pinned-subcategories rail at the top of the page.
+    // Pinning adds a shortcut in the Green Pinned rail; it must not
+    // remove the subcategory from its original hierarchy position.
     const arr = Array.from(m.entries()).sort(([a], [b]) => a.localeCompare(b));
-    if (!pinnedSubKeys) return arr;
-    return arr.filter(([subLabel]) => !pinnedSubKeys.has(subcatPathKey([...fullPath, subLabel])));
+    return getVisibleSubcategoryBuckets(arr);
   }, [bucketNotes, depth, fullPath, pinnedSubKeys]);
 
   const alarmCount = bucketNotes.filter((n) => n.alarm?.enabled).length;
