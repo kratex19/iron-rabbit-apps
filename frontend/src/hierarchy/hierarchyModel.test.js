@@ -505,3 +505,77 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
     expect(JSON.stringify(original)).toBe(snapshot);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — validation and ID safeguards", () => {
+  const clone = state => JSON.parse(JSON.stringify(state));
+
+  test("validation detects a circular parent relationship", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.main.parent_id = "l2";
+    state.root_ids = [];
+
+    const result = validateHierarchy(state);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /cycle|circular/i.test(error))).toBe(true);
+  });
+
+  test("validation detects duplicate child references", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.main.children_ids.push("sc");
+
+    const result = validateHierarchy(state);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /duplicate child/i.test(error))).toBe(true);
+  });
+
+  test("validation detects duplicate root references", () => {
+    const state = makeBasicHierarchy();
+    state.root_ids.push("main");
+
+    const result = validateHierarchy(state);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /duplicate root/i.test(error))).toBe(true);
+  });
+
+  test("validation detects nodes disconnected from every root", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.detached = {
+      id: "detached",
+      type: T.LEVEL,
+      name: "Detached Level",
+      parent_id: null,
+      children_ids: [],
+    };
+
+    const result = validateHierarchy(state);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /orphan|unreachable|disconnected/i.test(error))).toBe(true);
+  });
+
+  test("validation reports malformed child collections without throwing", () => {
+    const state = clone(makeBasicHierarchy());
+    state.nodes.sc.children_ids = null;
+
+    expect(() => validateHierarchy(state)).not.toThrow();
+
+    const result = validateHierarchy(state);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /children_ids|child collection|malformed/i.test(error))).toBe(true);
+  });
+
+  test("validation detects nodes missing required identity or type fields", () => {
+    const state = clone(makeBasicHierarchy());
+    delete state.nodes.l2.id;
+    delete state.nodes.l2.type;
+
+    const result = validateHierarchy(state);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /node id mismatch|missing.*type|invalid.*type/i.test(error))).toBe(true);
+  });
+});
