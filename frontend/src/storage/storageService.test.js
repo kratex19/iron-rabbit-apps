@@ -1,10 +1,10 @@
-// Exercise the real localforage API with its in-memory driver. This keeps
+// Exercise the real localforage API with its localStorage driver provided by the Jest browser environment. This keeps
 // the tests isolated from browser storage while testing the actual service.
 const localforage = jest.requireActual("localforage");
 let StorageService;
 
 beforeAll(async () => {
-  await localforage.setDriver(localforage.MEMORY);
+  await localforage.setDriver(localforage.LOCALSTORAGE);
   StorageService = require("./storageService").default;
 });
 
