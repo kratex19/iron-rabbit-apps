@@ -1,46 +1,18 @@
-// Install a concrete module mock before loading the storage service.
-// Using jest.setMock avoids factory-hoisting / default-export interop ambiguity.
-const mockStores = new Map();
-const mockInstances = [];
-const mockCreateInstance = jest.fn(({ storeName }) => {
-  if (!mockStores.has(storeName)) mockStores.set(storeName, new Map());
-  const data = mockStores.get(storeName);
-  const instance = {
-    storeName,
-    getItem: jest.fn(async (key) => data.has(key) ? data.get(key) : null),
-    setItem: jest.fn(async (key, value) => { data.set(key, value); return value; }),
-    removeItem: jest.fn(async (key) => data.delete(key)),
-    clear: jest.fn(async () => data.clear()),
-    iterate: jest.fn(async (callback) => {
-      for (const [key, value] of data.entries()) callback(value, key);
-    }),
-  };
-  mockInstances.push(instance);
-  return instance;
-});
-const mockLocalForage = {
-  createInstance: mockCreateInstance,
-  __stores: mockStores,
-  __instances: mockInstances,
-};
-jest.setMock("localforage", mockLocalForage);
+// Exercise the real localforage API with its in-memory driver. This keeps
+// the tests isolated from browser storage while testing the actual service.
+const localforage = jest.requireActual("localforage");
+let StorageService;
 
-const localforage = require("localforage");
-const StorageService = require("./storageService").default;
+beforeAll(async () => {
+  await localforage.setDriver(localforage.MEMORY);
+  StorageService = require("./storageService").default;
+});
+
+beforeEach(async () => {
+  await StorageService.clearAllData();
+});
 
 describe("ID-based hierarchy storage", () => {
-  beforeEach(() => {
-    for (const store of localforage.__stores.values()) store.clear();
-  });
-
-  test("storage service and test use the same localforage mock instances", () => {
-    expect(localforage.createInstance).toHaveBeenCalledTimes(6);
-    expect(localforage.__instances.map((instance) => instance.storeName)).toEqual([
-      "notes", "settings", "templates", "files", "metadata", "hierarchy",
-    ]);
-    expect(localforage.__instances[5].getItem).toBeDefined();
-  });
-
   test("stores active hierarchy and Trash together as one record", async () => {
     const record = {
       version: 1,
