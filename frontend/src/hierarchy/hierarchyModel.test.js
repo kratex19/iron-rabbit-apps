@@ -686,7 +686,7 @@ describe("Iron Rabbit hierarchy model — Trash and restore safeguards", () => {
     expect(result.state.nodes["branch-l1"]).toBeUndefined();
     expect(result.trashEntry.root_id).toBe("branch");
     expect(Object.keys(result.trashEntry.nodes).sort()).toEqual([
-      "branch", "branch-main", "branch-l1", "branch-sc",
+      "branch", "branch-l1", "branch-main", "branch-sc",
     ]);
     expect(result.trashEntry.nodes["branch-main"].parent_id).toBe("branch");
     expect(result.trashEntry.nodes["branch-sc"].parent_id).toBe("branch-main");
@@ -720,7 +720,7 @@ describe("Iron Rabbit hierarchy model — Trash and restore safeguards", () => {
     const trashed = trashHierarchyNode(state, "first-branch");
     const restored = restoreHierarchyNode(trashed.state, trashed.trashEntry);
 
-    expect(restored.nodes.l1.children_ids).toEqual(["first-branch", "second-branch"]);
+    expect(restored.nodes.l1.children_ids).toEqual(["l2", "first-branch", "second-branch"]);
     expect(restored.nodes["first-branch"].parent_id).toBe("l1");
     expect(restored.nodes["branch-main"].parent_id).toBe("first-branch");
     expect(restored.nodes["branch-level"].parent_id).toBe("branch-main");
