@@ -4,7 +4,7 @@ import { Droppable, Draggable } from "@hello-pangea/dnd";
 import { Badge } from "@/components/ui/badge";
 import { NOTE_COLORS, getNoteColorStyle } from "./constants";
 import AccordionNoteItem from "./AccordionNoteItem";
-import NestedSubGroup, { encodeNestedDroppableId, subcatPathKey } from "./NestedSubGroup";
+import NestedSubGroup, { encodeNestedDroppableId } from "./NestedSubGroup";
 import AccordionBody from "../components/AccordionBody";
 import HierarchyPathButton from "./HierarchyPathButton";
 
@@ -63,12 +63,11 @@ export default function CategoryGroup({
       if (!m.has(key)) m.set(key, []);
       m.get(key).push(n);
     }
-    const arr = Array.from(m.entries()).sort(([a], [b]) => a.localeCompare(b));
-    // Filter out L1 subs that are pinned — they render in the Green
-    // pinned-subcategories rail at the top of the page.
-    if (!pinnedSubKeys) return arr;
-    return arr.filter(([subLabel]) => !pinnedSubKeys.has(subcatPathKey([category, subLabel])));
-  }, [children, hasNestedPaths, pinnedSubKeys, category]);
+    // Pinning creates a shortcut in the Green Pinned rail; it must not
+    // remove the subcategory from its original position in this hierarchy.
+    // Keep every bucket here; the rail is a separate shortcut view.
+    return Array.from(m.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [children, hasNestedPaths]);
   const directTopLevelNotes = useMemo(
     () => (hasNestedPaths ? children.filter((n) => getPath(n).length <= 1) : children),
     [children, hasNestedPaths]
