@@ -108,11 +108,23 @@ export default function NotesApp() {
   // Home only shows notes whose category_path starts with this prefix.
   // Fired from long-press on the blue tree icon in category rows.
   const [activePathFilter, setActivePathFilter] = useState(null);
+  const [pendingHierarchyScrollPath, setPendingHierarchyScrollPath] = useState(null);
   
   // Hierarchy Accordion Redesign — path restoration and highlight tracking
   // When returning from Edit Text, restore which accordions were open and scroll position
   const [hierarchyOpenPaths, setHierarchyOpenPaths] = useState(new Set());
   const [hierarchyScrollPosition, setHierarchyScrollPosition] = useState(0);
+  useEffect(() => {
+    if (!pendingHierarchyScrollPath) return;
+    const targetKey = pendingHierarchyScrollPath.join("\u241E");
+    const target = Array.from(document.querySelectorAll("[data-hierarchy-path]"))
+      .find((element) => element.getAttribute("data-hierarchy-path") === targetKey);
+    if (target && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    setPendingHierarchyScrollPath(null);
+  }, [pendingHierarchyScrollPath, activePathFilter, hierarchyOpenPaths]);
+
   const hierarchyScrollRef = useRef(null);
   
   // Track newly created items for animated border highlight
@@ -1088,6 +1100,7 @@ export default function NotesApp() {
       .filter(Boolean);
     if (clean.length === 0) return;
     setActivePathFilter(clean);
+    setPendingHierarchyScrollPath(clean);
     const openKeys = getPinnedHierarchyOpenKeys(clean);
     setHierarchyOpenPaths((prev) => new Set([...prev, ...openKeys]));
     haptic("milestone");
