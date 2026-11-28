@@ -1,8 +1,8 @@
 jest.mock("localforage", () => {
-  const stores = new Map();
-  const createInstance = ({ storeName }) => {
-    if (!stores.has(storeName)) stores.set(storeName, new Map());
-    const data = stores.get(storeName);
+  const mockStores = new Map();
+  const mockCreateInstance = ({ storeName }) => {
+    if (!mockStores.has(storeName)) mockStores.set(storeName, new Map());
+    const data = mockStores.get(storeName);
     return {
       getItem: jest.fn(async (key) => data.has(key) ? data.get(key) : null),
       setItem: jest.fn(async (key, value) => { data.set(key, value); return value; }),
@@ -13,7 +13,15 @@ jest.mock("localforage", () => {
       }),
     };
   };
-  return { createInstance, __stores: stores };
+  const mockLocalForage = {
+    createInstance: mockCreateInstance,
+    __stores: mockStores,
+  };
+  return {
+    __esModule: true,
+    default: mockLocalForage,
+    ...mockLocalForage,
+  };
 });
 
 import localforage from "localforage";
@@ -21,7 +29,7 @@ import StorageService from "./storageService";
 
 describe("ID-based hierarchy storage", () => {
   beforeEach(() => {
-    localforage.__stores.clear();
+    for (const store of localforage.__stores.values()) store.clear();
   });
 
   test("stores active hierarchy and Trash together as one record", async () => {
