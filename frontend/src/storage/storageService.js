@@ -814,14 +814,9 @@ export const StorageService = {
   // ========================================
   // Category Tree Methods
   // ========================================
-  // The category_tree represents the global hierarchy of categories
-  // independent of individual notes. Notes use category_path to indicate
-  // their location within this tree.
-  
-  /**
-   * Get the global category tree from settings
-   * @returns {Promise<Object>} Category tree object
-   */
+  // The category_tree represents the legacy global hierarchy.
+  // Notes continue to use category_path until the ID-based UI migration.
+
   // ========================================
   // ID-Based Hierarchy Storage
   // ========================================
