@@ -489,40 +489,84 @@ export function getHierarchyDisplayLabel(state, id) {
 }
 
 /**
- * Check parent/child consistency and detect missing references.
+ * Validate the complete hierarchy without throwing on malformed input.
+ * Checks IDs, root/child references, parent consistency, allowed types,
+ * duplicate references, and cycles. This function is read-only.
  */
 export function validateHierarchy(state) {
   const errors = [];
 
-  for (const rootId of state.root_ids) {
-    const root = state.nodes[rootId];
+  if (!state || typeof state !== "object") {
+    return { valid: false, errors: ["Invalid hierarchy state."] };
+  }
 
+  if (!Array.isArray(state.root_ids)) {
+    errors.push("Root IDs must be an array.");
+  }
+
+  if (!state.nodes || typeof state.nodes !== "object" || Array.isArray(state.nodes)) {
+    errors.push("Hierarchy nodes must be an object.");
+    return { valid: false, errors };
+  }
+
+  const rootIds = Array.isArray(state.root_ids) ? state.root_ids : [];
+  const rootSeen = new Set();
+
+  for (const rootId of rootIds) {
+    if (rootSeen.has(rootId)) {
+      errors.push(`Duplicate root reference: ${rootId}`);
+    }
+    rootSeen.add(rootId);
+
+    const root = state.nodes[rootId];
     if (!root) {
       errors.push(`Missing root: ${rootId}`);
-    } else if (root.parent_id !== null) {
+    } else if (root.parent_id != null) {
       errors.push(`Root has a parent: ${rootId}`);
+    } else if (root.type !== HIERARCHY_TYPES.MAIN) {
+      errors.push(`Invalid root type: ${rootId}`);
     }
   }
 
   for (const [id, node] of Object.entries(state.nodes)) {
+    if (!node || typeof node !== "object") {
+      errors.push(`Malformed node: ${id}`);
+      continue;
+    }
+
     if (id !== node.id) {
       errors.push(`Node ID mismatch: ${id}`);
     }
 
-    for (const childId of node.children_ids) {
-      const child = state.nodes[childId];
+    if (!TYPES.has(node.type)) {
+      errors.push(`Invalid node type: ${id}`);
+    }
 
-      if (!child) {
-        errors.push(`Missing child: ${childId}`);
-        continue;
-      }
+    if (!Array.isArray(node.children_ids)) {
+      errors.push(`Malformed child collection: ${id}`);
+    } else {
+      const childSeen = new Set();
 
-      if (child.parent_id !== id) {
-        errors.push(`Parent mismatch: ${childId}`);
-      }
+      for (const childId of node.children_ids) {
+        if (childSeen.has(childId)) {
+          errors.push(`Duplicate child reference: ${childId} in ${id}`);
+          continue;
+        }
+        childSeen.add(childId);
 
-      if (!allowedChildren(node.type).includes(child.type)) {
-        errors.push(`Invalid child type: ${childId}`);
+        const child = state.nodes[childId];
+        if (!child) {
+          errors.push(`Missing child: ${childId}`);
+          continue;
+        }
+
+        if (child.parent_id !== id) {
+          errors.push(`Parent mismatch: ${childId}`);
+        }
+
+        if (TYPES.has(node.type) && !allowedChildren(node.type).includes(child.type)) {
+          errors.push(`Invalid child type: ${childId}`);
+        }
       }
     }
 
@@ -531,12 +575,33 @@ export function validateHierarchy(state) {
 
       if (!parent) {
         errors.push(`Missing parent: ${id}`);
-      } else if (!parent.children_ids.includes(id)) {
+      } else if (!Array.isArray(parent.children_ids) || !parent.children_ids.includes(id)) {
         errors.push(`Parent does not reference child: ${id}`);
       }
-    } else if (!state.root_ids.includes(id)) {
+    } else if (!rootSeen.has(id)) {
       errors.push(`Orphan root: ${id}`);
     }
+  }
+
+  // Walk parent pointers independently of child arrays so malformed or
+  // incomplete child references cannot conceal a circular relationship.
+  const completed = new Set();
+  for (const startId of Object.keys(state.nodes)) {
+    if (completed.has(startId)) continue;
+
+    const path = new Set();
+    let cursor = startId;
+
+    while (cursor != null && state.nodes[cursor] && !completed.has(cursor)) {
+      if (path.has(cursor)) {
+        errors.push(`Circular parent relationship detected at: ${cursor}`);
+        break;
+      }
+      path.add(cursor);
+      cursor = state.nodes[cursor].parent_id ?? null;
+    }
+
+    path.forEach(id => completed.add(id));
   }
 
   return {
