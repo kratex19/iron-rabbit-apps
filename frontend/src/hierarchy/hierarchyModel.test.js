@@ -5,6 +5,8 @@ import {
   createEmptyHierarchy,
   addHierarchyNode,
   moveHierarchyNode,
+  trashHierarchyNode,
+  restoreHierarchyNode,
   insertSubcategoryAfter,
   insertBranchAfter,
   getHierarchyDisplayLabel,
@@ -661,6 +663,102 @@ describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
     const snapshot = JSON.stringify(state);
 
     expect(() => moveHierarchyNode(state, "l2", "l1", 0)).toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(snapshot);
+  });
+});
+
+
+describe("Iron Rabbit hierarchy model — Trash and restore safeguards", () => {
+  test("trashing a parent preserves its complete subtree and every permanent ID", () => {
+    let state = makeBasicHierarchy();
+    state = add(state, T.BRANCH, "Branch", "l1", "branch");
+    state = add(state, T.MAIN, "Branch Main", "branch", "branch-main");
+    state = add(state, T.SUBCATEGORY, "Branch SC", "branch-main", "branch-sc");
+    state = add(state, T.LEVEL, "Branch L1", "branch-sc", "branch-l1");
+    const originalSnapshot = JSON.stringify(state);
+
+    const result = trashHierarchyNode(state, "branch");
+
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+    expect(result.state.nodes.branch).toBeUndefined();
+    expect(result.state.nodes["branch-main"]).toBeUndefined();
+    expect(result.state.nodes["branch-sc"]).toBeUndefined();
+    expect(result.state.nodes["branch-l1"]).toBeUndefined();
+    expect(result.trashEntry.root_id).toBe("branch");
+    expect(Object.keys(result.trashEntry.nodes).sort()).toEqual([
+      "branch", "branch-main", "branch-l1", "branch-sc",
+    ]);
+    expect(result.trashEntry.nodes["branch-main"].parent_id).toBe("branch");
+    expect(result.trashEntry.nodes["branch-sc"].parent_id).toBe("branch-main");
+    expect(result.trashEntry.nodes["branch-l1"].parent_id).toBe("branch-sc");
+    expect(validateHierarchy(result.state).valid).toBe(true);
+  });
+
+  test("trashing a node removes only that node and preserves sibling order", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "First", "main", "first");
+    state = add(state, T.SUBCATEGORY, "Second", "main", "second");
+    state = add(state, T.SUBCATEGORY, "Third", "main", "third");
+
+    const result = trashHierarchyNode(state, "second");
+
+    expect(result.state.nodes.main.children_ids).toEqual(["first", "third"]);
+    expect(result.state.nodes.first.position).toBe(0);
+    expect(result.state.nodes.third.position).toBe(1);
+    expect(Object.keys(result.trashEntry.nodes)).toEqual(["second"]);
+    expect(validateHierarchy(result.state).valid).toBe(true);
+  });
+
+  test("restoring a trashed subtree returns it to its original position", () => {
+    let state = makeBasicHierarchy();
+    state = add(state, T.BRANCH, "First Branch", "l1", "first-branch");
+    state = add(state, T.BRANCH, "Second Branch", "l1", "second-branch");
+    state = add(state, T.MAIN, "Branch Main", "first-branch", "branch-main");
+    state = add(state, T.LEVEL, "Branch Level", "branch-main", "branch-level");
+
+    const trashed = trashHierarchyNode(state, "first-branch");
+    const restored = restoreHierarchyNode(trashed.state, trashed.trashEntry);
+
+    expect(restored.nodes.l1.children_ids).toEqual(["first-branch", "second-branch"]);
+    expect(restored.nodes["first-branch"].parent_id).toBe("l1");
+    expect(restored.nodes["branch-main"].parent_id).toBe("first-branch");
+    expect(restored.nodes["branch-level"].parent_id).toBe("branch-main");
+    expect(validateHierarchy(restored).valid).toBe(true);
+  });
+
+  test("restore rejects an ID collision without partially changing the state", () => {
+    const state = makeBasicHierarchy();
+    const trashed = trashHierarchyNode(
+      add(state, T.BRANCH, "Branch", "l1", "branch"),
+      "branch"
+    );
+    const conflicting = add(trashed.state, T.BRANCH, "Replacement", "l1", "branch");
+    const snapshot = JSON.stringify(conflicting);
+
+    expect(() => restoreHierarchyNode(conflicting, trashed.trashEntry)).toThrow(HierarchyError);
+    expect(JSON.stringify(conflicting)).toBe(snapshot);
+  });
+
+  test("restore rejects a missing original parent without partial restoration", () => {
+    const state = makeBasicHierarchy();
+    const trashed = trashHierarchyNode(
+      add(state, T.BRANCH, "Branch", "l1", "branch"),
+      "branch"
+    );
+    const parentTrashed = trashHierarchyNode(trashed.state, "main");
+    const snapshot = JSON.stringify(parentTrashed.state);
+
+    expect(() => restoreHierarchyNode(parentTrashed.state, trashed.trashEntry)).toThrow(HierarchyError);
+    expect(JSON.stringify(parentTrashed.state)).toBe(snapshot);
+  });
+
+  test("trashing refuses an invalid hierarchy and leaves it untouched", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.sc.children_ids.push("l1");
+    const snapshot = JSON.stringify(state);
+
+    expect(() => trashHierarchyNode(state, "sc")).toThrow(HierarchyError);
     expect(JSON.stringify(state)).toBe(snapshot);
   });
 });
