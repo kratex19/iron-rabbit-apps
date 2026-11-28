@@ -36,6 +36,14 @@ const metadataStore = localforage.createInstance({
   description: 'App metadata storage'
 });
 
+// Dedicated, versioned storage for the ID-based hierarchy and its Trash.
+// Kept separate from legacy settings.category_tree and note category_path.
+const hierarchyStore = localforage.createInstance({
+  name: 'IronRabbit',
+  storeName: 'hierarchy',
+  description: 'ID-based hierarchy and hierarchy Trash'
+});
+
 // ==================== STORAGE INTERFACE ====================
 // This is the abstract interface. Future cloud sync will implement this same API.
 
@@ -478,6 +486,7 @@ export const StorageService = {
     const notes = await this.getAllNotes();
     const settings = await this.getSettings();
     const templates = await this.getTemplates();
+    const hierarchyData = await hierarchyStore.getItem('hierarchy_data');
     const exportedAt = new Date().toISOString();
 
     // Preset title overrides live in localStorage (fast, cross-tab). Include
@@ -518,6 +527,8 @@ export const StorageService = {
         notes,
         settings,
         templates,
+        // Omit only when no ID-based hierarchy has been created yet.
+        ...(hierarchyData !== null && hierarchyData !== undefined ? { hierarchy_data: hierarchyData } : {}),
         files: filesSerialized,
         preset_title_overrides: presetTitleOverrides,
       }
@@ -530,12 +541,16 @@ export const StorageService = {
     }
 
     const { notes = [], settings, templates = [], files = {}, preset_title_overrides } = backupData.data;
+    const hasHierarchyData = Object.prototype.hasOwnProperty.call(backupData.data, "hierarchy_data");
 
     // Replace mode wipes existing data; merge mode preserves and overwrites by id.
     if (mode === "replace") {
       await notesStore.clear();
       await templatesStore.clear();
       await filesStore.clear();
+      // Older backups have no hierarchy_data field; leave any newer hierarchy
+      // untouched rather than silently replacing it with an empty tree.
+      if (hasHierarchyData) await hierarchyStore.clear();
     }
 
     // Restore attachments (base64 → Blob)
@@ -572,6 +587,19 @@ export const StorageService = {
         await settingsStore.setItem('app_settings', { ...existing, ...settings });
       } else {
         await settingsStore.setItem('app_settings', settings);
+      }
+    }
+
+    // Restore the ID-based hierarchy as one atomic record. In merge mode,
+    // an existing local hierarchy wins; import only when none exists.
+    if (hasHierarchyData) {
+      if (mode === "replace") {
+        await hierarchyStore.setItem("hierarchy_data", backupData.data.hierarchy_data);
+      } else {
+        const existingHierarchy = await hierarchyStore.getItem("hierarchy_data");
+        if (existingHierarchy === null || existingHierarchy === undefined) {
+          await hierarchyStore.setItem("hierarchy_data", backupData.data.hierarchy_data);
+        }
       }
     }
 
@@ -614,6 +642,7 @@ export const StorageService = {
     await templatesStore.clear();
     await filesStore.clear();
     await metadataStore.clear();
+    await hierarchyStore.clear();
     return true;
   },
 
@@ -793,8 +822,26 @@ export const StorageService = {
    * Get the global category tree from settings
    * @returns {Promise<Object>} Category tree object
    */
+  // ========================================
+  // ID-Based Hierarchy Storage
+  // ========================================
+  // A single record contains both the active hierarchy and its Trash entries.
+  // Saving them together prevents a successful tree change with a stale Trash.
+  async getHierarchyData() {
+    return await hierarchyStore.getItem("hierarchy_data");
+  },
+
+  async saveHierarchyData(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("Hierarchy data must be an object.");
+    }
+    await hierarchyStore.setItem("hierarchy_data", data);
+    return data;
+  },
+
   /**
    * Read the existing category tree without initializing default settings.
+
    * Audit-only method: one direct read, with no writes or default creation.
    */
   async getCategoryTreeForAudit() {
