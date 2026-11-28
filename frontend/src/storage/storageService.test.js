@@ -1,9 +1,11 @@
 jest.mock("localforage", () => {
   const mockStores = new Map();
-  const mockCreateInstance = ({ storeName }) => {
+  const mockInstances = [];
+  const mockCreateInstance = jest.fn(({ storeName }) => {
     if (!mockStores.has(storeName)) mockStores.set(storeName, new Map());
     const data = mockStores.get(storeName);
-    return {
+    const instance = {
+      storeName,
       getItem: jest.fn(async (key) => data.has(key) ? data.get(key) : null),
       setItem: jest.fn(async (key, value) => { data.set(key, value); return value; }),
       removeItem: jest.fn(async (key) => data.delete(key)),
@@ -12,10 +14,13 @@ jest.mock("localforage", () => {
         for (const [key, value] of data.entries()) callback(value, key);
       }),
     };
-  };
+    mockInstances.push(instance);
+    return instance;
+  });
   const mockLocalForage = {
     createInstance: mockCreateInstance,
     __stores: mockStores,
+    __instances: mockInstances,
   };
   // localforage is a CommonJS package. Returning the instance directly lets
   // Babel's default-import interop wrap it consistently for both imports.
@@ -28,6 +33,14 @@ import StorageService from "./storageService";
 describe("ID-based hierarchy storage", () => {
   beforeEach(() => {
     for (const store of localforage.__stores.values()) store.clear();
+  });
+
+  test("storage service and test use the same localforage mock instances", () => {
+    expect(localforage.createInstance).toHaveBeenCalledTimes(6);
+    expect(localforage.__instances.map((instance) => instance.storeName)).toEqual([
+      "notes", "settings", "templates", "files", "metadata", "hierarchy",
+    ]);
+    expect(localforage.__instances[5].getItem).toBeDefined();
   });
 
   test("stores active hierarchy and Trash together as one record", async () => {
