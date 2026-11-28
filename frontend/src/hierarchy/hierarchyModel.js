@@ -474,6 +474,172 @@ export function moveHierarchyNode(state, id, newParentId, position) {
   return next;
 }
 
+
+/**
+ * Move a complete hierarchy subtree into a caller-managed Trash entry.
+ *
+ * The active hierarchy loses the selected node and its descendants, but
+ * every node is preserved in the returned entry with its permanent ID,
+ * parent relationship, child order, and metadata. This function does not
+ * permanently delete anything and does not mutate the supplied state.
+ *
+ * The caller must persist both the returned state and trashEntry together.
+ */
+export function trashHierarchyNode(state, id) {
+  const validation = validateHierarchy(state);
+  if (!validation.valid) {
+    throw new HierarchyError(
+      `Cannot trash from an invalid hierarchy: ${validation.errors.join("; ")}`,
+      "INVALID_HIERARCHY"
+    );
+  }
+
+  const root = getNode(state, id);
+  const originalParentId = root.parent_id ?? null;
+  const originalSiblings = originalParentId == null
+    ? state.root_ids
+    : getNode(state, originalParentId).children_ids;
+  const originalPosition = originalSiblings.indexOf(id);
+
+  if (originalPosition < 0 ||
+      originalSiblings.filter(siblingId => siblingId === id).length !== 1) {
+    throw new HierarchyError(
+      "The current parent does not reference this item exactly once.",
+      "BROKEN_PARENT_REFERENCE"
+    );
+  }
+
+  const subtreeIds = [];
+  const visiting = new Set();
+  const visited = new Set();
+
+  const collect = nodeId => {
+    if (visiting.has(nodeId) || visited.has(nodeId)) {
+      throw new HierarchyError(
+        "The selected subtree contains a cycle or repeated child.",
+        "INVALID_SUBTREE"
+      );
+    }
+    const node = state.nodes[nodeId];
+    if (!node) {
+      throw new HierarchyError(
+        `The selected subtree references a missing item: ${nodeId}`,
+        "INVALID_SUBTREE"
+      );
+    }
+
+    visiting.add(nodeId);
+    visited.add(nodeId);
+    subtreeIds.push(nodeId);
+    for (const childId of node.children_ids) collect(childId);
+    visiting.delete(nodeId);
+  };
+
+  collect(id);
+
+  const nodes = {};
+  for (const nodeId of subtreeIds) {
+    nodes[nodeId] = JSON.parse(JSON.stringify(state.nodes[nodeId]));
+  }
+
+  const next = cloneState(state);
+  const nextSiblings = originalParentId == null
+    ? next.root_ids
+    : getNode(next, originalParentId).children_ids;
+  nextSiblings.splice(nextSiblings.indexOf(id), 1);
+  renumberPositions(next, nextSiblings);
+  for (const nodeId of subtreeIds) delete next.nodes[nodeId];
+
+  return {
+    state: next,
+    trashEntry: {
+      root_id: id,
+      original_parent_id: originalParentId,
+      original_position: originalPosition,
+      nodes,
+      trashed_at: timestamp(),
+    },
+  };
+}
+
+/**
+ * Restore a previously trashed subtree to its original parent and position.
+ * Restoration is rejected if IDs now collide or the original parent no
+ * longer exists / cannot contain the subtree root. No partial restore occurs.
+ */
+export function restoreHierarchyNode(state, trashEntry) {
+  if (!trashEntry || typeof trashEntry !== "object" ||
+      !trashEntry.nodes || typeof trashEntry.nodes !== "object" ||
+      Array.isArray(trashEntry.nodes)) {
+    throw new HierarchyError("Invalid hierarchy Trash entry.", "INVALID_TRASH_ENTRY");
+  }
+
+  const validation = validateHierarchy(state);
+  if (!validation.valid) {
+    throw new HierarchyError(
+      `Cannot restore into an invalid hierarchy: ${validation.errors.join("; ")}`,
+      "INVALID_HIERARCHY"
+    );
+  }
+
+  const { root_id: rootId, original_parent_id: parentId } = trashEntry;
+  const restoredNodes = trashEntry.nodes;
+  const root = restoredNodes[rootId];
+
+  if (!root || root.id !== rootId) {
+    throw new HierarchyError("Trash entry is missing its root item.", "INVALID_TRASH_ENTRY");
+  }
+
+  for (const [nodeId, node] of Object.entries(restoredNodes)) {
+    if (!node || node.id !== nodeId || state.nodes[nodeId]) {
+      throw new HierarchyError(
+        `Cannot restore hierarchy item because its ID is invalid or already in use: ${nodeId}`,
+        "RESTORE_ID_CONFLICT"
+      );
+    }
+  }
+
+  if ((root.parent_id ?? null) !== parentId) {
+    throw new HierarchyError(
+      "Trash entry parent information does not match its root item.",
+      "INVALID_TRASH_ENTRY"
+    );
+  }
+
+  if (parentId == null) {
+    if (root.type !== HIERARCHY_TYPES.MAIN) {
+      throw new HierarchyError("Only Main Categories can be restored at the root.", "INVALID_ROOT");
+    }
+  } else {
+    validateParent(state, parentId, root.type);
+  }
+
+  const next = cloneState(state);
+  for (const [nodeId, node] of Object.entries(restoredNodes)) {
+    next.nodes[nodeId] = JSON.parse(JSON.stringify(node));
+  }
+
+  const siblings = parentId == null
+    ? next.root_ids
+    : getNode(next, parentId).children_ids;
+  const requestedPosition = Number.isInteger(trashEntry.original_position)
+    ? trashEntry.original_position
+    : siblings.length;
+  const insertAt = Math.max(0, Math.min(requestedPosition, siblings.length));
+  siblings.splice(insertAt, 0, rootId);
+  renumberPositions(next, siblings);
+
+  const restoredValidation = validateHierarchy(next);
+  if (!restoredValidation.valid) {
+    throw new HierarchyError(
+      `Restored subtree failed validation: ${restoredValidation.errors.join("; ")}`,
+      "INVALID_RESTORED_SUBTREE"
+    );
+  }
+
+  return next;
+}
+
 export function getHierarchyNode(state, id) {
   const node = state.nodes[id];
   return node ? { ...node } : null;
