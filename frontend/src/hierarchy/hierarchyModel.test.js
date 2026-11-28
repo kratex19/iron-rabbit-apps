@@ -644,4 +644,23 @@ describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
     expect(() => moveHierarchyNode(state, "l2", "l1", 0)).toThrow(HierarchyError);
     expect(JSON.stringify(state)).toBe(snapshot);
   });
+
+  test("moving fails safely when the old parent references the item more than once", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.sc.children_ids.push("l1");
+    const snapshot = JSON.stringify(state);
+
+    expect(() => moveHierarchyNode(state, "l1", "main", 0)).toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(snapshot);
+  });
+
+  test("moving fails safely when the proposed ancestry already contains a cycle", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.main.parent_id = "l1";
+    state.nodes.l1.parent_id = "main";
+    const snapshot = JSON.stringify(state);
+
+    expect(() => moveHierarchyNode(state, "l2", "l1", 0)).toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(snapshot);
+  });
 });
