@@ -383,6 +383,22 @@ export function moveHierarchyNode(state, id, newParentId, position) {
 
   validateParent(state, newParentId, moving.type);
 
+  // Confirm the existing parent references this item exactly once.
+  const oldParent = moving.parent_id == null
+    ? null
+    : getNode(state, moving.parent_id);
+  const oldSiblings = oldParent ? oldParent.children_ids : state.root_ids;
+
+  if (!Array.isArray(oldSiblings) ||
+      oldSiblings.filter(siblingId => siblingId === id).length !== 1) {
+    throw new HierarchyError(
+      "The current parent does not reference this item exactly once.",
+      "BROKEN_PARENT_REFERENCE"
+    );
+  }
+
+  // Walk and validate the entire proposed ancestry before making changes.
+  const visited = new Set();
   let cursor = newParentId;
 
   while (cursor != null) {
@@ -393,25 +409,54 @@ export function moveHierarchyNode(state, id, newParentId, position) {
       );
     }
 
-    cursor = state.nodes[cursor]?.parent_id ?? null;
+    if (visited.has(cursor)) {
+      throw new HierarchyError(
+        "The proposed parent chain contains a cycle.",
+        "HIERARCHY_CYCLE"
+      );
+    }
+    visited.add(cursor);
+
+    const current = state.nodes[cursor];
+    if (!current) {
+      throw new HierarchyError(
+        `Proposed parent chain references a missing item: ${cursor}`,
+        "BROKEN_PARENT_CHAIN"
+      );
+    }
+
+    const parentId = current.parent_id;
+    const siblings = parentId == null
+      ? state.root_ids
+      : state.nodes[parentId]?.children_ids;
+
+    if (!Array.isArray(siblings) ||
+        siblings.filter(siblingId => siblingId === cursor).length !== 1) {
+      throw new HierarchyError(
+        "The proposed parent chain contains a broken parent reference.",
+        "BROKEN_PARENT_CHAIN"
+      );
+    }
+
+    cursor = parentId;
   }
 
   const next = cloneState(state);
   const node = next.nodes[id];
 
-  const oldSiblings = node.parent_id == null
-    ? next.root_ids
-    : getNode(next, node.parent_id).children_ids;
+  const nextOldParent = node.parent_id == null
+    ? null
+    : getNode(next, node.parent_id);
+  const nextOldSiblings = nextOldParent
+    ? nextOldParent.children_ids
+    : next.root_ids;
 
-  oldSiblings.splice(oldSiblings.indexOf(id), 1);
+  nextOldSiblings.splice(nextOldSiblings.indexOf(id), 1);
 
   const newParent = newParentId == null
     ? null
     : getNode(next, newParentId);
-
-  const newSiblings = newParent
-    ? newParent.children_ids
-    : next.root_ids;
+  const newSiblings = newParent ? newParent.children_ids : next.root_ids;
 
   const insertAt = Number.isInteger(position)
     ? Math.max(0, Math.min(position, newSiblings.length))
@@ -419,11 +464,12 @@ export function moveHierarchyNode(state, id, newParentId, position) {
 
   node.parent_id = newParentId;
   node.updated_at = timestamp();
-
   newSiblings.splice(insertAt, 0, id);
 
-  renumberPositions(next, oldSiblings);
-  renumberPositions(next, newSiblings);
+  renumberPositions(next, nextOldSiblings);
+  if (newSiblings !== nextOldSiblings) {
+    renumberPositions(next, newSiblings);
+  }
 
   return next;
 }
