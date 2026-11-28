@@ -17,11 +17,9 @@ jest.mock("localforage", () => {
     createInstance: mockCreateInstance,
     __stores: mockStores,
   };
-  return {
-    __esModule: true,
-    default: mockLocalForage,
-    ...mockLocalForage,
-  };
+  // localforage is a CommonJS package. Returning the instance directly lets
+  // Babel's default-import interop wrap it consistently for both imports.
+  return mockLocalForage;
 });
 
 import localforage from "localforage";
