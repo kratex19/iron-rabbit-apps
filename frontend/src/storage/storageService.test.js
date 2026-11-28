@@ -144,6 +144,57 @@ describe("legacy category migration isolation", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
   });
 
+  test("startup migration sequence preserves the ID-based hierarchy", async () => {
+    const hierarchyRecord = {
+      version: 1,
+      hierarchy: {
+        version: 1,
+        root_ids: ["startup-main"],
+        nodes: {
+          "startup-main": {
+            id: "startup-main",
+            type: "M",
+            children_ids: [],
+          },
+        },
+      },
+      trash: [],
+    };
+
+    await StorageService.saveHierarchyData(hierarchyRecord);
+
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).endsWith("/api/notes")) {
+        return { ok: true, json: async () => [] };
+      }
+      if (String(url).endsWith("/api/settings")) {
+        return { ok: true, json: async () => ({}) };
+      }
+      if (String(url).endsWith("/api/templates")) {
+        return { ok: true, json: async () => [] };
+      }
+      return { ok: false, json: async () => [] };
+    });
+
+    try {
+      // Match NotesApp.fetchData startup order.
+      await StorageService.migrateFromBackend("https://startup-test.invalid");
+      await StorageService.migrateCategoryTree();
+
+      // Match the data reads immediately following the migrations.
+      await Promise.all([
+        StorageService.getAllNotes(),
+        StorageService.getSettings(),
+        StorageService.getTemplates(),
+      ]);
+
+      await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   test("does not overwrite an existing legacy category tree or ID-based hierarchy", async () => {
     const existingLegacyTree = {
       Home: { id: "legacy-home", name: "Home", children: {} },
