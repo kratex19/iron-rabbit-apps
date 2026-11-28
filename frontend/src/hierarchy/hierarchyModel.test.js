@@ -6,6 +6,7 @@ import {
   addHierarchyNode,
   moveHierarchyNode,
   insertSubcategoryAfter,
+  insertBranchAfter,
   getHierarchyDisplayLabel,
   validateHierarchy,
 } from "./hierarchyModel";
@@ -25,7 +26,7 @@ const makeBasicHierarchy = () => {
 };
 
 describe("Iron Rabbit hierarchy model — SC insertion requirements", () => {
-  test("SC insertion reparents the existing Level sequence and preserves IDs", () => {
+  test("SC insertion preserves the existing Level sequence and IDs", () => {
     let state = createEmptyHierarchy();
 
     state = add(state, T.MAIN, "School Supplies", null, "main");
@@ -43,13 +44,13 @@ describe("Iron Rabbit hierarchy model — SC insertion requirements", () => {
     });
 
     expect(state.nodes["standard-pencils"].parent_id).toBe("l2");
-    expect(state.nodes.l3.parent_id).toBe("standard-pencils");
+    expect(state.nodes.l3.parent_id).toBe("l2");
     expect(state.nodes.l4.parent_id).toBe("l3");
     expect(state.nodes.l5.parent_id).toBe("l4");
 
-    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L1");
-    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L2");
-    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L3");
+    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L5");
 
     expect(Object.keys(state.nodes).sort()).toEqual(
       [...originalIds, "standard-pencils"].sort()
@@ -77,9 +78,9 @@ describe("Iron Rabbit hierarchy model — SC insertion requirements", () => {
     expect(state.nodes["new-sc"].parent_id).toBe("l2");
 
     expect(state.nodes.l2.children_ids).toEqual([
+      "new-sc",
       "branch",
       "existing-sc",
-      "new-sc",
     ]);
 
     expect(validateHierarchy(state).valid).toBe(true);
@@ -372,5 +373,135 @@ describe("Iron Rabbit hierarchy model — Legacy compatibility", () => {
 
     expect(Object.keys(original.nodes)).toHaveLength(originalNodeCount);
     expect(original.nodes.main.children_ids).toEqual(["sc"]);
+  });
+});
+
+
+describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () => {
+  const makeLevelChain = () => {
+    let state = createEmptyHierarchy();
+
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.LEVEL, "Writing", "main", "l1");
+    state = add(state, T.LEVEL, "Pencils", "l1", "l2");
+    state = add(state, T.LEVEL, "#2 Lead", "l2", "l3");
+    state = add(state, T.LEVEL, "Yellow", "l3", "l4");
+    state = add(state, T.LEVEL, "Ticonderoga", "l4", "l5");
+
+    return state;
+  };
+
+  test("SC is inserted after L2 without moving original Levels", () => {
+    const original = makeLevelChain();
+
+    const next = insertSubcategoryAfter(original, "l2", {
+      id: "new-sc",
+      name: "Standard Pencils",
+    });
+
+    expect(next.nodes.l2.children_ids).toEqual(["new-sc", "l3"]);
+    expect(next.nodes["new-sc"].parent_id).toBe("l2");
+    expect(next.nodes.l3.parent_id).toBe("l2");
+    expect(next.nodes.l4.parent_id).toBe("l3");
+    expect(next.nodes.l5.parent_id).toBe("l4");
+
+    expect(getHierarchyDisplayLabel(next, "l3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L5");
+
+    expect(Object.keys(next.nodes).sort()).toEqual(
+      [...Object.keys(original.nodes), "new-sc"].sort()
+    );
+    expect(validateHierarchy(next).valid).toBe(true);
+  });
+
+  test("BR is inserted after L2 without moving original Levels", () => {
+    const original = makeLevelChain();
+
+    const next = insertBranchAfter(original, "l2", {
+      id: "new-br",
+      name: "Pencil Collection",
+    });
+
+    expect(next.nodes.l2.children_ids).toEqual(["new-br", "l3"]);
+    expect(next.nodes["new-br"].parent_id).toBe("l2");
+    expect(next.nodes.l3.parent_id).toBe("l2");
+    expect(next.nodes.l4.parent_id).toBe("l3");
+    expect(next.nodes.l5.parent_id).toBe("l4");
+
+    expect(getHierarchyDisplayLabel(next, "l3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L5");
+
+    expect(validateHierarchy(next).valid).toBe(true);
+  });
+
+  test("SC can contain its own independent Level sequence", () => {
+    let state = insertSubcategoryAfter(makeLevelChain(), "l2", {
+      id: "new-sc",
+      name: "Standard Pencils",
+    });
+
+    state = add(state, T.LEVEL, "Yellow Pencils", "new-sc", "sc-l1");
+    state = add(state, T.LEVEL, "Ticonderoga", "sc-l1", "sc-l2");
+
+    expect(getHierarchyDisplayLabel(state, "sc-l1")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "sc-l2")).toBe("L2");
+    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L3");
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("BR can contain its own complete independent hierarchy", () => {
+    let state = insertBranchAfter(makeLevelChain(), "l2", {
+      id: "new-br",
+      name: "Pencil Collection",
+    });
+
+    state = add(state, T.MAIN, "Pencil Supplies", "new-br", "br-main");
+    state = add(state, T.SUBCATEGORY, "Standard Pencils", "br-main", "br-sc");
+    state = add(state, T.LEVEL, "Yellow Pencils", "br-sc", "br-l1");
+    state = add(state, T.SUBLEVEL, "Details", "br-l1", "br-sl1");
+    state = add(state, T.BRANCH, "Nested Collection", "new-br", "nested-br");
+
+    expect(getHierarchyDisplayLabel(state, "br-l1")).toBe("L1");
+    expect(state.nodes["nested-br"].parent_id).toBe("new-br");
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("SC insertion preserves existing sibling ownership and order", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "L1", "main", "l1");
+    state = add(state, T.LEVEL, "L2", "l1", "l2");
+    state = add(state, T.BRANCH, "Existing Branch", "l2", "branch");
+    state = add(state, T.SUBCATEGORY, "Existing SC", "l2", "existing-sc");
+
+    const next = insertSubcategoryAfter(state, "l2", {
+      id: "new-sc",
+      name: "New SC",
+    });
+
+    expect(next.nodes.l2.children_ids).toEqual([
+      "new-sc",
+      "branch",
+      "existing-sc",
+    ]);
+    expect(next.nodes.branch.parent_id).toBe("l2");
+    expect(next.nodes["existing-sc"].parent_id).toBe("l2");
+    expect(validateHierarchy(next).valid).toBe(true);
+  });
+
+  test("failed BR insertion leaves the original hierarchy unchanged", () => {
+    const original = makeLevelChain();
+    const snapshot = JSON.stringify(original);
+
+    expect(() =>
+      insertBranchAfter(original, "missing-level", {
+        id: "bad-br",
+        name: "Invalid Branch",
+      })
+    ).toThrow(HierarchyError);
+
+    expect(JSON.stringify(original)).toBe(snapshot);
   });
 });
