@@ -26,3 +26,25 @@ describe("getVisibleSubcategoryBuckets", () => {
     expect(getVisibleSubcategoryBuckets([], new Set(["Home\u241ESchool"]))).toEqual([]);
   });
 });
+
+describe("getPinnedHierarchyOpenKeys", () => {
+  test("opens the category and each nested ancestor in order", () => {
+    expect(getPinnedHierarchyOpenKeys(["Home", "School", "Art", "Paint"]))
+      .toEqual([
+        "Home",
+        "Home\u241ESchool",
+        "Home\u241ESchool\u241EArt",
+        "Home\u241ESchool\u241EArt\u241EPaint",
+      ]);
+  });
+
+  test("returns no keys for an empty or invalid path", () => {
+    expect(getPinnedHierarchyOpenKeys([])).toEqual([]);
+    expect(getPinnedHierarchyOpenKeys(null)).toEqual([]);
+  });
+
+  test("trims empty path segments before building keys", () => {
+    expect(getPinnedHierarchyOpenKeys([" Home ", "", " School "]))
+      .toEqual(["Home", "Home\u241ESchool"]);
+  });
+});
