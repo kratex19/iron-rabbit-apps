@@ -103,6 +103,7 @@ export default function NestedSubGroup(props) {
     <div
       className={`relative rounded-md border overflow-hidden bg-transparent ${shellBorder} mb-1 ml-3 ${isHighlighted ? "ir-highlight-new" : ""}`}
       data-testid={`nested-subgroup-${depth}-${label}`}
+      data-hierarchy-path={fullPath.join("\u241E")}
       data-hierarchy-level={depth + 1}
       onClick={() => {
         if (isHighlighted && onClearHighlight) {
