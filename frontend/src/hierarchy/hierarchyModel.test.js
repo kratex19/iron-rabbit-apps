@@ -579,3 +579,69 @@ describe("Iron Rabbit hierarchy model — validation and ID safeguards", () => {
     expect(result.errors.some(error => /node id mismatch|missing.*type|invalid.*type/i.test(error))).toBe(true);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
+  test("moving a Branch preserves every descendant ID and relationship", () => {
+    let state = makeBasicHierarchy();
+    state = add(state, T.BRANCH, "Branch", "l1", "branch");
+    state = add(state, T.MAIN, "Branch Main", "branch", "branch-main");
+    state = add(state, T.SUBCATEGORY, "Branch SC", "branch-main", "branch-sc");
+    state = add(state, T.LEVEL, "Branch L1", "branch-sc", "branch-l1");
+    state = add(state, T.BRANCH, "Nested BR", "branch-l1", "nested-br");
+
+    const idsBefore = Object.keys(state.nodes).sort();
+    const next = moveHierarchyNode(state, "branch", "sc", 0);
+
+    expect(Object.keys(next.nodes).sort()).toEqual(idsBefore);
+    expect(next.nodes.branch.parent_id).toBe("sc");
+    expect(next.nodes["branch-main"].parent_id).toBe("branch");
+    expect(next.nodes["branch-sc"].parent_id).toBe("branch-main");
+    expect(next.nodes["branch-l1"].parent_id).toBe("branch-sc");
+    expect(next.nodes["nested-br"].parent_id).toBe("branch-l1");
+    expect(validateHierarchy(next).valid).toBe(true);
+  });
+
+  test("moving within the same parent reorders siblings without loss or duplication", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "First", "main", "first");
+    state = add(state, T.SUBCATEGORY, "Second", "main", "second");
+    state = add(state, T.SUBCATEGORY, "Third", "main", "third");
+
+    const next = moveHierarchyNode(state, "first", "main", 2);
+
+    expect(next.nodes.main.children_ids).toEqual(["second", "third", "first"]);
+    expect(next.nodes.main.children_ids).toHaveLength(3);
+    expect(next.nodes.first.position).toBe(2);
+    expect(next.nodes.second.position).toBe(0);
+    expect(next.nodes.third.position).toBe(1);
+    expect(validateHierarchy(next).valid).toBe(true);
+  });
+
+  test("moving fails safely when the old parent does not reference the item", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.sc.children_ids = [];
+    const snapshot = JSON.stringify(state);
+
+    expect(() => moveHierarchyNode(state, "l1", "main", 0)).toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(snapshot);
+  });
+
+  test("moving beneath a descendant is rejected without changing the hierarchy", () => {
+    const state = makeBasicHierarchy();
+    const snapshot = JSON.stringify(state);
+
+    expect(() => moveHierarchyNode(state, "l1", "l2", 0)).toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(snapshot);
+  });
+
+  test("moving fails safely when the proposed parent chain is malformed", () => {
+    const state = makeBasicHierarchy();
+    state.nodes.l1.parent_id = "missing-parent";
+    const snapshot = JSON.stringify(state);
+
+    expect(() => moveHierarchyNode(state, "l2", "l1", 0)).toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(snapshot);
+  });
+});
