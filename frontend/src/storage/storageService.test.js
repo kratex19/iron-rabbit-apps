@@ -219,3 +219,65 @@ describe("legacy category migration isolation", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
   });
 });
+
+
+describe("Tile Pack and hierarchy data isolation", () => {
+  test("saving ID-based hierarchy preserves custom packs and pinned shortcuts", async () => {
+    const customPacks = [{
+      id: "custom-camping",
+      name: "Camping",
+      accent: "#10b981",
+      custom: true,
+      notes: [{ title: "Camp checklist" }],
+    }];
+    const pinnedPaths = [["Personal", "Camping"]];
+    await StorageService.saveSettings({
+      custom_packs: customPacks,
+      pack_pins: ["custom-camping"],
+      pinned_subcategory_paths: pinnedPaths,
+    });
+
+    const hierarchyRecord = {
+      version: 1,
+      hierarchy: {
+        version: 1,
+        root_ids: ["main-work"],
+        nodes: {
+          "main-work": { id: "main-work", type: "M", children_ids: [] },
+        },
+      },
+      trash: [],
+    };
+    await StorageService.saveHierarchyData(hierarchyRecord);
+
+    const settings = await StorageService.getSettings();
+    expect(settings.custom_packs).toEqual(customPacks);
+    expect(settings.pack_pins).toEqual(["custom-camping"]);
+    expect(settings.pinned_subcategory_paths).toEqual(pinnedPaths);
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
+  });
+
+  test("removing a custom pack setting does not delete tiles already applied as notes", async () => {
+    const appliedTile = {
+      id: "applied-camp-note",
+      title: "Camp checklist",
+      pack_id: "custom-camping",
+      pack_name: "Camping",
+      pack_accent: "#10b981",
+    };
+    await StorageService.saveSettings({
+      custom_packs: [{
+        id: "custom-camping",
+        name: "Camping",
+        accent: "#10b981",
+        custom: true,
+        notes: [{ title: "Camp checklist" }],
+      }],
+    });
+    await StorageService.saveNote(appliedTile);
+
+    await StorageService.saveSettings({ custom_packs: [] });
+
+    await expect(StorageService.getNote(appliedTile.id)).resolves.toEqual(appliedTile);
+  });
+});
