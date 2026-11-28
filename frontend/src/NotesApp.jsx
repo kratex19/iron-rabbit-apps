@@ -68,6 +68,7 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
+import { getPinnedHierarchyOpenKeys } from "./notes/pinnedSubcategoryHelpers";
 import CategoryGroup from "./notes/CategoryGroup";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
@@ -323,7 +324,6 @@ export default function NotesApp() {
     });
   }, []);
 
-  const [pinnedSubOpenState, setPinnedSubOpenState] = useState({});
 
   // Category/subcategory delete → route through the shared Archive/Trash
   // dialog by collecting every note that lives at or below the target
@@ -454,10 +454,6 @@ export default function NotesApp() {
     if (changed) await StorageService.saveSettings(patch);
     return changed ? snap : null;
   };
-  const togglePinnedSubOpen = (key) => {
-    setPinnedSubOpenState((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
   // Open state for the three top-level pinned SECTION accordions
   // (Blue tiles, Yellow categories, Green subcategories). Tapping the
   // Pinned header expands/collapses that whole section. Default:
@@ -1092,6 +1088,8 @@ export default function NotesApp() {
       .filter(Boolean);
     if (clean.length === 0) return;
     setActivePathFilter(clean);
+    const openKeys = getPinnedHierarchyOpenKeys(clean);
+    setHierarchyOpenPaths((prev) => new Set([...prev, ...openKeys]));
     haptic("milestone");
     toast.success(`Filtered to ${clean.join(" › ")}`, {
       action: {
@@ -2635,106 +2633,71 @@ export default function NotesApp() {
           frameTone="green"
         />
         <AccordionBody open={pinnedSubsSectionOpen}>
-        <div>
-          {isEmpty && (
-            <div
-              className={`text-xs px-3 py-3 rounded-md border border-dashed ${
-                isDark ? "text-slate-400 border-white/10 bg-white/[0.02]" : "text-gray-500 border-gray-200 bg-gray-50"
-              }`}
-              data-testid="pinned-subs-empty"
-            >
-              No subcategories pinned yet — open any note that lives in a
-              category / subcategory and tap the pin toggle to bring the
-              whole subcategory up here.
-            </div>
-          )}
-          {!isEmpty && pinnedSubcategoryBuckets.map(({ path, notes: bucketNotes }) => {
-            const key = path.map((s) => String(s || "").trim()).join("\u241E");
-            const isOpen = !!pinnedSubOpenState[key];
-            const label = formatPinnedSubLabel(path);
-            const testLabel = path[path.length - 1];
-            return (
+          <div>
+            {isEmpty && (
               <div
-                key={key}
-                className={`relative rounded-md border overflow-hidden bg-transparent mb-1.5 ${isDark ? "border-white/10" : "border-gray-200"}`}
-                data-testid={`pinned-sub-item-${testLabel}`}
+                className={`text-xs px-3 py-3 rounded-md border border-dashed ${
+                  isDark ? "text-slate-400 border-white/10 bg-white/[0.02]" : "text-gray-500 border-gray-200 bg-gray-50"
+                }`}
+                data-testid="pinned-subs-empty"
               >
-                <button
-                  type="button"
-                  onClick={() => togglePinnedSubOpen(key)}
-                  aria-expanded={isOpen}
-                  className={`w-full flex items-center gap-2 px-2.5 py-2 pr-9 text-left transition-colors ${
-                    isDark ? "hover:bg-white/[0.04]" : "hover:bg-black/[0.03]"
-                  }`}
-                  data-testid={`pinned-sub-toggle-${testLabel}`}
-                >
-                  <div
-                    className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 shadow"
-                    style={{ background: GREEN_ACCENT }}
-                    aria-hidden="true"
-                  >
-                    <Pin className="w-3 h-3 text-white" strokeWidth={2.6} fill="currentColor" />
-                  </div>
-                  <span
-                    className={`text-sm truncate flex-1 transition-colors ${
-                      isOpen
-                        ? 'font-bold'
-                        : isDark ? 'text-white font-medium' : 'text-gray-800 font-medium'
-                    }`}
-                    style={isOpen
-                      ? { color: '#ffffff', WebkitTextFillColor: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,0.6)' }
-                      : undefined}
-                  >
-                    {label}
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] flex-shrink-0 ${isDark ? "" : "text-gray-800 border-gray-300"}`}
-                  >
-                    {bucketNotes.length}
-                  </Badge>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""} ${
-                      isDark ? "text-slate-400" : "text-gray-500"
-                    }`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); handleTogglePinSubcategory(path); }}
-                  aria-label={`Unpin ${testLabel} from top`}
-                  title="Pinned subcategory — tap to unpin"
-                  className="absolute right-1 top-1 w-7 h-7 inline-flex items-center justify-center rounded-md text-emerald-400 hover:bg-emerald-500/10"
-                  data-testid={`pinned-sub-unpin-${testLabel}`}
-                >
-                  <Pin className="w-3.5 h-3.5" strokeWidth={2.4} fill="currentColor" />
-                </button>
-                <AccordionBody open={isOpen}>
-                  <div className={`px-3 pb-2 pt-1 border-t ${isDark ? "border-white/10" : "border-gray-200"}`}>
-                    {bucketNotes.length === 0 ? (
-                      <div className={`text-center text-[11px] italic py-2 ${isDark ? "text-slate-500" : "text-gray-400"}`}>
-                        No notes in this subcategory
-                      </div>
-                    ) : (
-                      bucketNotes.map((note) => (
-                        <AccordionNoteItem
-                          key={note.id}
-                          note={note}
-                          onEdit={openEditModal}
-                          onDelete={handleDeleteNote}
-                          onShare={openShareModal}
-                          onFullScreen={openFullScreen}
-                          onTogglePin={handleTogglePin}
-                          isDark={isDark}
-                        />
-                      ))
-                    )}
-                  </div>
-                </AccordionBody>
+                No subcategories pinned yet — open any note that lives in a
+                category / subcategory and tap the pin toggle to bring the
+                whole subcategory up here.
               </div>
-            );
-          })}
-        </div>
+            )}
+            {!isEmpty && pinnedSubcategoryBuckets.map(({ path, notes: bucketNotes }) => {
+              const key = path.map((s) => String(s || "").trim()).join("\u241E");
+              const label = formatPinnedSubLabel(path);
+              const testLabel = path[path.length - 1];
+              return (
+                <div
+                  key={key}
+                  className={`relative rounded-md border overflow-hidden bg-transparent mb-1.5 ${isDark ? "border-white/10" : "border-gray-200"}`}
+                  data-testid={`pinned-sub-item-${testLabel}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleJumpToPath(path)}
+                    aria-label={`Open ${label} in its original hierarchy`}
+                    title="Open this subcategory in its original hierarchy"
+                    className={`w-full flex items-center gap-2 px-2.5 py-2 pr-9 text-left transition-colors ${
+                      isDark ? "hover:bg-white/[0.04]" : "hover:bg-black/[0.03]"
+                    }`}
+                    data-testid={`pinned-sub-toggle-${testLabel}`}
+                  >
+                    <div
+                      className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 shadow"
+                      style={{ background: GREEN_ACCENT }}
+                      aria-hidden="true"
+                    >
+                      <Pin className="w-3 h-3 text-white" strokeWidth={2.6} fill="currentColor" />
+                    </div>
+                    <span className={`text-sm truncate flex-1 ${isDark ? "text-white font-medium" : "text-gray-800 font-medium"}`}>
+                      {label}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] flex-shrink-0 ${isDark ? "" : "text-gray-800 border-gray-300"}`}
+                    >
+                      {bucketNotes.length}
+                    </Badge>
+                    <ChevronDown className={`w-3.5 h-3.5 -rotate-90 flex-shrink-0 ${isDark ? "text-slate-400" : "text-gray-500"}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleTogglePinSubcategory(path); }}
+                    aria-label={`Unpin ${testLabel} from top`}
+                    title="Pinned subcategory — tap to unpin"
+                    className="absolute right-1 top-1 w-7 h-7 inline-flex items-center justify-center rounded-md text-emerald-400 hover:bg-emerald-500/10"
+                    data-testid={`pinned-sub-unpin-${testLabel}`}
+                  >
+                    <Pin className="w-3.5 h-3.5" strokeWidth={2.4} fill="currentColor" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </AccordionBody>
       </div>
     );
