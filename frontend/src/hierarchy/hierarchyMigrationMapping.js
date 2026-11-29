@@ -4,11 +4,10 @@
  * Read-only proposal for reviewing legacy category-tree nodes before any
  * conversion to the permanent-ID hierarchy. This module never writes storage.
  *
- * Only the first two legacy path positions have established semantics:
- *   depth 0 -> Main Category (M)
- *   depth 1 -> Subcategory (SC)
- * Deeper legacy nodes are deliberately left for human review because the
- * legacy tree does not reliably distinguish Levels, Sublevels, and Branches.
+ * The first legacy path position is the top-level CategoryGroup (M). The
+ * second position is ambiguous: note fields call it a subcategory, while the
+ * existing nested UI displays it as L2. Deeper positions are also ambiguous.
+ * Therefore only depth 0 is proposed as M; all deeper nodes require review.
  */
 
 function isObject(value) {
@@ -108,22 +107,14 @@ export function buildLegacyHierarchyMappingProposal({
       };
     }
 
-    if (node.depth === 1) {
-      return {
-        ...node,
-        status: "CONFIDENT_SC",
-        proposed_type: "SC",
-        note_count,
-      };
-    }
-
     return {
       ...node,
-      status: "TYPE_REVIEW_REQUIRED",
+      status: node.depth === 1 ? "SC_OR_L2_REVIEW_REQUIRED" : "TYPE_REVIEW_REQUIRED",
       proposed_type: null,
       note_count,
-      review_reason:
-        "Legacy depth alone cannot distinguish Level, Sublevel, Subcategory, or Branch.",
+      review_reason: node.depth === 1
+        ? "Legacy note fields call this subcategory, but the existing nested UI displays it as L2."
+        : "Legacy depth alone cannot distinguish Level, Sublevel, Subcategory, or Branch.",
     };
   });
 
@@ -137,10 +128,10 @@ export function buildLegacyHierarchyMappingProposal({
     read_only: true,
     conversion_performed: false,
     node_count: results.length,
-    confident_count:
-      (status_counts.CONFIDENT_M || 0) + (status_counts.CONFIDENT_SC || 0),
+    confident_count: status_counts.CONFIDENT_M || 0,
     review_required_count:
-      status_counts.TYPE_REVIEW_REQUIRED || 0,
+      (status_counts.SC_OR_L2_REVIEW_REQUIRED || 0) +
+      (status_counts.TYPE_REVIEW_REQUIRED || 0),
     unresolved_count:
       (status_counts.MISSING_NODE_ID || 0) +
       (status_counts.DUPLICATE_LEGACY_ID || 0) +
