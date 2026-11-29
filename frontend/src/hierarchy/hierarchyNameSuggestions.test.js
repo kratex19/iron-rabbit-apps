@@ -57,7 +57,7 @@ describe("Iron Rabbit hierarchy name suggestions", () => {
     ]);
   });
 
-  test("does not duplicate names across suggestion groups", () => {
+  test("allows a name in both usage groups but excludes original and current names", () => {
     const result = getHierarchyNameSuggestions({
       node: {
         id: "main",
@@ -72,15 +72,8 @@ describe("Iron Rabbit hierarchy name suggestions", () => {
       ],
     });
 
-    const names = [
-      result.original?.name,
-      result.current?.name,
-      ...result.similar.map(item => item.name),
-      ...result.most_used.map(item => item.name),
-      ...result.recently_used.map(item => item.name),
-    ].filter(Boolean).map(name => name.toLocaleLowerCase());
-
-    expect(new Set(names).size).toBe(names.length);
+    expect(result.most_used.map(item => item.name)).toEqual(["Projects"]);
+    expect(result.recently_used.map(item => item.name)).toEqual(["Projects"]);
   });
 
   test("returns empty groups safely when no node is supplied", () => {
