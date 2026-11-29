@@ -72,7 +72,7 @@ export default function HierarchyRow({
       <span
         className={`inline-flex min-w-8 h-7 items-center justify-center rounded-md border px-1.5 text-[10px] font-bold tracking-wide ${typeStyle.color} ${typeStyle.background} ${typeStyle.border}`}
         data-testid={`hierarchy-type-${node.id}`}
-        aria-label={`Hierarchy type ${typeStyle.text}`}
+        aria-label={`Hierarchy type ${node.label || typeStyle.text}`}
       >
         {typeStyle.text}
       </span>
