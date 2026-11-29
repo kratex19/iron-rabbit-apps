@@ -51,7 +51,16 @@ function isValidTrashEntry(entry) {
   return Object.entries(nodes).every(([nodeId, node]) =>
     typeof nodeId === "string" && nodeId.trim() &&
     node && typeof node === "object" && !Array.isArray(node) &&
-    node.id === nodeId
+    node.id === nodeId &&
+    Array.isArray(node.children_ids) &&
+    node.children_ids.every(childId =>
+      typeof childId === "string" &&
+      nodes[childId] &&
+      typeof nodes[childId] === "object" &&
+      !Array.isArray(nodes[childId]) &&
+      nodes[childId].id === childId &&
+      nodes[childId].parent_id === nodeId
+    )
   );
 }
 
