@@ -171,6 +171,27 @@ describe("saved hierarchy render data loader", () => {
       .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
   });
 
+  test("rejects duplicate child references inside an archived Trash node", async () => {
+    const record = makeRecord();
+    const hierarchyWithChild = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Pencils",
+      parentId: "level",
+      id: "nested-level",
+    });
+    const trashed = trashHierarchyNode(hierarchyWithChild, "level");
+    record.hierarchy = trashed.state;
+    const entry = JSON.parse(JSON.stringify(trashed.trashEntry));
+    entry.nodes.level.children_ids = ["nested-level", "nested-level"];
+    record.trash = [entry];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
+  });
+
   test("rejects an archived Trash node that is disconnected from the archived root", async () => {
     const record = makeRecord();
     const trashed = trashHierarchyNode(record.hierarchy, "level");
