@@ -47,6 +47,17 @@ export function getHierarchyTypeStyle(type) {
   return TYPE_STYLES[type] || null;
 }
 
+function resolveLucideIcon(iconName) {
+  if (typeof iconName !== "string" || !iconName.trim()) return null;
+
+  const normalizedName = iconName
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+
+  return LucideIcons[iconName] || LucideIcons[normalizedName] || null;
+}
+
 /**
  * @param {{node: object, isDark?: boolean, onToggle?: Function}} props
  * @returns {JSX.Element|null}
@@ -59,22 +70,20 @@ export default function HierarchyRow({
   if (!node || !TYPE_STYLES[node.type]) return null;
 
   const typeStyle = TYPE_STYLES[node.type];
-  const ItemIcon =
-    typeof node.icon === "string" && LucideIcons[node.icon]
-      ? LucideIcons[node.icon]
-      : null;
+  const ItemIcon = resolveLucideIcon(node.icon);
   const isAccordion = node.type === "M" || node.type === "SC";
   const canToggle = isAccordion && typeof onToggle === "function";
   const isOpen = node.accordion_open === true;
+  const typeLabel = node.label || typeStyle.text;
 
   const row = (
     <>
       <span
         className={`inline-flex min-w-8 h-7 items-center justify-center rounded-md border px-1.5 text-[10px] font-bold tracking-wide ${typeStyle.color} ${typeStyle.background} ${typeStyle.border}`}
         data-testid={`hierarchy-type-${node.id}`}
-        aria-label={`Hierarchy type ${node.label || typeStyle.text}`}
+        aria-label={`Hierarchy type ${typeLabel}`}
       >
-        {typeStyle.text}
+        {typeLabel}
       </span>
       {ItemIcon ? (
         <ItemIcon
