@@ -53,6 +53,7 @@ function isValidTrashEntry(entry) {
     node && typeof node === "object" && !Array.isArray(node) &&
     node.id === nodeId &&
     Array.isArray(node.children_ids) &&
+    new Set(node.children_ids).size === node.children_ids.length &&
     node.children_ids.every(childId =>
       typeof childId === "string" &&
       nodes[childId] &&
