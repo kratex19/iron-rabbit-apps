@@ -644,6 +644,17 @@ describe("Iron Rabbit hierarchy model — validation and ID safeguards", () => {
     expect(result.errors.some(error => /orphan|unreachable|disconnected/i.test(error))).toBe(true);
   });
 
+  test("validation reports a null child record without throwing", () => {
+    const state = clone(makeBasicHierarchy());
+    state.nodes.sc = null;
+
+    expect(() => validateHierarchy(state)).not.toThrow();
+
+    const result = validateHierarchy(state);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(error => /malformed node|missing child/i.test(error))).toBe(true);
+  });
+
   test("validation reports malformed child collections without throwing", () => {
     const state = clone(makeBasicHierarchy());
     state.nodes.sc.children_ids = null;
