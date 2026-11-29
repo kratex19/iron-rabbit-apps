@@ -90,6 +90,29 @@ describe("saved hierarchy render data loader", () => {
     expect(result.renderTree[0].children).toEqual([]);
   });
 
+  test("accepts a valid multi-level archived subtree and preserves its relationships", async () => {
+    const record = makeRecord();
+    const hierarchyWithChild = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Pencils",
+      parentId: "level",
+      id: "nested-level",
+    });
+    const trashed = trashHierarchyNode(hierarchyWithChild, "level");
+    record.hierarchy = trashed.state;
+    record.trash = [trashed.trashEntry];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.trash).toHaveLength(1);
+    expect(result.trash[0].nodes.level.children_ids).toEqual(["nested-level"]);
+    expect(result.trash[0].nodes["nested-level"].parent_id).toBe("level");
+    expect(result.trash[0].nodes["nested-level"].id).toBe("nested-level");
+  });
+
   test("rejects a saved record containing a malformed Trash entry", async () => {
     const record = makeRecord();
     record.trash = [null];
