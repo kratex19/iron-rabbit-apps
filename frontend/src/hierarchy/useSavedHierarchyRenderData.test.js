@@ -11,7 +11,7 @@ function makeRecord() {
     name: "School Supplies",
     id: "main",
   });
-  return { version: 1, hierarchy, trash: [{ root_id: "archived", nodes: {} }] };
+  return { version: 1, hierarchy, trash: [] };
 }
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
