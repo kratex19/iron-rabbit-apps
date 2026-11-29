@@ -640,6 +640,144 @@ export function restoreHierarchyNode(state, trashEntry) {
   return next;
 }
 
+/**
+ * Restore an archived hierarchy subtree into a safe temporary path.
+ *
+ * Unlike restoreHierarchyNode(), this does not depend on the former parent.
+ * The archived root keeps its permanent ID; temporary scaffolding receives
+ * new IDs. Only the archived root is given a "-Restore" display name, while
+ * its original name is retained in restore_metadata for the name selector.
+ *
+ * Supported archived roots:
+ * M  -> M-Restore
+ * SC -> M-Restore / SC-Restore
+ * L  -> M-Restore / SC-Restore / L1-Restore
+ * SL -> M-Restore / SC-Restore / L1-Restore / SL1-Restore
+ * BR -> M-Restore / BR-Restore
+ *
+ * The operation is immutable and validates the complete result before return.
+ */
+export function restoreArchivedHierarchy(state, archiveEntry, options = {}) {
+  const validation = validateHierarchy(state);
+  if (!validation.valid) {
+    throw new HierarchyError(
+      `Cannot restore into an invalid hierarchy: ${validation.errors.join("; ")}`,
+      "INVALID_HIERARCHY"
+    );
+  }
+
+  if (!archiveEntry || typeof archiveEntry !== "object" ||
+      !archiveEntry.nodes || typeof archiveEntry.nodes !== "object" ||
+      Array.isArray(archiveEntry.nodes)) {
+    throw new HierarchyError("Invalid archived hierarchy entry.", "INVALID_ARCHIVE_ENTRY");
+  }
+
+  const rootId = archiveEntry.root_id;
+  const archivedNodes = archiveEntry.nodes;
+  const archivedRoot = archivedNodes[rootId];
+
+  if (!archivedRoot || archivedRoot.id !== rootId) {
+    throw new HierarchyError("Archive entry is missing its root item.", "INVALID_ARCHIVE_ENTRY");
+  }
+
+  if ((archivedRoot.parent_id ?? null) !== (archiveEntry.original_parent_id ?? null)) {
+    throw new HierarchyError("Archive parent metadata does not match the archived root.", "INVALID_ARCHIVE_ENTRY");
+  }
+
+  for (const [nodeId, node] of Object.entries(archivedNodes)) {
+    if (!node || node.id !== nodeId || state.nodes[nodeId]) {
+      throw new HierarchyError(
+        `Cannot restore archived hierarchy item because its ID is invalid or already in use: ${nodeId}`,
+        "RESTORE_ID_CONFLICT"
+      );
+    }
+  }
+
+  const rootType = archivedRoot.type;
+  if (![HIERARCHY_TYPES.MAIN, HIERARCHY_TYPES.SUBCATEGORY,
+        HIERARCHY_TYPES.LEVEL, HIERARCHY_TYPES.SUBLEVEL,
+        HIERARCHY_TYPES.BRANCH].includes(rootType)) {
+    throw new HierarchyError("Unsupported archived hierarchy root type.", "INVALID_ARCHIVE_ROOT");
+  }
+
+  const next = cloneState(state);
+  const createdContainerIds = [];
+  let idCounter = 0;
+  const idFactory = typeof options.idFactory === "function"
+    ? options.idFactory
+    : () => `restore-${Date.now()}-${++idCounter}`;
+
+  const createContainer = (type, name, parentId = null) => {
+    const id = idFactory();
+    if (typeof id !== "string" || !id.trim() || next.nodes[id] || archivedNodes[id]) {
+      throw new HierarchyError("Restoration container ID is invalid or already in use.", "RESTORE_ID_CONFLICT");
+    }
+    const updated = addHierarchyNode(next, { type, name, parentId, id });
+    next.root_ids = updated.root_ids;
+    next.nodes = updated.nodes;
+    createdContainerIds.push(id);
+    return id;
+  };
+
+  let restoreParentId = null;
+  if (rootType === HIERARCHY_TYPES.SUBCATEGORY ||
+      rootType === HIERARCHY_TYPES.LEVEL ||
+      rootType === HIERARCHY_TYPES.SUBLEVEL ||
+      rootType === HIERARCHY_TYPES.BRANCH) {
+    restoreParentId = createContainer(HIERARCHY_TYPES.MAIN, "M-Restore");
+  }
+
+  if (rootType === HIERARCHY_TYPES.LEVEL ||
+      rootType === HIERARCHY_TYPES.SUBLEVEL) {
+    restoreParentId = createContainer(HIERARCHY_TYPES.SUBCATEGORY, "SC-Restore", restoreParentId);
+  }
+
+  if (rootType === HIERARCHY_TYPES.SUBLEVEL) {
+    restoreParentId = createContainer(HIERARCHY_TYPES.LEVEL, "L1-Restore", restoreParentId);
+  }
+
+  for (const [nodeId, node] of Object.entries(archivedNodes)) {
+    next.nodes[nodeId] = JSON.parse(JSON.stringify(node));
+  }
+
+  const restoredRoot = next.nodes[rootId];
+  const originalName = restoredRoot.name;
+  restoredRoot.parent_id = restoreParentId;
+  restoredRoot.name = rootType === HIERARCHY_TYPES.LEVEL
+    ? "L1-Restore"
+    : rootType === HIERARCHY_TYPES.SUBLEVEL
+      ? "SL1-Restore"
+      : `${rootType}-Restore`;
+  restoredRoot.restore_metadata = {
+    ...(restoredRoot.restore_metadata || {}),
+    original_name: originalName,
+    archived_at: archiveEntry.trashed_at || null,
+    restored_at: timestamp(),
+  };
+  restoredRoot.updated_at = timestamp();
+
+  const siblings = restoreParentId == null
+    ? next.root_ids
+    : getNode(next, restoreParentId).children_ids;
+  restoredRoot.position = siblings.length;
+  siblings.push(rootId);
+  renumberPositions(next, siblings);
+
+  const restoredValidation = validateHierarchy(next);
+  if (!restoredValidation.valid) {
+    throw new HierarchyError(
+      `Archived hierarchy restoration failed validation: ${restoredValidation.errors.join("; ")}`,
+      "INVALID_RESTORED_SUBTREE"
+    );
+  }
+
+  return {
+    state: next,
+    restored_root_id: rootId,
+    created_container_ids: createdContainerIds,
+  };
+}
+
 export function getHierarchyNode(state, id) {
   const node = state.nodes[id];
   return node ? { ...node } : null;
