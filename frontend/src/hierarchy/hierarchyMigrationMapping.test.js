@@ -39,8 +39,8 @@ describe("legacy hierarchy mapping proposal", () => {
       }),
       expect.objectContaining({
         path: ["Work", "Projects"],
-        proposed_type: "SC",
-        status: "CONFIDENT_SC",
+        proposed_type: null,
+        status: "SC_OR_L2_REVIEW_REQUIRED",
         note_count: 1,
       }),
       expect.objectContaining({
@@ -50,9 +50,11 @@ describe("legacy hierarchy mapping proposal", () => {
         note_count: 1,
       }),
     ]);
+    expect(proposal.confident_count).toBe(1);
+    expect(proposal.review_required_count).toBe(2);
   });
 
-  test("does not guess types for deep legacy nodes", () => {
+  test("does not guess types for ambiguous second-position or deeper legacy nodes", () => {
     const legacyTree = {
       Main: {
         id: "main",
