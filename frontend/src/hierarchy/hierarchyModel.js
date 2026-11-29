@@ -773,7 +773,7 @@ export function restoreArchivedHierarchy(state, archiveEntry, options = {}) {
 
   return {
     state: next,
-    restored_root_id: rootId,
+    restored_root_id: createdContainerIds[0] || rootId,
     created_container_ids: createdContainerIds,
   };
 }
