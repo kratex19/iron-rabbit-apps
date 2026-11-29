@@ -594,6 +594,30 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
 });
 
 
+describe("Iron Rabbit hierarchy model — accordion defaults", () => {
+  test("new Main Categories and Subcategories start collapsed", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Writing Supplies", "main", "sc");
+
+    expect(state.nodes.main.accordion_open).toBe(false);
+    expect(state.nodes.sc.accordion_open).toBe(false);
+  });
+
+  test("a Subcategory inserted into a Level chain starts collapsed", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.LEVEL, "Writing", "main", "level");
+
+    state = insertSubcategoryAfter(state, "level", {
+      id: "inserted-sc",
+      name: "Pencils",
+    });
+
+    expect(state.nodes["inserted-sc"].accordion_open).toBe(false);
+  });
+});
+
 describe("Iron Rabbit hierarchy model — validation and ID safeguards", () => {
   const clone = state => JSON.parse(JSON.stringify(state));
 
