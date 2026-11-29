@@ -421,6 +421,29 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
     expect(validateHierarchy(next).valid).toBe(true);
   });
 
+  test("SC inserted at L3 adopts the existing L4 and L5 chain", () => {
+    const original = makeLevelChain();
+
+    const next = insertSubcategoryAfter(original, "l3", {
+      id: "deep-sc",
+      name: "Yellow Pencils",
+    });
+
+    expect(next.nodes.l3.children_ids).toEqual(["deep-sc"]);
+    expect(next.nodes["deep-sc"].parent_id).toBe("l3");
+    expect(next.nodes["deep-sc"].children_ids).toEqual(["l4"]);
+    expect(next.nodes.l4.parent_id).toBe("deep-sc");
+    expect(next.nodes.l5.parent_id).toBe("l4");
+
+    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L2");
+
+    expect(Object.keys(next.nodes).sort()).toEqual(
+      [...Object.keys(original.nodes), "deep-sc"].sort()
+    );
+    expect(validateHierarchy(next).valid).toBe(true);
+  });
+
   test("BR is inserted after L2 without moving original Levels", () => {
     const original = makeLevelChain();
 
