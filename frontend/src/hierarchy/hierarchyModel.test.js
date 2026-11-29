@@ -960,3 +960,45 @@ describe("Iron Rabbit hierarchy model — accordion state changes", () => {
     expect(validateHierarchy(openedSubcategory).valid).toBe(true);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — per-item hierarchy icons", () => {
+  test("each hierarchy item stores its own icon independently", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Art Supplies", "main", "sc");
+    state = add(state, T.LEVEL, "Paint", "sc", "level");
+    state = add(state, T.SUBLEVEL, "Brush Types", "level", "sublevel");
+    state = add(state, T.BRANCH, "Special Projects", "level", "branch");
+
+    const configured = updateHierarchyNode(state, "main", { icon: "folder" });
+    const withSubcategoryIcon = updateHierarchyNode(configured, "sc", { icon: "palette" });
+    const withLevelIcon = updateHierarchyNode(withSubcategoryIcon, "level", { icon: "paintbrush" });
+    const withSublevelIcon = updateHierarchyNode(withLevelIcon, "sublevel", { icon: "layers" });
+    const withBranchIcon = updateHierarchyNode(withSublevelIcon, "branch", { icon: "git-branch" });
+
+    expect(withBranchIcon.nodes.main.icon).toBe("folder");
+    expect(withBranchIcon.nodes.sc.icon).toBe("palette");
+    expect(withBranchIcon.nodes.level.icon).toBe("paintbrush");
+    expect(withBranchIcon.nodes.sublevel.icon).toBe("layers");
+    expect(withBranchIcon.nodes.branch.icon).toBe("git-branch");
+    expect(state.nodes.main.icon).toBeNull();
+    expect(state.nodes.sc.icon).toBeNull();
+    expect(validateHierarchy(withBranchIcon).valid).toBe(true);
+  });
+
+  test("changing one hierarchy icon does not change another item's icon", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Subcategory", "main", "sc");
+    state = updateHierarchyNode(state, "main", { icon: "folder" });
+    state = updateHierarchyNode(state, "sc", { icon: "book" });
+
+    const changed = updateHierarchyNode(state, "main", { icon: "briefcase" });
+
+    expect(changed.nodes.main.icon).toBe("briefcase");
+    expect(changed.nodes.sc.icon).toBe("book");
+    expect(state.nodes.main.icon).toBe("folder");
+    expect(state.nodes.sc.icon).toBe("book");
+  });
+});
