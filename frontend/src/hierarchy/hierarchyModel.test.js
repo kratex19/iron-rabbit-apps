@@ -9,6 +9,9 @@ import {
   restoreHierarchyNode,
   insertSubcategoryAfter,
   insertBranchAfter,
+  updateHierarchyNode,
+  getHierarchyNode,
+  getHierarchyChildren,
   getHierarchyDisplayLabel,
   validateHierarchy,
 } from "./hierarchyModel";
@@ -760,5 +763,43 @@ describe("Iron Rabbit hierarchy model — Trash and restore safeguards", () => {
 
     expect(() => trashHierarchyNode(state, "sc")).toThrow(HierarchyError);
     expect(JSON.stringify(state)).toBe(snapshot);
+  });
+});
+
+
+describe("Iron Rabbit hierarchy model — deep-copy isolation", () => {
+  test("updates do not share nested metadata with the previous state", () => {
+    const original = add(createEmptyHierarchy(), T.MAIN, "Main", null, "main");
+    const configured = updateHierarchyNode(original, "main", {
+      appearance: { theme: { colors: ["red", "blue"] } },
+      seo: { keywords: ["school", "supplies"] },
+      ecommerce: { attributes: { sizes: ["small", "large"] } },
+    });
+
+    const changed = updateHierarchyNode(configured, "main", {
+      name: "Renamed Main",
+    });
+    changed.nodes.main.appearance.theme.colors.push("green");
+    changed.nodes.main.seo.keywords.push("pencils");
+    changed.nodes.main.ecommerce.attributes.sizes.push("medium");
+
+    expect(configured.nodes.main.appearance.theme.colors).toEqual(["red", "blue"]);
+    expect(configured.nodes.main.seo.keywords).toEqual(["school", "supplies"]);
+    expect(configured.nodes.main.ecommerce.attributes.sizes).toEqual(["small", "large"]);
+    expect(original.nodes.main.name).toBe("Main");
+  });
+
+  test("node and child getters return isolated nested data", () => {
+    let state = add(createEmptyHierarchy(), T.MAIN, "Main", null, "main");
+    state = updateHierarchyNode(state, "main", {
+      appearance: { layout: { columns: [1, 2] } },
+    });
+
+    const node = getHierarchyNode(state, "main");
+    const children = getHierarchyChildren(state);
+    node.appearance.layout.columns.push(3);
+    children[0].appearance.layout.columns.push(4);
+
+    expect(state.nodes.main.appearance.layout.columns).toEqual([1, 2]);
   });
 });
