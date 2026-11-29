@@ -257,13 +257,13 @@ export function addHierarchyNode(
 }
 
 /**
- * Insert a Subcategory immediately after a selected Level.
+ * Insert a Subcategory beneath a selected Level and move that Level's
+ * direct Level children beneath the new Subcategory.
  *
- * The new Subcategory becomes a direct child of the selected Level and is
- * placed before its existing children. Existing Levels, Branches,
- * Subcategories, descendants, parent relationships, and IDs are preserved.
- *
- * The operation is immutable: the supplied state is never modified.
+ * Existing Branches and Subcategories remain direct children of the
+ * selected Level. Reparented Levels retain their permanent IDs and all
+ * descendants; only their immediate parent changes. The operation is
+ * immutable: the supplied state is never modified.
  */
 export function insertSubcategoryAfter(
   state,
@@ -279,13 +279,41 @@ export function insertSubcategoryAfter(
     );
   }
 
-  return addHierarchyNode(state, {
+  // Create the Subcategory first so all validation and duplicate-ID checks
+  // happen before any reparenting is performed.
+  const next = addHierarchyNode(state, {
     type: HIERARCHY_TYPES.SUBCATEGORY,
     name,
     parentId: selectedLevelId,
     position: 0,
     id,
   });
+
+  const nextSelectedLevel = next.nodes[selectedLevelId];
+  const subcategory = next.nodes[id];
+
+  // Move only direct Level children. Branches and existing Subcategories
+  // stay attached to the selected Level in their original relative order.
+  const levelChildIds = nextSelectedLevel.children_ids.filter(childId =>
+    next.nodes[childId]?.type === HIERARCHY_TYPES.LEVEL
+  );
+
+  nextSelectedLevel.children_ids =
+    nextSelectedLevel.children_ids.filter(childId =>
+      next.nodes[childId]?.type !== HIERARCHY_TYPES.LEVEL
+    );
+
+  levelChildIds.forEach(childId => {
+    const child = next.nodes[childId];
+    child.parent_id = id;
+    child.position = subcategory.children_ids.length;
+    child.updated_at = timestamp();
+    subcategory.children_ids.push(childId);
+  });
+
+  renumberPositions(next, nextSelectedLevel.children_ids);
+
+  return next;
 }
 
 /**
