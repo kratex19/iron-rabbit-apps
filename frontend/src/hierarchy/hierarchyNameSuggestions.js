@@ -109,6 +109,10 @@ export function getHierarchyNameSuggestions({
       )
     : [];
 
+  // Keep a separate exclusion set for Recently Used before adding
+  // Most Used names. This allows the same name to appear in both rankings.
+  const recentlySeen = new Set(seen);
+
   const mostUsed = [];
   [...history]
     .sort((a, b) => (Number(b.usage_count) || 0) - (Number(a.usage_count) || 0))
@@ -124,10 +128,9 @@ export function getHierarchyNameSuggestions({
     });
 
   // Most-used and recently-used are independent rankings. A name may
-  // legitimately appear in both groups, but duplicates within either group
-  // and names already shown as Original or Current are suppressed.
+  // legitimately appear in both groups, while duplicates within each group
+  // and names already shown as Original, Current, or Similar are suppressed.
   const recentlyUsed = [];
-  const recentlySeen = new Set(seen);
   [...history]
     .sort((a, b) =>
       String(b.last_used_at || "").localeCompare(String(a.last_used_at || ""))
