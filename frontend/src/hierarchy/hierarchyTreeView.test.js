@@ -125,3 +125,37 @@ describe("ID-based hierarchy render tree", () => {
     expect(buildHierarchyRenderTree(createEmptyHierarchy())).toEqual([]);
   });
 });
+
+
+describe("ID-based hierarchy render tree — hierarchy icon presentation data", () => {
+  test("passes each item's own icon into its matching rendered row data", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Art Supplies", "main", "sc");
+    state = add(state, T.LEVEL, "Paint", "sc", "level");
+    state = add(state, T.SUBLEVEL, "Brush Types", "level", "sublevel");
+    state = add(state, T.BRANCH, "Special Projects", "sublevel", "branch");
+
+    state.nodes.main.icon = "folder";
+    state.nodes.sc.icon = "palette";
+    state.nodes.level.icon = "paintbrush";
+    state.nodes.sublevel.icon = "layers";
+    state.nodes.branch.icon = "git-branch";
+
+    const tree = buildHierarchyRenderTree(state);
+    const rendered = [
+      tree[0],
+      tree[0].children[0],
+      tree[0].children[0].children[0],
+      tree[0].children[0].children[0].children[0],
+      tree[0].children[0].children[0].children[0].children[0],
+    ];
+
+    expect(rendered.map(node => node.id)).toEqual([
+      "main", "sc", "level", "sublevel", "branch",
+    ]);
+    expect(rendered.map(node => node.icon)).toEqual([
+      "folder", "palette", "paintbrush", "layers", "git-branch",
+    ]);
+  });
+});
