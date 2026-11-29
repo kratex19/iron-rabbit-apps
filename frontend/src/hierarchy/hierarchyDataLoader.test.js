@@ -18,7 +18,7 @@ const makeRecord = () => {
   return {
     version: 1,
     hierarchy,
-    trash: [{ root_id: "archived-item", nodes: {} }],
+    trash: [],
   };
 };
 
@@ -71,6 +71,17 @@ describe("saved hierarchy render data loader", () => {
 
     await expect(loadHierarchyRenderData(storage))
       .rejects.toThrow("Saved hierarchy record does not contain a valid hierarchy.");
+  });
+
+  test("rejects a saved record containing a malformed Trash entry", async () => {
+    const record = makeRecord();
+    record.trash = [null];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
   });
 
   test("does not modify the saved hierarchy record while building render data", async () => {
