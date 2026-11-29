@@ -1,0 +1,105 @@
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+function mountHook(storage) {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  let current;
+
+  function TestComponent() {
+    current = useSavedHierarchyRenderData(storage);
+    return null;
+  }
+
+  act(() => {
+    root.render(<TestComponent />);
+  });
+
+  return {
+    getCurrent: () => current,
+    unmount: () => act(() => root.unmount()),
+  };
+}
+
+describe("useSavedHierarchyRenderData", () => {
+  test("loads ID-based hierarchy into isolated hook state", async () => {
+    const record = {
+      version: 1,
+      hierarchy: { rootIds: [], nodes: {} },
+      trash: [{ root_id: "archived", nodes: {} }],
+    };
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };
+    const mounted = mountHook(storage);
+
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: null,
+      renderTree: [],
+      trash: [],
+      loading: true,
+      error: null,
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: record,
+      trash: record.trash,
+      loading: false,
+      error: null,
+    });
+    expect(mounted.getCurrent().renderTree).toEqual([]);
+
+    mounted.unmount();
+  });
+
+  test("returns an empty hierarchy when storage has no saved record", async () => {
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(null) };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: null,
+      renderTree: [],
+      trash: [],
+      loading: false,
+      error: null,
+    });
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+
+    mounted.unmount();
+  });
+
+  test("exposes loader errors without writing or repairing storage", async () => {
+    const storage = {
+      getHierarchyData: jest.fn().mockRejectedValue(new Error("read failed")),
+      saveHierarchyData: jest.fn(),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mounted.getCurrent()).toMatchObject({
+      loading: false,
+      error: "read failed",
+      hierarchyData: null,
+      renderTree: [],
+      trash: [],
+    });
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+    expect(storage.saveHierarchyData).not.toHaveBeenCalled();
+
+    mounted.unmount();
+  });
+});
