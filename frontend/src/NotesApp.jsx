@@ -71,6 +71,7 @@ import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
+import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
 import { KIOSK_MODE_KEY } from "./notes/RestaurantsGaloreDashboardModal";
@@ -92,6 +93,10 @@ export default function NotesApp() {
   const [settings, setSettings] = useState(null);
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
   const [categories, setCategories] = useState({});
+  // Independent ID-based hierarchy state. Loaded read-only; not connected to Home rendering yet.
+  const savedHierarchyRenderData = useSavedHierarchyRenderData();
+  // Reserved for the next integration phase; deliberately does not alter legacy categories or UI.
+  void savedHierarchyRenderData;
   const [storageInfo, setStorageInfo] = useState(null);
   const [loading, setLoading] = useState(true);
 
