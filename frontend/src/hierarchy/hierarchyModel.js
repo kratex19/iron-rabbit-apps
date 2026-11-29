@@ -16,7 +16,7 @@
  * M  -> L, SC, BR
  * SC -> L, BR
  * L  -> L, SL, SC, BR
- * SL -> SL, BR
+ * SL -> M, SC, L, SL, BR
  * BR -> M, SC, L, SL, BR
  *
  * Root items: M only.
@@ -124,6 +124,9 @@ function allowedChildren(parentType) {
 
     case "SL":
       return [
+        HIERARCHY_TYPES.MAIN,
+        HIERARCHY_TYPES.SUBCATEGORY,
+        HIERARCHY_TYPES.LEVEL,
         HIERARCHY_TYPES.SUBLEVEL,
         HIERARCHY_TYPES.BRANCH,
       ];
