@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import StorageService from "../storage/storageService";
+import { loadHierarchyRenderData } from "./hierarchyDataLoader";
+
+/**
+ * Loads the saved ID-based hierarchy into isolated React state.
+ *
+ * This hook does not connect to or replace legacy category state.
+ * Its only storage operation is getHierarchyData(), through the
+ * read-only hierarchy data loader.
+ *
+ * @param {object} storage Storage adapter; defaults to StorageService.
+ * @returns {{
+ *   hierarchyData: object|null,
+ *   renderTree: object[],
+ *   trash: object[],
+ *   loading: boolean,
+ *   error: string|null
+ * }}
+ */
+export function useSavedHierarchyRenderData(storage = StorageService) {
+  const [hierarchyData, setHierarchyData] = useState(null);
+  const [renderTree, setRenderTree] = useState([]);
+  const [trash, setTrash] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const result = await loadHierarchyRenderData(storage);
+        if (cancelled) return;
+
+        setHierarchyData(result.hierarchyData);
+        setRenderTree(result.renderTree);
+        setTrash(result.trash);
+      } catch (err) {
+        if (cancelled) return;
+
+        setHierarchyData(null);
+        setRenderTree([]);
+        setTrash([]);
+        setError(err?.message || String(err));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [storage]);
+
+  return {
+    hierarchyData,
+    renderTree,
+    trash,
+    loading,
+    error,
+  };
+}
+
+export default useSavedHierarchyRenderData;
