@@ -1,4 +1,3 @@
-
 import {
   HIERARCHY_TYPES as T,
   HierarchyError,
@@ -801,5 +800,19 @@ describe("Iron Rabbit hierarchy model — deep-copy isolation", () => {
     children[0].appearance.layout.columns.push(4);
 
     expect(state.nodes.main.appearance.layout.columns).toEqual([1, 2]);
+  });
+});
+
+describe("Iron Rabbit hierarchy model — sibling Level numbering", () => {
+  test("sibling Levels directly beneath a Subcategory share the same depth label", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Writing Tools", "main", "sc");
+    state = add(state, T.LEVEL, "Pencils", "sc", "pencils");
+    state = add(state, T.LEVEL, "Pens", "sc", "pens");
+
+    expect(getHierarchyDisplayLabel(state, "pencils")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "pens")).toBe("L1");
+    expect(validateHierarchy(state).valid).toBe(true);
   });
 });
