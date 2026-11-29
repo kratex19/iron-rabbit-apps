@@ -48,7 +48,7 @@ function isValidTrashEntry(entry) {
     return false;
   }
 
-  return Object.entries(nodes).every(([nodeId, node]) =>
+  const entriesAreValid = Object.entries(nodes).every(([nodeId, node]) =>
     typeof nodeId === "string" && nodeId.trim() &&
     node && typeof node === "object" && !Array.isArray(node) &&
     node.id === nodeId &&
@@ -62,6 +62,21 @@ function isValidTrashEntry(entry) {
       nodes[childId].parent_id === nodeId
     )
   );
+
+  if (!entriesAreValid) return false;
+
+  // Every archived node must be reachable from the archived root.
+  // This rejects orphaned nodes and disconnected cycles without changing data.
+  const visited = new Set();
+  const pending = [rootId];
+  while (pending.length > 0) {
+    const nodeId = pending.pop();
+    if (visited.has(nodeId)) continue;
+    visited.add(nodeId);
+    pending.push(...nodes[nodeId].children_ids);
+  }
+
+  return visited.size === Object.keys(nodes).length;
 }
 
 export async function loadHierarchyRenderData(storage) {
