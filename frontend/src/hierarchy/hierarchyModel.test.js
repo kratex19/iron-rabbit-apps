@@ -158,6 +158,42 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
+  test("sibling Sublevels receive SL1 and SL2 and own independent Level chains", () => {
+    let state = makeBasicHierarchy();
+
+    state = add(state, T.SUBLEVEL, "First Sublevel", "l2", "sl1");
+    state = add(state, T.SUBLEVEL, "Second Sublevel", "l2", "sl2");
+
+    expect(getHierarchyDisplayLabel(state, "sl1")).toBe("SL1");
+    expect(getHierarchyDisplayLabel(state, "sl2")).toBe("SL2");
+
+    state = add(state, T.LEVEL, "First Sublevel Level 1", "sl1", "sl1-l1");
+    state = add(state, T.LEVEL, "First Sublevel Level 2", "sl1-l1", "sl1-l2");
+    state = add(state, T.LEVEL, "Second Sublevel Level 1", "sl2", "sl2-l1");
+    state = add(state, T.LEVEL, "Second Sublevel Level 2", "sl2-l1", "sl2-l2");
+
+    expect(getHierarchyDisplayLabel(state, "sl1-l1")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "sl1-l2")).toBe("L2");
+    expect(getHierarchyDisplayLabel(state, "sl2-l1")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "sl2-l2")).toBe("L2");
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("a Sublevel can continue an independent hierarchy with nested Sublevels", () => {
+    let state = makeBasicHierarchy();
+
+    state = add(state, T.SUBLEVEL, "First Sublevel", "l2", "sl1");
+    state = add(state, T.LEVEL, "Sublevel Level 1", "sl1", "sl1-l1");
+    state = add(state, T.LEVEL, "Sublevel Level 2", "sl1-l1", "sl1-l2");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "sl1-l2", "nested-sl");
+    state = add(state, T.LEVEL, "Nested Level 1", "nested-sl", "nested-l1");
+
+    expect(getHierarchyDisplayLabel(state, "sl1")).toBe("SL1");
+    expect(getHierarchyDisplayLabel(state, "nested-sl")).toBe("SL1");
+    expect(getHierarchyDisplayLabel(state, "nested-l1")).toBe("L1");
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
   test("a Branch can be created beneath a Sublevel", () => {
     let state = makeBasicHierarchy();
 
