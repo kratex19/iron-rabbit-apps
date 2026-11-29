@@ -123,14 +123,18 @@ export function getHierarchyNameSuggestions({
       }
     });
 
+  // Most-used and recently-used are independent rankings. A name may
+  // legitimately appear in both groups, but duplicates within either group
+  // and names already shown as Original or Current are suppressed.
   const recentlyUsed = [];
+  const recentlySeen = new Set(seen);
   [...history]
     .sort((a, b) =>
       String(b.last_used_at || "").localeCompare(String(a.last_used_at || ""))
     )
     .forEach(entry => {
       if (recentlyUsed.length < safeLimit) {
-        addUnique(recentlyUsed, seen, {
+        addUnique(recentlyUsed, recentlySeen, {
           name: entry.name.trim(),
           source: "recently_used",
           type: node.type,
