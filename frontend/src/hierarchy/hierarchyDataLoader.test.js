@@ -1,4 +1,4 @@
-import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
+import { createEmptyHierarchy, addHierarchyNode, trashHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
 import { loadHierarchyRenderData } from "./hierarchyDataLoader";
 
 const makeRecord = () => {
@@ -71,6 +71,23 @@ describe("saved hierarchy render data loader", () => {
 
     await expect(loadHierarchyRenderData(storage))
       .rejects.toThrow("Saved hierarchy record does not contain a valid hierarchy.");
+  });
+
+  test("accepts and preserves a Trash entry produced by the hierarchy model", async () => {
+    const record = makeRecord();
+    const trashed = trashHierarchyNode(record.hierarchy, "level");
+    record.hierarchy = trashed.state;
+    record.trash = [trashed.trashEntry];
+    const originalTrashEntry = JSON.parse(JSON.stringify(trashed.trashEntry));
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.trash).toEqual([originalTrashEntry]);
+    expect(result.hierarchyData.trash[0]).toBe(trashed.trashEntry);
+    expect(result.renderTree[0].children).toEqual([]);
   });
 
   test("rejects a saved record containing a malformed Trash entry", async () => {
