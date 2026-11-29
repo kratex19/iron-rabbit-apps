@@ -934,3 +934,29 @@ describe("Iron Rabbit hierarchy model — sibling Level numbering", () => {
     expect(validateHierarchy(state).valid).toBe(true);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — accordion state changes", () => {
+  test("Main Category and Subcategory accordion states can be changed independently", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Writing Supplies", "main", "sc");
+
+    const openedMain = updateHierarchyNode(state, "main", {
+      accordion_open: true,
+    });
+
+    expect(openedMain.nodes.main.accordion_open).toBe(true);
+    expect(openedMain.nodes.sc.accordion_open).toBe(false);
+    expect(state.nodes.main.accordion_open).toBe(false);
+
+    const openedSubcategory = updateHierarchyNode(openedMain, "sc", {
+      accordion_open: true,
+    });
+
+    expect(openedSubcategory.nodes.main.accordion_open).toBe(true);
+    expect(openedSubcategory.nodes.sc.accordion_open).toBe(true);
+    expect(openedMain.nodes.sc.accordion_open).toBe(false);
+    expect(validateHierarchy(openedSubcategory).valid).toBe(true);
+  });
+});
