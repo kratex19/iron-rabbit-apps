@@ -1,0 +1,110 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import HierarchyTree from "./HierarchyTree";
+
+describe("isolated recursive hierarchy tree", () => {
+  let container;
+  let root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const makeTree = (mainOpen = false, subcategoryOpen = false) => [
+    {
+      id: "main",
+      type: "M",
+      name: "School Supplies",
+      label: "M",
+      icon: "folder",
+      depth: 0,
+      accordion_open: mainOpen,
+      children: [
+        {
+          id: "level",
+          type: "L",
+          name: "Writing",
+          label: "L1",
+          icon: "pencil",
+          depth: 1,
+          accordion_open: false,
+          children: [
+            {
+              id: "subcategory",
+              type: "SC",
+              name: "Pencils",
+              label: "SC",
+              icon: "palette",
+              depth: 2,
+              accordion_open: subcategoryOpen,
+              children: [
+                {
+                  id: "sublevel",
+                  type: "SL",
+                  name: "Details",
+                  label: "SL1",
+                  icon: "layers",
+                  depth: 3,
+                  accordion_open: false,
+                  children: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  test("renders root rows and keeps Main Category descendants collapsed by default", () => {
+    act(() => {
+      root.render(<HierarchyTree tree={makeTree()} />);
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-tree"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="level"]')).toBeNull();
+  });
+
+  test("renders every recursive level when its accordion ancestors are open", () => {
+    act(() => {
+      root.render(<HierarchyTree tree={makeTree(true, true)} />);
+    });
+
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="level"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="subcategory"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="sublevel"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-type-sublevel"]').textContent).toBe("SL1");
+  });
+
+  test("forwards accordion toggles using the permanent node ID", () => {
+    const onToggle = jest.fn();
+
+    act(() => {
+      root.render(<HierarchyTree tree={makeTree()} onToggle={onToggle} />);
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-row-main"]').click();
+    });
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenCalledWith("main");
+  });
+
+  test("renders an empty tree safely", () => {
+    act(() => {
+      root.render(<HierarchyTree tree={[]} />);
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-tree"]').children).toHaveLength(0);
+  });
+});
