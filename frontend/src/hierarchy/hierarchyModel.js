@@ -826,8 +826,10 @@ export function getHierarchyDisplayLabel(state, id) {
   }
 
   if (node.type === "L") {
-    if (parent?.type === "SC" || parent?.type === "BR") {
-      return `L${sameTypeIndex + 1}`;
+    // Level labels describe depth, not sibling order. Every Level directly
+    // beneath an M, SC, or BR starts its own sequence at L1.
+    if (parent?.type === "M" || parent?.type === "SC" || parent?.type === "BR") {
+      return "L1";
     }
 
     const parentLabel = parent
@@ -838,7 +840,7 @@ export function getHierarchyDisplayLabel(state, id) {
 
     return match
       ? `L${Number(match[1]) + 1}`
-      : `L${sameTypeIndex + 1}`;
+      : "L1";
   }
 
   return node.type;
