@@ -74,6 +74,53 @@ describe("ID-based hierarchy render tree", () => {
     expect(sublevels.map(node => node.id)).toEqual(["sl-one", "sl-two"]);
   });
 
+
+  test("rejects a root reference to a missing node", () => {
+    const state = createEmptyHierarchy();
+    state.root_ids.push("missing");
+
+    expect(() => buildHierarchyRenderTree(state))
+      .toThrow("missing node: missing");
+  });
+
+  test("rejects a child reference to a missing node", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state.nodes.main.children_ids.push("missing");
+
+    expect(() => buildHierarchyRenderTree(state))
+      .toThrow("missing node: missing");
+  });
+
+  test("rejects repeated node references instead of rendering a node twice", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Level", "main", "level");
+    state.nodes.main.children_ids.push("level");
+
+    expect(() => buildHierarchyRenderTree(state))
+      .toThrow("repeated node or cycle: level");
+  });
+
+  test("rejects a child whose parent ID does not match its tree position", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Level", "main", "level");
+    state.nodes.level.parent_id = "another-parent";
+
+    expect(() => buildHierarchyRenderTree(state))
+      .toThrow("inconsistent parent for node: level");
+  });
+
+  test("rejects malformed child collections", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state.nodes.main.children_ids = null;
+
+    expect(() => buildHierarchyRenderTree(state))
+      .toThrow("invalid children for node: main");
+  });
+
   test("returns an empty tree for an empty hierarchy", () => {
     expect(buildHierarchyRenderTree(createEmptyHierarchy())).toEqual([]);
   });
