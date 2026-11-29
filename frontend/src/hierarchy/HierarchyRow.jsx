@@ -1,0 +1,128 @@
+import React from "react";
+import * as LucideIcons from "lucide-react";
+
+/**
+ * IRON RABBIT — isolated hierarchy row
+ *
+ * Presentational only: this component does not load or save hierarchy data,
+ * alter accordion state, or connect itself to the existing Home screen.
+ * Type colors identify the hierarchy role; the per-item Lucide icon is
+ * supplied by that node's saved `icon` field.
+ */
+
+const TYPE_STYLES = Object.freeze({
+  M: {
+    text: "M",
+    color: "text-red-300",
+    background: "bg-red-500/15",
+    border: "border-red-400/50",
+  },
+  SC: {
+    text: "SC",
+    color: "text-blue-300",
+    background: "bg-blue-500/15",
+    border: "border-blue-400/50",
+  },
+  L: {
+    text: "L",
+    color: "text-emerald-300",
+    background: "bg-emerald-500/15",
+    border: "border-emerald-400/50",
+  },
+  SL: {
+    text: "SL",
+    color: "text-amber-300",
+    background: "bg-amber-500/15",
+    border: "border-amber-400/50",
+  },
+  BR: {
+    text: "BR",
+    color: "text-purple-300",
+    background: "bg-purple-500/15",
+    border: "border-purple-400/50",
+  },
+});
+
+export function getHierarchyTypeStyle(type) {
+  return TYPE_STYLES[type] || null;
+}
+
+/**
+ * @param {{node: object, isDark?: boolean, onToggle?: Function}} props
+ * @returns {JSX.Element|null}
+ */
+export default function HierarchyRow({
+  node,
+  isDark = true,
+  onToggle = null,
+}) {
+  if (!node || !TYPE_STYLES[node.type]) return null;
+
+  const typeStyle = TYPE_STYLES[node.type];
+  const ItemIcon =
+    typeof node.icon === "string" && LucideIcons[node.icon]
+      ? LucideIcons[node.icon]
+      : null;
+  const isAccordion = node.type === "M" || node.type === "SC";
+  const canToggle = isAccordion && typeof onToggle === "function";
+  const isOpen = node.accordion_open === true;
+
+  const row = (
+    <>
+      <span
+        className={`inline-flex min-w-8 h-7 items-center justify-center rounded-md border px-1.5 text-[10px] font-bold tracking-wide ${typeStyle.color} ${typeStyle.background} ${typeStyle.border}`}
+        data-testid={`hierarchy-type-${node.id}`}
+        aria-label={`Hierarchy type ${typeStyle.text}`}
+      >
+        {typeStyle.text}
+      </span>
+      {ItemIcon ? (
+        <ItemIcon
+          className={`h-4 w-4 shrink-0 ${typeStyle.color}`}
+          strokeWidth={2}
+          aria-hidden="true"
+          data-testid={`hierarchy-icon-${node.id}`}
+        />
+      ) : (
+        <span
+          className={`h-4 w-4 shrink-0 rounded-sm border ${typeStyle.border} ${typeStyle.background}`}
+          aria-hidden="true"
+          data-testid={`hierarchy-icon-placeholder-${node.id}`}
+        />
+      )}
+      <span className={`min-w-0 flex-1 truncate text-sm font-medium ${isDark ? "text-slate-100" : "text-gray-900"}`}>
+        {node.name}
+      </span>
+      {canToggle && (
+        <span
+          className={`shrink-0 text-xs ${isDark ? "text-slate-400" : "text-gray-500"}`}
+          aria-hidden="true"
+        >
+          {isOpen ? "−" : "+"}
+        </span>
+      )}
+    </>
+  );
+
+  const className = `flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
+
+  if (canToggle) {
+    return (
+      <button
+        type="button"
+        className={`${className} ${isDark ? "hover:bg-white/[0.06]" : "hover:bg-black/[0.03]"}`}
+        onClick={() => onToggle(node.id)}
+        aria-expanded={isOpen}
+        data-testid={`hierarchy-row-${node.id}`}
+      >
+        {row}
+      </button>
+    );
+  }
+
+  return (
+    <div className={className} data-testid={`hierarchy-row-${node.id}`}>
+      {row}
+    </div>
+  );
+}
