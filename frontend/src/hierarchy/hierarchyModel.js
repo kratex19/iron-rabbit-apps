@@ -57,21 +57,27 @@ function timestamp() {
   return new Date().toISOString();
 }
 
+function cloneValue(value, seen = new WeakMap()) {
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Date) return new Date(value.getTime());
+  if (seen.has(value)) return seen.get(value);
+
+  const copy = Array.isArray(value) ? [] : {};
+  seen.set(value, copy);
+
+  Object.keys(value).forEach(key => {
+    copy[key] = cloneValue(value[key], seen);
+  });
+
+  return copy;
+}
+
 function cloneState(state) {
   return {
     version: state.version,
     root_ids: [...state.root_ids],
     nodes: Object.fromEntries(
-      Object.entries(state.nodes).map(([id, node]) => [
-        id,
-        {
-          ...node,
-          children_ids: [...node.children_ids],
-          appearance: { ...node.appearance },
-          seo: { ...node.seo },
-          ecommerce: { ...node.ecommerce },
-        },
-      ])
+      Object.entries(state.nodes).map(([id, node]) => [id, cloneValue(node)])
     ),
   };
 }
@@ -364,7 +370,7 @@ export function updateHierarchyNode(state, id, changes) {
       const value = changes[field];
 
       if (["appearance", "seo", "ecommerce"].includes(field)) {
-        node[field] = { ...node[field], ...value };
+        node[field] = { ...node[field], ...cloneValue(value) };
       } else {
         node[field] = value;
       }
@@ -780,7 +786,7 @@ export function restoreArchivedHierarchy(state, archiveEntry, options = {}) {
 
 export function getHierarchyNode(state, id) {
   const node = state.nodes[id];
-  return node ? { ...node } : null;
+  return node ? cloneValue(node) : null;
 }
 
 export function getHierarchyChildren(state, parentId = null) {
@@ -788,7 +794,7 @@ export function getHierarchyChildren(state, parentId = null) {
     ? state.root_ids
     : getNode(state, parentId).children_ids;
 
-  return ids.map(id => ({ ...state.nodes[id] }));
+  return ids.map(id => cloneValue(state.nodes[id]));
 }
 
 /**
