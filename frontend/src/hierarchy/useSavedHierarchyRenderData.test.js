@@ -2,6 +2,17 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
+import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
+
+function makeRecord() {
+  let hierarchy = createEmptyHierarchy();
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.MAIN,
+    name: "School Supplies",
+    id: "main",
+  });
+  return { version: 1, hierarchy, trash: [{ root_id: "archived", nodes: {} }] };
+}
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,11 +38,7 @@ function mountHook(storage) {
 
 describe("useSavedHierarchyRenderData", () => {
   test("loads ID-based hierarchy into isolated hook state", async () => {
-    const record = {
-      version: 1,
-      hierarchy: { rootIds: [], nodes: {} },
-      trash: [{ root_id: "archived", nodes: {} }],
-    };
+    const record = makeRecord();
     const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };
     const mounted = mountHook(storage);
 
@@ -54,7 +61,12 @@ describe("useSavedHierarchyRenderData", () => {
       loading: false,
       error: null,
     });
-    expect(mounted.getCurrent().renderTree).toEqual([]);
+    expect(mounted.getCurrent().renderTree).toHaveLength(1);
+    expect(mounted.getCurrent().renderTree[0]).toMatchObject({
+      id: "main",
+      name: "School Supplies",
+      label: "M",
+    });
 
     mounted.unmount();
   });
