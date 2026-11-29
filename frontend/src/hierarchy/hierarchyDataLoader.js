@@ -17,6 +17,44 @@ import { buildHierarchyRenderTree } from "./hierarchyTreeView";
 const INVALID_RECORD_MESSAGE =
   "Saved hierarchy record does not contain a valid hierarchy.";
 
+const INVALID_TRASH_MESSAGE =
+  "Saved hierarchy record does not contain valid Trash entries.";
+
+function isValidTrashEntry(entry) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+
+  const {
+    root_id: rootId,
+    original_parent_id: originalParentId,
+    original_position: originalPosition,
+    nodes,
+    trashed_at: trashedAt,
+  } = entry;
+
+  if (
+    typeof rootId !== "string" || !rootId.trim() ||
+    !(originalParentId === null ||
+      (typeof originalParentId === "string" && originalParentId.trim())) ||
+    !Number.isInteger(originalPosition) || originalPosition < 0 ||
+    typeof trashedAt !== "string" || !trashedAt.trim() ||
+    !nodes || typeof nodes !== "object" || Array.isArray(nodes)
+  ) {
+    return false;
+  }
+
+  const root = nodes[rootId];
+  if (!root || typeof root !== "object" || Array.isArray(root) ||
+      root.id !== rootId || (root.parent_id ?? null) !== originalParentId) {
+    return false;
+  }
+
+  return Object.entries(nodes).every(([nodeId, node]) =>
+    typeof nodeId === "string" && nodeId.trim() &&
+    node && typeof node === "object" && !Array.isArray(node) &&
+    node.id === nodeId
+  );
+}
+
 export async function loadHierarchyRenderData(storage) {
   if (!storage || typeof storage.getHierarchyData !== "function") {
     throw new TypeError("Hierarchy storage must provide getHierarchyData().");
@@ -41,6 +79,10 @@ export async function loadHierarchyRenderData(storage) {
     !Array.isArray(hierarchyData.trash)
   ) {
     throw new Error(INVALID_RECORD_MESSAGE);
+  }
+
+  if (!hierarchyData.trash.every(isValidTrashEntry)) {
+    throw new Error(INVALID_TRASH_MESSAGE);
   }
 
   const validation = validateHierarchy(hierarchyData.hierarchy);
