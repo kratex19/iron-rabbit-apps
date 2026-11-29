@@ -83,8 +83,9 @@ describe("legacy hierarchy mapping proposal", () => {
       null,
       null,
     ]);
-    expect(proposal.review_required_count).toBe(2);
-    expect(proposal.results[2].review_reason).toMatch(/cannot distinguish/i);
+    expect(proposal.review_required_count).toBe(3);
+    expect(proposal.results.find(node => node.path.join("/") === "Main/Sub/LevelOrBranch")
+      .review_reason).toMatch(/cannot distinguish/i);
   });
 
   test("flags duplicate and missing IDs instead of proposing types", () => {
@@ -99,11 +100,14 @@ describe("legacy hierarchy mapping proposal", () => {
       audit: { results: [] },
     });
 
-    expect(proposal.results.map(node => node.status)).toEqual([
-      "DUPLICATE_LEGACY_ID",
-      "DUPLICATE_LEGACY_ID",
-      "MISSING_NODE_ID",
-    ]);
+    const statusByPath = Object.fromEntries(
+      proposal.results.map(node => [node.path.join("/"), node.status])
+    );
+    expect(statusByPath).toEqual({
+      "First": "DUPLICATE_LEGACY_ID",
+      "NoId": "MISSING_NODE_ID",
+      "Second": "DUPLICATE_LEGACY_ID",
+    });
     expect(proposal.results.every(node => node.proposed_type === null)).toBe(true);
     expect(proposal.unresolved_count).toBe(3);
   });
