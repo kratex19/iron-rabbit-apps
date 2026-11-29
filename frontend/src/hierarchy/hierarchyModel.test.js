@@ -194,6 +194,26 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
+  test("a Sublevel accepts all five hierarchy types as direct children", () => {
+    let state = makeBasicHierarchy();
+
+    state = add(state, T.SUBLEVEL, "Container Sublevel", "l2", "container-sl");
+    state = add(state, T.MAIN, "Nested Main", "container-sl", "nested-main");
+    state = add(state, T.SUBCATEGORY, "Nested Subcategory", "container-sl", "nested-sc");
+    state = add(state, T.LEVEL, "Nested Level", "container-sl", "nested-level");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "container-sl", "nested-sl");
+    state = add(state, T.BRANCH, "Nested Branch", "container-sl", "nested-branch");
+
+    expect(state.nodes["nested-main"].parent_id).toBe("container-sl");
+    expect(state.nodes["nested-sc"].parent_id).toBe("container-sl");
+    expect(state.nodes["nested-level"].parent_id).toBe("container-sl");
+    expect(state.nodes["nested-sl"].parent_id).toBe("container-sl");
+    expect(state.nodes["nested-branch"].parent_id).toBe("container-sl");
+    expect(getHierarchyDisplayLabel(state, "nested-level")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "nested-sl")).toBe("SL1");
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
   test("a Branch can be created beneath a Sublevel", () => {
     let state = makeBasicHierarchy();
 
