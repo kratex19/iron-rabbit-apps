@@ -1,0 +1,102 @@
+import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
+import { loadHierarchyRenderData } from "./hierarchyDataLoader";
+
+const makeRecord = () => {
+  let hierarchy = createEmptyHierarchy();
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.MAIN,
+    name: "School Supplies",
+    id: "main",
+  });
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.LEVEL,
+    name: "Writing",
+    parentId: "main",
+    id: "level",
+  });
+
+  return {
+    version: 1,
+    hierarchy,
+    trash: [{ root_id: "archived-item", nodes: {} }],
+  };
+};
+
+describe("saved hierarchy render data loader", () => {
+  test("loads the saved active hierarchy and builds its render tree", async () => {
+    const record = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+    expect(result.hierarchyData).toEqual(record);
+    expect(result.renderTree).toHaveLength(1);
+    expect(result.renderTree[0]).toMatchObject({
+      id: "main",
+      name: "School Supplies",
+      label: "M",
+    });
+    expect(result.renderTree[0].children[0]).toMatchObject({
+      id: "level",
+      name: "Writing",
+      label: "L1",
+    });
+    expect(result.trash).toEqual(record.trash);
+  });
+
+  test("returns an empty render tree when no hierarchy has been saved", async () => {
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(null),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.hierarchyData).toBeNull();
+    expect(result.renderTree).toEqual([]);
+    expect(result.trash).toEqual([]);
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+  });
+
+  test("rejects a saved record without a valid active hierarchy", async () => {
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue({
+        version: 1,
+        hierarchy: null,
+        trash: [],
+      }),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain a valid hierarchy.");
+  });
+
+  test("does not modify the saved hierarchy record while building render data", async () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await loadHierarchyRenderData(storage);
+
+    expect(record).toEqual(original);
+    expect(storage).toEqual({
+      getHierarchyData: expect.any(Function),
+    });
+  });
+
+  test("does not create or save hierarchy data during a read", async () => {
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(null),
+      saveHierarchyData: jest.fn(),
+    };
+
+    await loadHierarchyRenderData(storage);
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+    expect(storage.saveHierarchyData).not.toHaveBeenCalled();
+  });
+});
