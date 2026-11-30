@@ -1401,3 +1401,41 @@ describe("Iron Rabbit hierarchy model — moving Sublevels between Levels", () =
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+describe("Iron Rabbit hierarchy model — moving Branch subtrees", () => {
+  test("moves a Branch with its complete independent hierarchy to another parent", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Source SC", "main", "source-sc");
+    state = add(state, T.SUBCATEGORY, "Destination SC", "main", "destination-sc");
+    state = add(state, T.BRANCH, "Moving Branch", "source-sc", "moving-branch");
+    state = add(state, T.MAIN, "Branch Main", "moving-branch", "branch-main");
+    state = add(state, T.SUBCATEGORY, "Branch SC", "branch-main", "branch-sc");
+    state = add(state, T.LEVEL, "Branch Level", "branch-sc", "branch-level");
+    state = add(state, T.BRANCH, "Nested Branch", "branch-level", "nested-branch");
+    state = add(state, T.BRANCH, "Existing Branch", "destination-sc", "existing-branch");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(
+      state,
+      "moving-branch",
+      "destination-sc",
+      0
+    );
+
+    expect(next.nodes["source-sc"].children_ids).toEqual([]);
+    expect(next.nodes["destination-sc"].children_ids).toEqual([
+      "moving-branch",
+      "existing-branch",
+    ]);
+    expect(next.nodes["moving-branch"].parent_id).toBe("destination-sc");
+    expect(next.nodes["branch-main"].parent_id).toBe("moving-branch");
+    expect(next.nodes["branch-sc"].parent_id).toBe("branch-main");
+    expect(next.nodes["branch-level"].parent_id).toBe("branch-sc");
+    expect(next.nodes["nested-branch"].parent_id).toBe("branch-level");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
