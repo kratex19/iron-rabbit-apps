@@ -20,8 +20,34 @@ function makeHierarchy() {
   return state;
 }
 
+const legacyMapping = {
+  results: [
+    {
+      legacy_node_id: "legacy-work",
+      status: "CONFIDENT_M",
+      proposed_type: "M",
+    },
+    {
+      legacy_node_id: "legacy-projects",
+      status: "SC_OR_L2_REVIEW_REQUIRED",
+      proposed_type: null,
+    },
+  ],
+};
+
+const reviewedNodeIdMap = {
+  "legacy-work": {
+    target_hierarchy_node_id: "permanent-work",
+    approved_type: "M",
+  },
+  "legacy-projects": {
+    target_hierarchy_node_id: "permanent-projects",
+    approved_type: "SC",
+  },
+};
+
 describe("read-only permanent note ID association proposal", () => {
-  test("proposes links only when an explicit reviewed mapping targets real hierarchy IDs", () => {
+  test("proposes links only when legacy IDs, reviewed types, and target IDs agree", () => {
     const audit = {
       results: [
         {
@@ -42,11 +68,9 @@ describe("read-only permanent note ID association proposal", () => {
 
     const report = buildNotePermanentIdAssociationProposal({
       audit,
+      legacyMapping,
       hierarchyState,
-      reviewedNodeIdMap: {
-        "legacy-work": "permanent-work",
-        "legacy-projects": "permanent-projects",
-      },
+      reviewedNodeIdMap,
     });
 
     expect(report.read_only).toBe(true);
@@ -64,57 +88,97 @@ describe("read-only permanent note ID association proposal", () => {
     )).toBe(true);
   });
 
-  test("does not guess missing mappings or accept nonexistent targets", () => {
+  test("requires explicit review and rejects nonexistent targets", () => {
     const report = buildNotePermanentIdAssociationProposal({
       audit: {
         results: [
-          {
-            note_id: "needs-review",
-            path: ["Work", "Projects"],
-            legacy_node_id: "legacy-projects",
-            status: "MATCHED",
-          },
-          {
-            note_id: "bad-target",
-            path: ["Work"],
-            legacy_node_id: "legacy-work",
-            status: "MATCHED",
-          },
+          { note_id: "needs-review", legacy_node_id: "legacy-projects", status: "MATCHED" },
+          { note_id: "bad-target", legacy_node_id: "legacy-work", status: "MATCHED" },
         ],
       },
+      legacyMapping,
       hierarchyState: makeHierarchy(),
       reviewedNodeIdMap: {
-        "legacy-work": "does-not-exist",
+        "legacy-work": {
+          target_hierarchy_node_id: "does-not-exist",
+          approved_type: "M",
+        },
       },
     });
 
     expect(report.results.map(item => item.association_status)).toEqual([
-      "REVIEWED_MAPPING_REQUIRED",
+      "EXPLICIT_REVIEW_REQUIRED",
       "TARGET_NODE_NOT_FOUND",
     ]);
     expect(report.proposed_link_count).toBe(0);
-    expect(report.unresolved_count).toBe(2);
   });
 
-  test("rejects multiple legacy IDs mapped to the same permanent target", () => {
-    const report = buildNotePermanentIdAssociationProposal({
-      audit: {
-        results: [
-          { note_id: "one", legacy_node_id: "legacy-one", status: "MATCHED" },
-          { note_id: "two", legacy_node_id: "legacy-two", status: "MATCHED" },
-        ],
+  test("rejects duplicate legacy IDs and conflicting target assignments", () => {
+    const duplicateLegacy = {
+      results: [
+        legacyMapping.results[0],
+        { ...legacyMapping.results[0], path: ["Work Copy"] },
+      ],
+    };
+    const duplicateTargetMap = {
+      "legacy-work": {
+        target_hierarchy_node_id: "permanent-work",
+        approved_type: "M",
       },
-      hierarchyState: makeHierarchy(),
-      reviewedNodeIdMap: {
-        "legacy-one": "permanent-work",
-        "legacy-two": "permanent-work",
+      "legacy-projects": {
+        target_hierarchy_node_id: "permanent-work",
+        approved_type: "M",
       },
-    });
+    };
+    const audit = {
+      results: [
+        { note_id: "one", legacy_node_id: "legacy-work", status: "MATCHED" },
+        { note_id: "two", legacy_node_id: "legacy-projects", status: "MATCHED" },
+      ],
+    };
 
-    expect(report.results.map(item => item.association_status)).toEqual([
+    const conflict = buildNotePermanentIdAssociationProposal({
+      audit,
+      legacyMapping,
+      hierarchyState: makeHierarchy(),
+      reviewedNodeIdMap: duplicateTargetMap,
+    });
+    expect(conflict.results.map(item => item.association_status)).toEqual([
       "TARGET_MAPPING_CONFLICT",
       "TARGET_MAPPING_CONFLICT",
     ]);
+
+    const duplicate = buildNotePermanentIdAssociationProposal({
+      audit: { results: [audit.results[0]] },
+      legacyMapping: duplicateLegacy,
+      hierarchyState: makeHierarchy(),
+      reviewedNodeIdMap,
+    });
+    expect(duplicate.results[0].association_status).toBe("LEGACY_NODE_MAPPING_CONFLICT");
+  });
+
+  test("rejects approved type that does not match the permanent target", () => {
+    const report = buildNotePermanentIdAssociationProposal({
+      audit: {
+        results: [{
+          note_id: "project-note",
+          legacy_node_id: "legacy-projects",
+          status: "MATCHED",
+        }],
+      },
+      legacyMapping,
+      hierarchyState: makeHierarchy(),
+      reviewedNodeIdMap: {
+        ...reviewedNodeIdMap,
+        "legacy-projects": {
+          target_hierarchy_node_id: "permanent-projects",
+          approved_type: "L",
+        },
+      },
+    });
+
+    expect(report.results[0].association_status).toBe("APPROVED_TYPE_MISMATCH");
+    expect(report.results[0].actual_target_type).toBe("SC");
   });
 
   test("preserves uncategorized, unresolved, archived, and trashed note context", () => {
@@ -141,8 +205,9 @@ describe("read-only permanent note ID association proposal", () => {
     const snapshot = JSON.stringify(audit);
     const report = buildNotePermanentIdAssociationProposal({
       audit,
+      legacyMapping,
       hierarchyState: makeHierarchy(),
-      reviewedNodeIdMap: { "legacy-work": "permanent-work" },
+      reviewedNodeIdMap,
     });
 
     expect(report.results.map(item => item.association_status)).toEqual([
@@ -157,11 +222,6 @@ describe("read-only permanent note ID association proposal", () => {
   });
 
   test("blocks all proposals when the permanent hierarchy is invalid", () => {
-    const invalidHierarchy = {
-      version: 1,
-      root_ids: ["missing-root"],
-      nodes: {},
-    };
     const report = buildNotePermanentIdAssociationProposal({
       audit: {
         results: [{
@@ -170,8 +230,13 @@ describe("read-only permanent note ID association proposal", () => {
           status: "MATCHED",
         }],
       },
-      hierarchyState: invalidHierarchy,
-      reviewedNodeIdMap: { "legacy-work": "permanent-work" },
+      legacyMapping,
+      hierarchyState: {
+        version: 1,
+        root_ids: ["missing-root"],
+        nodes: {},
+      },
+      reviewedNodeIdMap,
     });
 
     expect(report.hierarchy_valid).toBe(false);
