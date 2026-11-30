@@ -13,12 +13,16 @@
 
 import { validateHierarchy } from "./hierarchyModel";
 import { buildHierarchyRenderTree } from "./hierarchyTreeView";
+import { validateNotePermanentIdAssociations } from "./notePermanentIdAssociations";
 
 const INVALID_RECORD_MESSAGE =
   "Saved hierarchy record does not contain a valid hierarchy.";
 
 const INVALID_TRASH_MESSAGE =
   "Saved hierarchy record does not contain valid Trash entries.";
+
+const INVALID_ASSOCIATIONS_MESSAGE =
+  "Saved hierarchy record contains invalid note associations.";
 
 function isValidTrashEntry(entry) {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
@@ -115,6 +119,18 @@ export async function loadHierarchyRenderData(storage) {
     throw new Error(INVALID_RECORD_MESSAGE);
   }
 
+  // Older records may not contain note associations. When present, they must
+  // validate against the saved permanent hierarchy before they are exposed.
+  if (Object.prototype.hasOwnProperty.call(hierarchyData, "note_associations")) {
+    const associationValidation = validateNotePermanentIdAssociations(
+      hierarchyData.note_associations,
+      hierarchyData.hierarchy
+    );
+    if (!associationValidation.valid) {
+      throw new Error(INVALID_ASSOCIATIONS_MESSAGE);
+    }
+  }
+
   // Build presentation data only after the complete saved hierarchy validates.
   // Neither validation nor tree construction writes to or repairs the source.
   const renderTree = buildHierarchyRenderTree(hierarchyData.hierarchy);
@@ -123,5 +139,6 @@ export async function loadHierarchyRenderData(storage) {
     hierarchyData,
     renderTree,
     trash: hierarchyData.trash,
+    noteAssociations: hierarchyData.note_associations ?? null,
   };
 }
