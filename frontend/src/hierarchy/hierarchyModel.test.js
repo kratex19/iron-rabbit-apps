@@ -1270,3 +1270,29 @@ describe("Iron Rabbit hierarchy model — moving Main Category back to root", ()
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+describe("Iron Rabbit hierarchy model — move position boundaries", () => {
+  test("clamps negative and oversized destination positions safely", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "First", "main", "first");
+    state = add(state, T.SUBCATEGORY, "Second", "main", "second");
+    state = add(state, T.SUBCATEGORY, "Third", "main", "third");
+
+    const atBeginning = moveHierarchyNode(state, "third", "main", -10);
+    expect(atBeginning.nodes.main.children_ids).toEqual([
+      "third", "first", "second",
+    ]);
+    expect(validateHierarchy(atBeginning).valid).toBe(true);
+
+    const atEnd = moveHierarchyNode(atBeginning, "third", "main", 999);
+    expect(atEnd.nodes.main.children_ids).toEqual([
+      "first", "second", "third",
+    ]);
+    expect(atEnd.nodes.third.position).toBe(2);
+    expect(validateHierarchy(atEnd).valid).toBe(true);
+    expect(state.nodes.main.children_ids).toEqual([
+      "first", "second", "third",
+    ]);
+  });
+});
