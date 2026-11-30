@@ -996,7 +996,11 @@ export function validateHierarchy(state) {
         break;
       }
       path.add(cursor);
-      cursor = state.nodes[cursor].parent_id ?? null;
+      const currentNode = state.nodes[cursor];
+      if (!currentNode || typeof currentNode !== "object" || Array.isArray(currentNode)) {
+        break;
+      }
+      cursor = currentNode.parent_id ?? null;
     }
 
     path.forEach(id => completed.add(id));
