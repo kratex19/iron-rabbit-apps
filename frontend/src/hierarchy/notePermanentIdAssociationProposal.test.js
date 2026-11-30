@@ -24,11 +24,13 @@ const legacyMapping = {
   results: [
     {
       legacy_node_id: "legacy-work",
+      path: ["Work"],
       status: "CONFIDENT_M",
       proposed_type: "M",
     },
     {
       legacy_node_id: "legacy-projects",
+      path: ["Work", "Projects"],
       status: "SC_OR_L2_REVIEW_REQUIRED",
       proposed_type: null,
     },
@@ -155,6 +157,26 @@ describe("read-only permanent note ID association proposal", () => {
       reviewedNodeIdMap,
     });
     expect(duplicate.results[0].association_status).toBe("LEGACY_NODE_MAPPING_CONFLICT");
+  });
+
+
+  test("rejects a note path that does not match its verified legacy ID", () => {
+    const report = buildNotePermanentIdAssociationProposal({
+      audit: {
+        results: [{
+          note_id: "wrong-path",
+          path: ["Work", "Other"],
+          legacy_node_id: "legacy-projects",
+          status: "MATCHED",
+        }],
+      },
+      legacyMapping,
+      hierarchyState: makeHierarchy(),
+      reviewedNodeIdMap,
+    });
+
+    expect(report.results[0].association_status).toBe("LEGACY_NODE_PATH_MISMATCH");
+    expect(report.proposed_link_count).toBe(0);
   });
 
   test("rejects approved type that does not match the permanent target", () => {
