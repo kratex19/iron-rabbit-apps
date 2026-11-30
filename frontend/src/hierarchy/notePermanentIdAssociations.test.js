@@ -4,6 +4,7 @@ import {
 } from "./hierarchyModel";
 import {
   buildNotePermanentIdAssociations,
+  getReviewedNoteHierarchyAssociation,
   validateNotePermanentIdAssociations,
 } from "./notePermanentIdAssociations";
 
@@ -180,5 +181,67 @@ describe("reviewed note permanent-ID association record", () => {
       version: 1,
       by_note_id: {},
     }, makeHierarchy())).toEqual({ valid: true, errors: [] });
+  });
+
+  test("resolves multiple notes to the same category without changing either note", () => {
+    const hierarchy = makeHierarchy();
+    const record = {
+      version: 1,
+      by_note_id: {
+        "note-one": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-work",
+          reviewed_path: ["Work"],
+          reviewed: true,
+        },
+        "note-two": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-work",
+          reviewed_path: ["Work"],
+          reviewed: true,
+        },
+      },
+    };
+    const firstNote = { id: "note-one", category_path: ["Work"], title: "First" };
+    const secondNote = { id: "note-two", category_path: ["Work"], title: "Second" };
+    const firstBefore = { ...firstNote, category_path: [...firstNote.category_path] };
+    const secondBefore = { ...secondNote, category_path: [...secondNote.category_path] };
+
+    expect(getReviewedNoteHierarchyAssociation(firstNote, record, hierarchy))
+      .toBe(record.by_note_id["note-one"]);
+    expect(getReviewedNoteHierarchyAssociation(secondNote, record, hierarchy))
+      .toBe(record.by_note_id["note-two"]);
+    expect(firstNote).toEqual(firstBefore);
+    expect(secondNote).toEqual(secondBefore);
+  });
+
+  test("does not resolve an association after a note's legacy path changes", () => {
+    const hierarchy = makeHierarchy();
+    const record = buildNotePermanentIdAssociations(proposal);
+    const movedNote = {
+      id: "note-projects",
+      category_path: ["Work", "Archived Projects"],
+    };
+
+    expect(getReviewedNoteHierarchyAssociation(movedNote, record, hierarchy))
+      .toBeNull();
+  });
+
+  test("does not resolve an association for an invalid record or unknown note", () => {
+    const hierarchy = makeHierarchy();
+    const record = buildNotePermanentIdAssociations(proposal);
+
+    expect(getReviewedNoteHierarchyAssociation(
+      { id: "note-work", category_path: ["Work"] },
+      { version: 2, by_note_id: {} },
+      hierarchy
+    )).toBeNull();
+    expect(getReviewedNoteHierarchyAssociation(
+      { id: "not-reviewed", category_path: ["Work"] },
+      record,
+      hierarchy
+    )).toBeNull();
   });
 });
