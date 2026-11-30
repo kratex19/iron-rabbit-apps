@@ -918,9 +918,17 @@ export function validateHierarchy(state) {
   }
 
   for (const [id, node] of Object.entries(state.nodes)) {
-    if (!node || typeof node !== "object") {
+    if (typeof id !== "string" || !id.trim()) {
+      errors.push("Hierarchy node IDs must be non-empty strings.");
+    }
+
+    if (!node || typeof node !== "object" || Array.isArray(node)) {
       errors.push(`Malformed node: ${id}`);
       continue;
+    }
+
+    if (typeof node.id !== "string" || !node.id.trim()) {
+      errors.push(`Invalid permanent node ID: ${id}`);
     }
 
     if (id !== node.id) {
