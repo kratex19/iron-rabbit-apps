@@ -9,6 +9,26 @@ import { HIERARCHY_TYPES } from "./hierarchyModel";
 
 const ALLOWED_TYPES = new Set(Object.values(HIERARCHY_TYPES));
 
+function getHierarchyNodePath(hierarchyState, nodeId) {
+  const path = [];
+  const visited = new Set();
+  let cursor = hierarchyState?.nodes?.[nodeId];
+
+  while (cursor) {
+    if (visited.has(cursor.id)) return null;
+    visited.add(cursor.id);
+
+    if (typeof cursor.name !== "string" || !cursor.name.trim()) return null;
+    path.unshift(cursor.name);
+
+    if (cursor.parent_id == null) break;
+    cursor = hierarchyState.nodes[cursor.parent_id];
+  }
+
+  if (!cursor || cursor.parent_id != null) return null;
+  return path;
+}
+
 export function buildNotePermanentIdAssociations(proposal) {
   const rows = Array.isArray(proposal?.results) ? proposal.results : [];
   const byNoteId = {};
@@ -119,8 +139,27 @@ export function validateNotePermanentIdAssociations(
     const target = nodes[association.hierarchy_node_id];
     if (!target) {
       errors.push(`${prefix} target hierarchy node does not exist.`);
-    } else if (target.type !== association.approved_type) {
-      errors.push(`${prefix} approved type does not match the target node.`);
+    } else {
+      if (target.type !== association.approved_type) {
+        errors.push(`${prefix} approved type does not match the target node.`);
+      }
+
+      const currentTargetPath = getHierarchyNodePath(
+        hierarchyState,
+        association.hierarchy_node_id
+      );
+      if (
+        currentTargetPath &&
+        Array.isArray(association.reviewed_path) &&
+        (currentTargetPath.length !== association.reviewed_path.length ||
+          !currentTargetPath.every((segment, index) =>
+            segment === association.reviewed_path[index]
+          ))
+      ) {
+        errors.push(`${prefix} reviewed path does not match the current hierarchy path.`);
+      } else if (!currentTargetPath) {
+        errors.push(`${prefix} target hierarchy path cannot be verified.`);
+      }
     }
   });
 
@@ -129,8 +168,8 @@ export function validateNotePermanentIdAssociations(
 
 /**
  * Resolve a note's reviewed hierarchy association without modifying the note.
- * A changed legacy category_path invalidates the old association until it is
- * reviewed again; note paths remain the source of truth during this phase.
+ * A changed legacy category_path or hierarchy path invalidates the old
+ * association until it is reviewed again.
  *
  * @returns {object|null} The reviewed association, or null when it is unsafe.
  */
