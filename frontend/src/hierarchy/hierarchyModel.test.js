@@ -578,6 +578,55 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
     expect(validateHierarchy(next).valid).toBe(true);
   });
 
+  test("SC insertion preserves direct Sublevels and complete moved Level subtrees", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "L1", "main", "l1");
+    state = add(state, T.LEVEL, "L2", "l1", "l2");
+    state = add(state, T.LEVEL, "L3", "l2", "l3");
+    state = add(state, T.LEVEL, "L4", "l3", "l4");
+    state = add(state, T.SUBLEVEL, "Details", "l2", "sl1");
+    state = add(state, T.BRANCH, "Branch", "l2", "branch");
+    state = add(state, T.SUBCATEGORY, "Existing SC", "l2", "existing-sc");
+    state = add(state, T.LEVEL, "Deep Detail", "l4", "l5");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalL3 = JSON.stringify(state.nodes.l3);
+    const originalL4 = JSON.stringify(state.nodes.l4);
+    const originalL5 = JSON.stringify(state.nodes.l5);
+
+    const next = insertSubcategoryAfter(state, "l2", {
+      id: "inserted-sc",
+      name: "Inserted SC",
+    });
+
+    expect(next.nodes.l2.children_ids).toEqual([
+      "inserted-sc",
+      "sl1",
+      "branch",
+      "existing-sc",
+    ]);
+    expect(next.nodes["inserted-sc"].children_ids).toEqual(["l3"]);
+    expect(next.nodes.l3.parent_id).toBe("inserted-sc");
+    expect(next.nodes.l4.parent_id).toBe("l3");
+    expect(next.nodes.l5.parent_id).toBe("l4");
+    expect(next.nodes.sl1.parent_id).toBe("l2");
+    expect(next.nodes.branch.parent_id).toBe("l2");
+    expect(next.nodes["existing-sc"].parent_id).toBe("l2");
+
+    expect(next.nodes.l3.id).toBe("l3");
+    expect(next.nodes.l4.id).toBe("l4");
+    expect(next.nodes.l5.id).toBe("l5");
+    expect(next.nodes.l3.name).toBe(JSON.parse(originalL3).name);
+    expect(next.nodes.l4.name).toBe(JSON.parse(originalL4).name);
+    expect(next.nodes.l5.name).toBe(JSON.parse(originalL5).name);
+    expect(Object.keys(next.nodes).sort()).toEqual(
+      [...originalIds, "inserted-sc"].sort()
+    );
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
   test("failed BR insertion leaves the original hierarchy unchanged", () => {
     const original = makeLevelChain();
     const snapshot = JSON.stringify(original);
