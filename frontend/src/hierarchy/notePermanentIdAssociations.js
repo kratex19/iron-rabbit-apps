@@ -186,6 +186,9 @@ export function getReviewedNoteHierarchyAssociation(
   );
   if (!validation.valid) return null;
 
+  if (!Object.prototype.hasOwnProperty.call(associations.by_note_id, note.id)) {
+    return null;
+  }
   const association = associations.by_note_id[note.id];
   if (!association) return null;
 
@@ -227,6 +230,9 @@ export function resolveReviewedNoteHierarchyAssociations(
   notes.forEach(note => {
     if (!note || typeof note.id !== "string" || !note.id.trim()) return;
 
+    if (!Object.prototype.hasOwnProperty.call(associations.by_note_id, note.id)) {
+      return;
+    }
     const association = associations.by_note_id[note.id];
     if (!association) return;
 
