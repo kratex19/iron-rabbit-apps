@@ -47,6 +47,64 @@ describe("saved hierarchy render data loader", () => {
     expect(result.trash).toEqual(record.trash);
   });
 
+  test("accepts and exposes valid reviewed note associations", async () => {
+    const record = makeRecord();
+    record.note_associations = {
+      version: 1,
+      by_note_id: {
+        "note-main": {
+          hierarchy_node_id: "main",
+          approved_type: "M",
+          legacy_node_id: "legacy-main",
+          reviewed_path: ["School Supplies"],
+          reviewed: true,
+        },
+      },
+    };
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.noteAssociations).toEqual(record.note_associations);
+    expect(result.hierarchyData.note_associations).toEqual(record.note_associations);
+  });
+
+  test("continues to load older hierarchy records without note associations", async () => {
+    const record = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.noteAssociations).toBeNull();
+    expect(result.hierarchyData).toEqual(record);
+  });
+
+  test("rejects saved note associations that do not match the permanent hierarchy", async () => {
+    const record = makeRecord();
+    record.note_associations = {
+      version: 1,
+      by_note_id: {
+        "note-main": {
+          hierarchy_node_id: "missing-node",
+          approved_type: "M",
+          legacy_node_id: "legacy-main",
+          reviewed_path: ["School Supplies"],
+          reviewed: true,
+        },
+      },
+    };
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record contains invalid note associations.");
+  });
+
   test("returns an empty render tree when no hierarchy has been saved", async () => {
     const storage = {
       getHierarchyData: jest.fn().mockResolvedValue(null),
