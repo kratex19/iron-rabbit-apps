@@ -1709,3 +1709,42 @@ describe("Iron Rabbit hierarchy model — moving Branches out of Branches", () =
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — moving Branches from Sublevels into Branches", () => {
+  test("moves a Branch from a Sublevel into another Branch with its hierarchy intact", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Subcategory", "main", "sc");
+    state = add(state, T.LEVEL, "Source Level", "sc", "source-level");
+    state = add(state, T.SUBLEVEL, "Source Sublevel", "source-level", "source-sublevel");
+    state = add(state, T.BRANCH, "Moving Branch", "source-sublevel", "moving-branch");
+    state = add(state, T.MAIN, "Moving Branch Main", "moving-branch", "moving-main");
+    state = add(state, T.SUBCATEGORY, "Moving Branch SC", "moving-main", "moving-sc");
+    state = add(state, T.LEVEL, "Moving Branch Level", "moving-sc", "moving-level");
+    state = add(state, T.BRANCH, "Destination Branch", "sc", "destination-branch");
+    state = add(state, T.MAIN, "Destination Branch Main", "destination-branch", "destination-main");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(
+      state,
+      "moving-branch",
+      "destination-branch",
+      0
+    );
+
+    expect(next.nodes["source-sublevel"].children_ids).toEqual([]);
+    expect(next.nodes["destination-branch"].children_ids).toEqual([
+      "moving-branch",
+      "destination-main",
+    ]);
+    expect(next.nodes["moving-branch"].parent_id).toBe("destination-branch");
+    expect(next.nodes["moving-main"].parent_id).toBe("moving-branch");
+    expect(next.nodes["moving-sc"].parent_id).toBe("moving-main");
+    expect(next.nodes["moving-level"].parent_id).toBe("moving-sc");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
