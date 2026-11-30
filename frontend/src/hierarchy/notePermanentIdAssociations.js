@@ -200,3 +200,51 @@ export function getReviewedNoteHierarchyAssociation(
 
   return association;
 }
+
+
+/**
+ * Resolve reviewed associations for a collection of notes in one read-only
+ * pass. Notes without a safe, exact path match are omitted.
+ *
+ * @returns {{ by_note_id: object }} Associations keyed by note ID.
+ */
+export function resolveReviewedNoteHierarchyAssociations(
+  notes,
+  associations,
+  hierarchyState
+) {
+  if (!Array.isArray(notes)) {
+    throw new TypeError("Notes must be provided as an array.");
+  }
+
+  const validation = validateNotePermanentIdAssociations(
+    associations,
+    hierarchyState
+  );
+  if (!validation.valid) return { by_note_id: {} };
+
+  const byNoteId = {};
+  notes.forEach(note => {
+    if (!note || typeof note.id !== "string" || !note.id.trim()) return;
+
+    const association = associations.by_note_id[note.id];
+    if (!association) return;
+
+    const notePath = Array.isArray(note.category_path) ? note.category_path : [];
+    const reviewedPath = association.reviewed_path;
+    const matchesReviewedPath =
+      notePath.length === reviewedPath.length &&
+      notePath.every((segment, index) => segment === reviewedPath[index]);
+
+    if (matchesReviewedPath) {
+      Object.defineProperty(byNoteId, note.id, {
+        value: association,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  return { by_note_id: byNoteId };
+}
