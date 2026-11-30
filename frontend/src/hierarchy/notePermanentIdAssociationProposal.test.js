@@ -94,8 +94,8 @@ describe("read-only permanent note ID association proposal", () => {
     const report = buildNotePermanentIdAssociationProposal({
       audit: {
         results: [
-          { note_id: "needs-review", legacy_node_id: "legacy-projects", status: "MATCHED" },
-          { note_id: "bad-target", legacy_node_id: "legacy-work", status: "MATCHED" },
+          { note_id: "needs-review", path: ["Work", "Projects"], legacy_node_id: "legacy-projects", status: "MATCHED" },
+          { note_id: "bad-target", path: ["Work"], legacy_node_id: "legacy-work", status: "MATCHED" },
         ],
       },
       legacyMapping,
@@ -134,8 +134,8 @@ describe("read-only permanent note ID association proposal", () => {
     };
     const audit = {
       results: [
-        { note_id: "one", legacy_node_id: "legacy-work", status: "MATCHED" },
-        { note_id: "two", legacy_node_id: "legacy-projects", status: "MATCHED" },
+        { note_id: "one", path: ["Work"], legacy_node_id: "legacy-work", status: "MATCHED" },
+        { note_id: "two", path: ["Work", "Projects"], legacy_node_id: "legacy-projects", status: "MATCHED" },
       ],
     };
 
@@ -184,6 +184,7 @@ describe("read-only permanent note ID association proposal", () => {
       audit: {
         results: [{
           note_id: "project-note",
+          path: ["Work", "Projects"],
           legacy_node_id: "legacy-projects",
           status: "MATCHED",
         }],
