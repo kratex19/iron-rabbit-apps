@@ -22,6 +22,7 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
   const [hierarchyData, setHierarchyData] = useState(null);
   const [renderTree, setRenderTree] = useState([]);
   const [trash, setTrash] = useState([]);
+  const [noteAssociations, setNoteAssociations] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -39,12 +40,14 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
         setHierarchyData(result.hierarchyData);
         setRenderTree(result.renderTree);
         setTrash(result.trash);
+        setNoteAssociations(result.noteAssociations);
       } catch (err) {
         if (cancelled) return;
 
         setHierarchyData(null);
         setRenderTree([]);
         setTrash([]);
+        setNoteAssociations(null);
         setError(err?.message || String(err));
       } finally {
         if (!cancelled) setLoading(false);
@@ -62,6 +65,7 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
     hierarchyData,
     renderTree,
     trash,
+    noteAssociations,
     loading,
     error,
   };
