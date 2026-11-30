@@ -54,6 +54,29 @@ const proposal = {
 };
 
 describe("reviewed note permanent-ID association record", () => {
+  test("safely preserves a reviewed association for a special-character note ID", () => {
+    const specialProposal = {
+      results: [{
+        note_id: "__proto__",
+        path: ["Work"],
+        legacy_node_id: "legacy-work",
+        proposed_hierarchy_node_id: "permanent-work",
+        approved_type: "M",
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    const record = buildNotePermanentIdAssociations(specialProposal);
+
+    expect(Object.prototype.hasOwnProperty.call(record.by_note_id, "__proto__")).toBe(true);
+    expect(record.by_note_id["__proto__"]).toMatchObject({
+      hierarchy_node_id: "permanent-work",
+      approved_type: "M",
+      reviewed: true,
+    });
+  });
+
+
   test("builds a separate note-ID keyed record from approved proposals only", () => {
     const record = buildNotePermanentIdAssociations(proposal);
 
