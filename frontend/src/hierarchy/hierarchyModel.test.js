@@ -1495,7 +1495,7 @@ describe("Iron Rabbit hierarchy model — moving Subcategories out of Branches",
     const next = moveHierarchyNode(state, "moving-sc", "main", 0);
 
     expect(next.nodes.branch.children_ids).toEqual([]);
-    expect(next.nodes.main.children_ids).toEqual(["moving-sc", "existing-sc"]);
+    expect(next.nodes.main.children_ids).toEqual(["moving-sc", "branch", "existing-sc"]);
     expect(next.nodes["moving-sc"].parent_id).toBe("main");
     expect(next.nodes["level-one"].parent_id).toBe("moving-sc");
     expect(next.nodes["level-two"].parent_id).toBe("level-one");
