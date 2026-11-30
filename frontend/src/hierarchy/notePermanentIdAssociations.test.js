@@ -316,4 +316,41 @@ describe("reviewed note permanent-ID association record", () => {
   });
 
 
+  test("safely ignores older notes with missing or malformed category paths", () => {
+    const record = buildNotePermanentIdAssociations(proposal);
+    const notes = [
+      { id: "note-work" },
+      { id: "note-work", category_path: null },
+      { id: "note-work", category_path: "Work" },
+      { id: "note-work", category_path: ["Work", null] },
+    ];
+
+    expect(resolveReviewedNoteHierarchyAssociations(
+      notes,
+      record,
+      makeHierarchy()
+    )).toEqual({ by_note_id: {} });
+  });
+
+  test("does not mistake inherited object properties for reviewed note IDs", () => {
+    const record = buildNotePermanentIdAssociations(proposal);
+    const notes = [
+      { id: "toString", category_path: ["Work"] },
+      { id: "__proto__", category_path: ["Work"] },
+      { id: "constructor", category_path: ["Work"] },
+    ];
+
+    expect(resolveReviewedNoteHierarchyAssociations(
+      notes,
+      record,
+      makeHierarchy()
+    )).toEqual({ by_note_id: {} });
+    expect(getReviewedNoteHierarchyAssociation(
+      notes[0],
+      record,
+      makeHierarchy()
+    )).toBeNull();
+  });
+
+
 });
