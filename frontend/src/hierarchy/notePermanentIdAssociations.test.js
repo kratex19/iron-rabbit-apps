@@ -1,6 +1,7 @@
 import {
   addHierarchyNode,
   createEmptyHierarchy,
+  updateHierarchyNode,
 } from "./hierarchyModel";
 import {
   buildNotePermanentIdAssociations,
@@ -244,4 +245,25 @@ describe("reviewed note permanent-ID association record", () => {
       hierarchy
     )).toBeNull();
   });
+  test("rejects a reviewed association when the hierarchy target has been renamed", () => {
+    const hierarchy = updateHierarchyNode(
+      makeHierarchy(),
+      "permanent-work",
+      { name: "Employment" }
+    );
+    const record = buildNotePermanentIdAssociations(proposal);
+
+    const result = validateNotePermanentIdAssociations(record, hierarchy);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Association for note note-work: reviewed path does not match the current hierarchy path."
+    );
+    expect(getReviewedNoteHierarchyAssociation(
+      { id: "note-work", category_path: ["Work"] },
+      record,
+      hierarchy
+    )).toBeNull();
+  });
+
 });
