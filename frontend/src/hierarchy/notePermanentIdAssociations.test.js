@@ -6,6 +6,7 @@ import {
 import {
   buildNotePermanentIdAssociations,
   getReviewedNoteHierarchyAssociation,
+  resolveReviewedNoteHierarchyAssociations,
   validateNotePermanentIdAssociations,
 } from "./notePermanentIdAssociations";
 
@@ -265,5 +266,54 @@ describe("reviewed note permanent-ID association record", () => {
       hierarchy
     )).toBeNull();
   });
+
+
+  test("resolves a collection of notes without changing their saved data", () => {
+    const hierarchy = makeHierarchy();
+    const record = buildNotePermanentIdAssociations(proposal);
+    const notes = [
+      { id: "note-work", category_path: ["Work"], title: "Work note" },
+      { id: "note-projects", category_path: ["Work", "Projects"], title: "Project note" },
+      { id: "changed-path", category_path: ["Work", "Old Projects"] },
+      { id: "unknown-note", category_path: ["Work"] },
+      { category_path: ["Work"] },
+    ];
+    const originalNotes = JSON.parse(JSON.stringify(notes));
+
+    const result = resolveReviewedNoteHierarchyAssociations(
+      notes,
+      record,
+      hierarchy
+    );
+
+    expect(Object.keys(result.by_note_id)).toEqual([
+      "note-work",
+      "note-projects",
+    ]);
+    expect(result.by_note_id["note-work"])
+      .toBe(record.by_note_id["note-work"]);
+    expect(result.by_note_id["note-projects"])
+      .toBe(record.by_note_id["note-projects"]);
+    expect(notes).toEqual(originalNotes);
+  });
+
+  test("returns no matches when the association record is invalid", () => {
+    const result = resolveReviewedNoteHierarchyAssociations(
+      [{ id: "note-work", category_path: ["Work"] }],
+      { version: 2, by_note_id: {} },
+      makeHierarchy()
+    );
+
+    expect(result).toEqual({ by_note_id: {} });
+  });
+
+  test("requires notes to be provided as an array", () => {
+    expect(() => resolveReviewedNoteHierarchyAssociations(
+      null,
+      buildNotePermanentIdAssociations(proposal),
+      makeHierarchy()
+    )).toThrow("Notes must be provided as an array.");
+  });
+
 
 });
