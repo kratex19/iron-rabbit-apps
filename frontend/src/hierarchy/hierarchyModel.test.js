@@ -878,6 +878,29 @@ describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 
+  test("moving Main Categories within the root reorders roots and positions safely", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "First Main", null, "main-one");
+    state = add(state, T.MAIN, "Second Main", null, "main-two");
+    state = add(state, T.MAIN, "Third Main", null, "main-three");
+    state = add(state, T.SUBCATEGORY, "Nested SC", "main-two", "nested-sc");
+    state = add(state, T.LEVEL, "Nested Level", "nested-sc", "nested-level");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "main-one", null, 2);
+
+    expect(next.root_ids).toEqual(["main-two", "main-three", "main-one"]);
+    expect(next.nodes["main-two"].position).toBe(0);
+    expect(next.nodes["main-three"].position).toBe(1);
+    expect(next.nodes["main-one"].position).toBe(2);
+    expect(next.nodes["nested-sc"].parent_id).toBe("main-two");
+    expect(next.nodes["nested-level"].parent_id).toBe("nested-sc");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+
   test("moving fails safely when the old parent does not reference the item", () => {
     const state = makeBasicHierarchy();
     state.nodes.sc.children_ids = [];
