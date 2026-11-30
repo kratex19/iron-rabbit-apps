@@ -3,6 +3,7 @@
  *
  * Proposes note-to-hierarchy links only when:
  * - the note resolves to a unique legacy node in the legacy mapping report;
+ * - the note path agrees with that legacy node's recorded path;
  * - a reviewer explicitly selects a permanent target ID and approves its type;
  * - the target exists and its type matches the approved type.
  *
@@ -10,6 +11,12 @@
  */
 
 import { validateHierarchy } from "./hierarchyModel";
+
+function pathsMatch(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) ||
+      left.length !== right.length) return false;
+  return left.every((segment, index) => segment === right[index]);
+}
 
 export function buildNotePermanentIdAssociationProposal({
   audit,
@@ -87,6 +94,9 @@ export function buildNotePermanentIdAssociationProposal({
     if (!legacyNode || ["MISSING_NODE_ID", "DUPLICATE_LEGACY_ID", "MALFORMED_NODE"].includes(legacyNode.status)) {
       return { ...base, association_status: "LEGACY_NODE_NOT_VERIFIABLE" };
     }
+    if (!pathsMatch(note.path, legacyNode.path)) {
+      return { ...base, association_status: "LEGACY_NODE_PATH_MISMATCH" };
+    }
 
     const review = map[legacyId];
     const targetId = review?.target_hierarchy_node_id;
@@ -127,7 +137,7 @@ export function buildNotePermanentIdAssociationProposal({
   }, {});
 
   return {
-    proposal_version: 2,
+    proposal_version: 3,
     read_only: true,
     notes_modified: false,
     storage_written: false,
