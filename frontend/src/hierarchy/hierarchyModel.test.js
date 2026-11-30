@@ -1296,3 +1296,34 @@ describe("Iron Rabbit hierarchy model — move position boundaries", () => {
     ]);
   });
 });
+
+describe("Iron Rabbit hierarchy model — default move position", () => {
+  test("appends the moved item when destination position is omitted or not an integer", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "First", "main", "first");
+    state = add(state, T.SUBCATEGORY, "Second", "main", "second");
+    state = add(state, T.SUBCATEGORY, "Third", "main", "third");
+
+    const omittedPosition = moveHierarchyNode(state, "first", "main");
+    expect(omittedPosition.nodes.main.children_ids).toEqual([
+      "second", "third", "first",
+    ]);
+    expect(validateHierarchy(omittedPosition).valid).toBe(true);
+
+    const nonIntegerPosition = moveHierarchyNode(
+      omittedPosition,
+      "first",
+      "main",
+      1.5
+    );
+    expect(nonIntegerPosition.nodes.main.children_ids).toEqual([
+      "second", "third", "first",
+    ]);
+    expect(nonIntegerPosition.nodes.first.position).toBe(2);
+    expect(validateHierarchy(nonIntegerPosition).valid).toBe(true);
+    expect(state.nodes.main.children_ids).toEqual([
+      "first", "second", "third",
+    ]);
+  });
+});
