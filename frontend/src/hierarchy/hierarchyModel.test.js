@@ -2144,3 +2144,45 @@ describe("Iron Rabbit hierarchy model — moving Branches from Subcategories int
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — moving Branches from Subcategories into Sublevels", () => {
+  test("moves a Branch from a Subcategory into a Sublevel with its hierarchy intact", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Source Main", null, "source-main");
+    state = add(state, T.SUBCATEGORY, "Source SC", "source-main", "source-sc");
+    state = add(state, T.BRANCH, "Moving Branch", "source-sc", "moving-branch");
+    state = add(state, T.MAIN, "Moving Branch Main", "moving-branch", "moving-main");
+    state = add(state, T.SUBCATEGORY, "Moving Branch SC", "moving-main", "moving-sc");
+    state = add(state, T.LEVEL, "Moving Branch Level", "moving-sc", "moving-level");
+    state = add(state, T.SUBLEVEL, "Moving Branch Sublevel", "moving-level", "moving-sublevel");
+    state = add(state, T.MAIN, "Destination Main", null, "destination-main");
+    state = add(state, T.SUBCATEGORY, "Destination SC", "destination-main", "destination-sc");
+    state = add(state, T.LEVEL, "Destination Level", "destination-sc", "destination-level");
+    state = add(state, T.SUBLEVEL, "Destination Sublevel", "destination-level", "destination-sublevel");
+    state = add(state, T.BRANCH, "Existing Branch", "destination-sublevel", "existing-branch");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(
+      state,
+      "moving-branch",
+      "destination-sublevel",
+      0
+    );
+
+    expect(next.nodes["source-sc"].children_ids).toEqual([]);
+    expect(next.nodes["destination-sublevel"].children_ids).toEqual([
+      "moving-branch",
+      "existing-branch",
+    ]);
+    expect(next.nodes["moving-branch"].parent_id).toBe("destination-sublevel");
+    expect(next.nodes["moving-main"].parent_id).toBe("moving-branch");
+    expect(next.nodes["moving-sc"].parent_id).toBe("moving-main");
+    expect(next.nodes["moving-level"].parent_id).toBe("moving-sc");
+    expect(next.nodes["moving-sublevel"].parent_id).toBe("moving-level");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
