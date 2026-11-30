@@ -790,6 +790,64 @@ describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
     expect(validateHierarchy(next).valid).toBe(true);
   });
 
+  test("moving within the same parent toward the beginning renumbers every sibling", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "First", "main", "first");
+    state = add(state, T.SUBCATEGORY, "Second", "main", "second");
+    state = add(state, T.SUBCATEGORY, "Third", "main", "third");
+    state = add(state, T.SUBCATEGORY, "Fourth", "main", "fourth");
+
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "fourth", "main", 1);
+
+    expect(next.nodes.main.children_ids).toEqual([
+      "first",
+      "fourth",
+      "second",
+      "third",
+    ]);
+    expect(next.nodes.first.position).toBe(0);
+    expect(next.nodes.fourth.position).toBe(1);
+    expect(next.nodes.second.position).toBe(2);
+    expect(next.nodes.third.position).toBe(3);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+
+  test("moving between parents inserts at the requested destination position", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Source", "main", "source");
+    state = add(state, T.SUBCATEGORY, "Destination", "main", "destination");
+    state = add(state, T.BRANCH, "First Branch", "source", "first-branch");
+    state = add(state, T.BRANCH, "Moving Branch", "source", "moving-branch");
+    state = add(state, T.BRANCH, "Last Branch", "source", "last-branch");
+    state = add(state, T.BRANCH, "Existing One", "destination", "existing-one");
+    state = add(state, T.BRANCH, "Existing Two", "destination", "existing-two");
+
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "moving-branch", "destination", 1);
+
+    expect(next.nodes.source.children_ids).toEqual([
+      "first-branch",
+      "last-branch",
+    ]);
+    expect(next.nodes.destination.children_ids).toEqual([
+      "existing-one",
+      "moving-branch",
+      "existing-two",
+    ]);
+    expect(next.nodes["first-branch"].position).toBe(0);
+    expect(next.nodes["last-branch"].position).toBe(1);
+    expect(next.nodes["existing-one"].position).toBe(0);
+    expect(next.nodes["moving-branch"].position).toBe(1);
+    expect(next.nodes["existing-two"].position).toBe(2);
+    expect(next.nodes["moving-branch"].parent_id).toBe("destination");
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+
   test("moving fails safely when the old parent does not reference the item", () => {
     const state = makeBasicHierarchy();
     state.nodes.sc.children_ids = [];
