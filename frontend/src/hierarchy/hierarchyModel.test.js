@@ -1035,6 +1035,18 @@ describe("Iron Rabbit hierarchy model — permanent ID validation", () => {
     expect(validateHierarchy(nonStringIdState).valid).toBe(false);
   });
 
+
+  test("does not treat inherited object properties as hierarchy nodes", () => {
+    const state = {
+      version: 1,
+      root_ids: ["toString"],
+      nodes: {},
+    };
+
+    expect(validateHierarchy(state).valid).toBe(false);
+    expect(validateHierarchy(state).errors).toContain("Missing root: toString");
+  });
+
   test("rejects array values where hierarchy node objects are required", () => {
     const state = {
       version: 1,
