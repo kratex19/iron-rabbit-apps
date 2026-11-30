@@ -1002,3 +1002,48 @@ describe("Iron Rabbit hierarchy model — per-item hierarchy icons", () => {
     expect(state.nodes.sc.icon).toBe("book");
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — permanent ID validation", () => {
+  test("rejects blank and non-string permanent node IDs", () => {
+    const blankIdState = {
+      version: 1,
+      root_ids: [""],
+      nodes: {
+        "": {
+          id: "",
+          type: T.MAIN,
+          parent_id: null,
+          children_ids: [],
+        },
+      },
+    };
+    const nonStringIdState = {
+      version: 1,
+      root_ids: ["main"],
+      nodes: {
+        main: {
+          id: 42,
+          type: T.MAIN,
+          parent_id: null,
+          children_ids: [],
+        },
+      },
+    };
+
+    expect(validateHierarchy(blankIdState).valid).toBe(false);
+    expect(validateHierarchy(nonStringIdState).valid).toBe(false);
+  });
+
+  test("rejects array values where hierarchy node objects are required", () => {
+    const state = {
+      version: 1,
+      root_ids: ["main"],
+      nodes: {
+        main: [],
+      },
+    };
+
+    expect(validateHierarchy(state).valid).toBe(false);
+  });
+});
