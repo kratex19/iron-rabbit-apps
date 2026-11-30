@@ -267,6 +267,44 @@ describe("read-only permanent note ID association proposal", () => {
     expect(report.proposed_link_count).toBe(0);
   });
 
+  test("does not mutate any audit, legacy mapping, review, or hierarchy input", () => {
+    const audit = {
+      results: [{
+        note_id: "unchanged-note",
+        path: ["Work"],
+        legacy_node_id: "legacy-work",
+        status: "MATCHED",
+        archived: true,
+        trashed: false,
+      }],
+    };
+    const mapping = JSON.parse(JSON.stringify(legacyMapping));
+    const reviews = JSON.parse(JSON.stringify(reviewedNodeIdMap));
+    const hierarchy = makeHierarchy();
+    const before = JSON.stringify({ audit, mapping, reviews, hierarchy });
+
+    const report = buildNotePermanentIdAssociationProposal({
+      audit,
+      legacyMapping: mapping,
+      hierarchyState: hierarchy,
+      reviewedNodeIdMap: reviews,
+    });
+
+    expect(report.results[0]).toMatchObject({
+      note_id: "unchanged-note",
+      path: ["Work"],
+      legacy_node_id: "legacy-work",
+      archived: true,
+      trashed: false,
+      proposed_hierarchy_node_id: "permanent-work",
+    });
+    expect(JSON.stringify({ audit, mapping, reviews, hierarchy })).toBe(before);
+    expect(report.notes_modified).toBe(false);
+    expect(report.storage_written).toBe(false);
+    expect(report.category_paths_changed).toBe(false);
+    expect(report.permanent_ids_assigned).toBe(false);
+  });
+
   test("handles absent inputs without writing or inventing associations", () => {
     const report = buildNotePermanentIdAssociationProposal();
 
