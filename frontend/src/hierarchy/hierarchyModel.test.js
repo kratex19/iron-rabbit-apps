@@ -1439,3 +1439,41 @@ describe("Iron Rabbit hierarchy model — moving Branch subtrees", () => {
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+describe("Iron Rabbit hierarchy model — moving Subcategories into Branches", () => {
+  test("moves a Subcategory subtree beneath a Branch without losing its hierarchy", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Source SC", "main", "source-sc");
+    state = add(state, T.SUBCATEGORY, "Moving SC", "main", "moving-sc");
+    state = add(state, T.LEVEL, "First Level", "moving-sc", "first-level");
+    state = add(state, T.LEVEL, "Second Level", "first-level", "second-level");
+    state = add(state, T.SUBLEVEL, "Sublevel", "second-level", "sublevel");
+    state = add(state, T.BRANCH, "Nested Branch", "second-level", "nested-branch");
+    state = add(state, T.BRANCH, "Destination Branch", "source-sc", "destination-branch");
+    state = add(state, T.MAIN, "Branch Main", "destination-branch", "branch-main");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(
+      state,
+      "moving-sc",
+      "destination-branch",
+      0
+    );
+
+    expect(next.nodes.main.children_ids).toEqual(["source-sc"]);
+    expect(next.nodes["destination-branch"].children_ids).toEqual([
+      "moving-sc",
+      "branch-main",
+    ]);
+    expect(next.nodes["moving-sc"].parent_id).toBe("destination-branch");
+    expect(next.nodes["first-level"].parent_id).toBe("moving-sc");
+    expect(next.nodes["second-level"].parent_id).toBe("first-level");
+    expect(next.nodes.sublevel.parent_id).toBe("second-level");
+    expect(next.nodes["nested-branch"].parent_id).toBe("second-level");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
