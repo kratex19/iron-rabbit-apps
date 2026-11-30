@@ -848,6 +848,36 @@ describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 
+  test("moving a Subcategory between Main Categories preserves its complete subtree", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "First Main", null, "main-one");
+    state = add(state, T.MAIN, "Second Main", null, "main-two");
+    state = add(state, T.SUBCATEGORY, "Moving SC", "main-one", "moving-sc");
+    state = add(state, T.LEVEL, "Level One", "moving-sc", "sc-l1");
+    state = add(state, T.LEVEL, "Level Two", "sc-l1", "sc-l2");
+    state = add(state, T.SUBLEVEL, "Sublevel", "sc-l2", "sc-sl1");
+    state = add(state, T.BRANCH, "Branch", "sc-l2", "sc-branch");
+    state = add(state, T.SUBCATEGORY, "Existing SC", "main-two", "existing-sc");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "moving-sc", "main-two", 0);
+
+    expect(next.nodes["main-one"].children_ids).toEqual([]);
+    expect(next.nodes["main-two"].children_ids).toEqual([
+      "moving-sc",
+      "existing-sc",
+    ]);
+    expect(next.nodes["moving-sc"].parent_id).toBe("main-two");
+    expect(next.nodes["sc-l1"].parent_id).toBe("moving-sc");
+    expect(next.nodes["sc-l2"].parent_id).toBe("sc-l1");
+    expect(next.nodes["sc-sl1"].parent_id).toBe("sc-l2");
+    expect(next.nodes["sc-branch"].parent_id).toBe("sc-l2");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+
   test("moving fails safely when the old parent does not reference the item", () => {
     const state = makeBasicHierarchy();
     state.nodes.sc.children_ids = [];
