@@ -2722,3 +2722,31 @@ describe("Iron Rabbit hierarchy model — moving Subcategories out of Sublevels"
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+
+
+describe("Iron Rabbit hierarchy model — moving Subcategories from Sublevels into Levels", () => {
+  test("moves a Subcategory from a Sublevel into a different Level with its complete hierarchy intact", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Source Level", "main", "source-level");
+    state = add(state, T.SUBLEVEL, "Source Sublevel", "source-level", "source-sublevel");
+    state = add(state, T.SUBCATEGORY, "Moving SC", "source-sublevel", "moving-sc");
+    state = add(state, T.LEVEL, "Destination Level", "main", "destination-level");
+    state = add(state, T.LEVEL, "Moving SC Level", "moving-sc", "moving-sc-level");
+    state = add(state, T.BRANCH, "Moving SC Branch", "moving-sc-level", "moving-sc-branch");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "moving-sc", "destination-level", 0);
+
+    expect(next.nodes["source-sublevel"].children_ids).toEqual([]);
+    expect(next.nodes["destination-level"].children_ids).toEqual(["moving-sc"]);
+    expect(next.nodes["moving-sc"].parent_id).toBe("destination-level");
+    expect(next.nodes["moving-sc-level"].parent_id).toBe("moving-sc");
+    expect(next.nodes["moving-sc-branch"].parent_id).toBe("moving-sc-level");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
