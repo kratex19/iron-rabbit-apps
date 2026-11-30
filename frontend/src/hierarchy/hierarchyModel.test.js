@@ -3219,6 +3219,40 @@ describe("Iron Rabbit hierarchy model — moving Levels from Main Categories int
 });
 
 
+describe("Iron Rabbit hierarchy model — moving Levels from Subcategories into Sublevels", () => {
+  test("moves a Level subtree from a Subcategory into a Sublevel with descendants and IDs intact", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Source Subcategory", "main", "source-sc");
+    state = add(state, T.LEVEL, "Moving Level", "source-sc", "moving-level");
+    state = add(state, T.LEVEL, "Nested Level", "moving-level", "nested-level");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "nested-level", "nested-sublevel");
+    state = add(state, T.BRANCH, "Nested Branch", "nested-level", "nested-branch");
+    state = add(state, T.LEVEL, "Destination Level", "main", "destination-level");
+    state = add(state, T.SUBLEVEL, "Destination Sublevel", "destination-level", "destination-sublevel");
+    state = add(state, T.LEVEL, "Existing Level", "destination-sublevel", "existing-level");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "moving-level", "destination-sublevel", 0);
+
+    expect(next.nodes.main.children_ids).toEqual(["source-sc", "destination-level"]);
+    expect(next.nodes["source-sc"].children_ids).toEqual([]);
+    expect(next.nodes["destination-sublevel"].children_ids).toEqual([
+      "moving-level",
+      "existing-level",
+    ]);
+    expect(next.nodes["moving-level"].parent_id).toBe("destination-sublevel");
+    expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
+    expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
+    expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
+
+
 describe("Iron Rabbit hierarchy model — moving Levels from Branches into Sublevels", () => {
   test("moves a Level subtree from a Branch into a Sublevel with descendants and IDs intact", () => {
     let state = createEmptyHierarchy();
