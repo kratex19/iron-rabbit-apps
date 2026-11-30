@@ -898,6 +898,7 @@ export function validateHierarchy(state) {
     return { valid: false, errors };
   }
 
+  const hasNode = id => Object.prototype.hasOwnProperty.call(state.nodes, id);
   const rootIds = Array.isArray(state.root_ids) ? state.root_ids : [];
   const rootSeen = new Set();
 
@@ -907,7 +908,7 @@ export function validateHierarchy(state) {
     }
     rootSeen.add(rootId);
 
-    const root = state.nodes[rootId];
+    const root = hasNode(rootId) ? state.nodes[rootId] : null;
     if (!root) {
       errors.push(`Missing root: ${rootId}`);
     } else if (root.parent_id != null) {
@@ -951,7 +952,7 @@ export function validateHierarchy(state) {
         }
         childSeen.add(childId);
 
-        const child = state.nodes[childId];
+        const child = hasNode(childId) ? state.nodes[childId] : null;
         if (!child) {
           errors.push(`Missing child: ${childId}`);
           continue;
@@ -968,7 +969,7 @@ export function validateHierarchy(state) {
     }
 
     if (node.parent_id != null) {
-      const parent = state.nodes[node.parent_id];
+      const parent = hasNode(node.parent_id) ? state.nodes[node.parent_id] : null;
 
       if (!parent) {
         errors.push(`Missing parent: ${id}`);
@@ -989,7 +990,7 @@ export function validateHierarchy(state) {
     const path = new Set();
     let cursor = startId;
 
-    while (cursor != null && state.nodes[cursor] && !completed.has(cursor)) {
+    while (cursor != null && hasNode(cursor) && !completed.has(cursor)) {
       if (path.has(cursor)) {
         errors.push(`Circular parent relationship detected at: ${cursor}`);
         break;
