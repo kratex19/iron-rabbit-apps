@@ -62,13 +62,18 @@ export function buildNotePermanentIdAssociations(proposal) {
       throw new Error("A reviewed association requires its verified legacy path.");
     }
 
-    byNoteId[noteId] = {
-      hierarchy_node_id: hierarchyNodeId,
-      approved_type: approvedType,
-      legacy_node_id: legacyNodeId,
-      reviewed_path: [...path],
-      reviewed: true,
-    };
+    Object.defineProperty(byNoteId, noteId, {
+      value: {
+        hierarchy_node_id: hierarchyNodeId,
+        approved_type: approvedType,
+        legacy_node_id: legacyNodeId,
+        reviewed_path: [...path],
+        reviewed: true,
+      },
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   });
 
   return {
