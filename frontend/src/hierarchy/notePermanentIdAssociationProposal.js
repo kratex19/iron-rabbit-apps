@@ -1,36 +1,51 @@
 /**
  * IRON RABBIT — READ-ONLY PERMANENT-ID ASSOCIATION PROPOSAL
  *
- * Proposes note-to-hierarchy links only from an explicitly reviewed mapping
- * of legacy node IDs to permanent hierarchy node IDs.
+ * Proposes note-to-hierarchy links only when:
+ * - the note resolves to a unique legacy node in the legacy mapping report;
+ * - a reviewer explicitly selects a permanent target ID and approves its type;
+ * - the target exists and its type matches the approved type.
  *
  * This module never edits notes, changes category_path, or writes storage.
- * It is deliberately separate from the legacy note-save and migration paths.
  */
 
 import { validateHierarchy } from "./hierarchyModel";
 
-/**
- * @param {Object} input
- * @param {Object} input.audit Read-only note association audit output.
- * @param {Object} input.hierarchyState Current permanent-ID hierarchy state.
- * @param {Object} input.reviewedNodeIdMap Explicit legacy-ID -> permanent-ID map.
- * @returns {Object} Read-only proposal; callers must separately approve any future write.
- */
 export function buildNotePermanentIdAssociationProposal({
   audit,
+  legacyMapping,
   hierarchyState,
   reviewedNodeIdMap = {},
 } = {}) {
   const auditResults = Array.isArray(audit?.results) ? audit.results : [];
+  const legacyResults = Array.isArray(legacyMapping?.results)
+    ? legacyMapping.results : [];
   const map = reviewedNodeIdMap && typeof reviewedNodeIdMap === "object" &&
     !Array.isArray(reviewedNodeIdMap) ? reviewedNodeIdMap : {};
   const hierarchyValidation = validateHierarchy(hierarchyState);
-  const targetCounts = new Map();
 
-  Object.values(map).forEach(targetId => {
+  const legacyCounts = new Map();
+  legacyResults.forEach(node => {
+    if (typeof node.legacy_node_id === "string" && node.legacy_node_id.trim()) {
+      legacyCounts.set(
+        node.legacy_node_id,
+        (legacyCounts.get(node.legacy_node_id) || 0) + 1
+      );
+    }
+  });
+
+  const targetCounts = new Map();
+  Object.values(map).forEach(review => {
+    const targetId = review?.target_hierarchy_node_id;
     if (typeof targetId === "string" && targetId.trim()) {
       targetCounts.set(targetId, (targetCounts.get(targetId) || 0) + 1);
+    }
+  });
+
+  const legacyById = new Map();
+  legacyResults.forEach(node => {
+    if (typeof node.legacy_node_id === "string" && node.legacy_node_id.trim()) {
+      if (!legacyById.has(node.legacy_node_id)) legacyById.set(node.legacy_node_id, node);
     }
   });
 
@@ -42,19 +57,15 @@ export function buildNotePermanentIdAssociationProposal({
       trashed: !!note.trashed,
       legacy_node_id: note.legacy_node_id ?? null,
       proposed_hierarchy_node_id: null,
+      approved_type: null,
     };
 
     if (!hierarchyValidation.valid) {
-      return {
-        ...base,
-        association_status: "HIERARCHY_INVALID",
-      };
+      return { ...base, association_status: "HIERARCHY_INVALID" };
     }
-
     if (note.status === "UNCATEGORIZED") {
       return { ...base, association_status: "UNCATEGORIZED" };
     }
-
     if (note.status !== "MATCHED") {
       return { ...base, association_status: "NOTE_PATH_UNRESOLVED" };
     }
@@ -63,23 +74,48 @@ export function buildNotePermanentIdAssociationProposal({
     if (typeof legacyId !== "string" || !legacyId.trim()) {
       return { ...base, association_status: "LEGACY_NODE_ID_MISSING" };
     }
+    if (legacyCounts.get(legacyId) !== 1) {
+      return {
+        ...base,
+        association_status: legacyCounts.has(legacyId)
+          ? "LEGACY_NODE_MAPPING_CONFLICT"
+          : "LEGACY_NODE_MAPPING_NOT_FOUND",
+      };
+    }
 
-    const targetId = map[legacyId];
-    if (typeof targetId !== "string" || !targetId.trim()) {
-      return { ...base, association_status: "REVIEWED_MAPPING_REQUIRED" };
+    const legacyNode = legacyById.get(legacyId);
+    if (!legacyNode || ["MISSING_NODE_ID", "DUPLICATE_LEGACY_ID", "MALFORMED_NODE"].includes(legacyNode.status)) {
+      return { ...base, association_status: "LEGACY_NODE_NOT_VERIFIABLE" };
+    }
+
+    const review = map[legacyId];
+    const targetId = review?.target_hierarchy_node_id;
+    const approvedType = review?.approved_type;
+    if (typeof targetId !== "string" || !targetId.trim() ||
+        typeof approvedType !== "string" || !approvedType.trim()) {
+      return { ...base, association_status: "EXPLICIT_REVIEW_REQUIRED" };
     }
 
     if (targetCounts.get(targetId) > 1) {
       return { ...base, association_status: "TARGET_MAPPING_CONFLICT" };
     }
 
-    if (!hierarchyState?.nodes?.[targetId]) {
+    const targetNode = hierarchyState?.nodes?.[targetId];
+    if (!targetNode) {
       return { ...base, association_status: "TARGET_NODE_NOT_FOUND" };
+    }
+    if (targetNode.type !== approvedType) {
+      return {
+        ...base,
+        association_status: "APPROVED_TYPE_MISMATCH",
+        actual_target_type: targetNode.type,
+      };
     }
 
     return {
       ...base,
       proposed_hierarchy_node_id: targetId,
+      approved_type: approvedType,
       association_status: "PERMANENT_ID_LINK_PROPOSED",
     };
   });
@@ -91,7 +127,7 @@ export function buildNotePermanentIdAssociationProposal({
   }, {});
 
   return {
-    proposal_version: 1,
+    proposal_version: 2,
     read_only: true,
     notes_modified: false,
     storage_written: false,
