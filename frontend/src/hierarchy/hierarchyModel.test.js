@@ -1603,3 +1603,39 @@ describe("Iron Rabbit hierarchy model — moving Branches beneath Sublevels", ()
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+describe("Iron Rabbit hierarchy model — moving Branches between Branches", () => {
+  test("moves a nested Branch to another Branch without losing its independent hierarchy", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.BRANCH, "Source Branch", "main", "source-branch");
+    state = add(state, T.BRANCH, "Destination Branch", "main", "destination-branch");
+    state = add(state, T.BRANCH, "Moving Branch", "source-branch", "moving-branch");
+    state = add(state, T.MAIN, "Nested Main", "moving-branch", "nested-main");
+    state = add(state, T.SUBCATEGORY, "Nested SC", "nested-main", "nested-sc");
+    state = add(state, T.LEVEL, "Nested Level", "nested-sc", "nested-level");
+    state = add(state, T.BRANCH, "Existing Branch", "destination-branch", "existing-branch");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(
+      state,
+      "moving-branch",
+      "destination-branch",
+      0
+    );
+
+    expect(next.nodes["source-branch"].children_ids).toEqual([]);
+    expect(next.nodes["destination-branch"].children_ids).toEqual([
+      "moving-branch",
+      "existing-branch",
+    ]);
+    expect(next.nodes["moving-branch"].parent_id).toBe("destination-branch");
+    expect(next.nodes["nested-main"].parent_id).toBe("moving-branch");
+    expect(next.nodes["nested-sc"].parent_id).toBe("nested-main");
+    expect(next.nodes["nested-level"].parent_id).toBe("nested-sc");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
