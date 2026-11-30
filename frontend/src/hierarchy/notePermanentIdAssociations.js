@@ -1,0 +1,128 @@
+/**
+ * IRON RABBIT — REVIEWED NOTE ASSOCIATION RECORD
+ *
+ * Builds and validates the separate note_associations payload.
+ * This module does not read or write storage and never edits notes.
+ */
+
+import { HIERARCHY_TYPES } from "./hierarchyModel";
+
+const ALLOWED_TYPES = new Set(Object.values(HIERARCHY_TYPES));
+
+export function buildNotePermanentIdAssociations(proposal) {
+  const rows = Array.isArray(proposal?.results) ? proposal.results : [];
+  const byNoteId = {};
+
+  rows.forEach(row => {
+    if (row?.association_status !== "PERMANENT_ID_LINK_PROPOSED") return;
+
+    const noteId = row.note_id;
+    const hierarchyNodeId = row.proposed_hierarchy_node_id;
+    const approvedType = row.approved_type;
+    const legacyNodeId = row.legacy_node_id;
+    const path = row.path;
+
+    if (typeof noteId !== "string" || !noteId.trim()) {
+      throw new Error("A reviewed association requires a note ID.");
+    }
+    if (Object.prototype.hasOwnProperty.call(byNoteId, noteId)) {
+      throw new Error("A note can have only one permanent hierarchy association.");
+    }
+    if (typeof hierarchyNodeId !== "string" || !hierarchyNodeId.trim()) {
+      throw new Error("A reviewed association requires a permanent hierarchy node ID.");
+    }
+    if (!ALLOWED_TYPES.has(approvedType)) {
+      throw new Error("A reviewed association requires a valid approved hierarchy type.");
+    }
+    if (typeof legacyNodeId !== "string" || !legacyNodeId.trim()) {
+      throw new Error("A reviewed association requires a verified legacy node ID.");
+    }
+    if (!Array.isArray(path) || path.length === 0 ||
+        !path.every(segment => typeof segment === "string" && segment.trim())) {
+      throw new Error("A reviewed association requires its verified legacy path.");
+    }
+
+    byNoteId[noteId] = {
+      hierarchy_node_id: hierarchyNodeId,
+      approved_type: approvedType,
+      legacy_node_id: legacyNodeId,
+      reviewed_path: [...path],
+      reviewed: true,
+    };
+  });
+
+  return {
+    version: 1,
+    by_note_id: byNoteId,
+  };
+}
+
+export function validateNotePermanentIdAssociations(
+  associations,
+  hierarchyState
+) {
+  const errors = [];
+
+  if (!associations || typeof associations !== "object" ||
+      Array.isArray(associations) || associations.version !== 1 ||
+      !associations.by_note_id ||
+      typeof associations.by_note_id !== "object" ||
+      Array.isArray(associations.by_note_id)) {
+    return {
+      valid: false,
+      errors: ["Association record must use version 1 and contain by_note_id."],
+    };
+  }
+
+  const nodes = hierarchyState?.nodes;
+  if (!nodes || typeof nodes !== "object" || Array.isArray(nodes)) {
+    return {
+      valid: false,
+      errors: ["A hierarchy node map is required to validate associations."],
+    };
+  }
+
+  Object.entries(associations.by_note_id).forEach(([noteId, association]) => {
+    const prefix = `Association for note ${noteId}:`;
+
+    if (!noteId.trim()) {
+      errors.push("Association note IDs must not be empty.");
+      return;
+    }
+    if (!association || typeof association !== "object" ||
+        Array.isArray(association)) {
+      errors.push(`${prefix} entry must be an object.`);
+      return;
+    }
+    if (association.reviewed !== true) {
+      errors.push(`${prefix} must be explicitly reviewed.`);
+    }
+    if (typeof association.hierarchy_node_id !== "string" ||
+        !association.hierarchy_node_id.trim()) {
+      errors.push(`${prefix} permanent hierarchy node ID is missing.`);
+    }
+    if (typeof association.legacy_node_id !== "string" ||
+        !association.legacy_node_id.trim()) {
+      errors.push(`${prefix} legacy node ID is missing.`);
+    }
+    if (!ALLOWED_TYPES.has(association.approved_type)) {
+      errors.push(`${prefix} approved hierarchy type is invalid.`);
+    }
+    if (!Array.isArray(association.reviewed_path) ||
+        association.reviewed_path.length === 0 ||
+        !association.reviewed_path.every(segment =>
+          typeof segment === "string" && segment.trim()
+        )) {
+      errors.push(`${prefix} reviewed path is invalid.`);
+    }
+
+    const target = nodes[association.hierarchy_node_id];
+    if (!target) {
+      errors.push(`${prefix} target hierarchy node does not exist.`);
+    } else if (target.type !== association.approved_type) {
+      errors.push(`${prefix} approved type does not match the target node.`);
+    }
+  });
+
+  return { valid: errors.length === 0, errors };
+}
