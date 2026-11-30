@@ -126,3 +126,38 @@ export function validateNotePermanentIdAssociations(
 
   return { valid: errors.length === 0, errors };
 }
+
+/**
+ * Resolve a note's reviewed hierarchy association without modifying the note.
+ * A changed legacy category_path invalidates the old association until it is
+ * reviewed again; note paths remain the source of truth during this phase.
+ *
+ * @returns {object|null} The reviewed association, or null when it is unsafe.
+ */
+export function getReviewedNoteHierarchyAssociation(
+  note,
+  associations,
+  hierarchyState
+) {
+  if (!note || typeof note.id !== "string" || !note.id.trim()) return null;
+
+  const validation = validateNotePermanentIdAssociations(
+    associations,
+    hierarchyState
+  );
+  if (!validation.valid) return null;
+
+  const association = associations.by_note_id[note.id];
+  if (!association) return null;
+
+  const notePath = Array.isArray(note.category_path) ? note.category_path : [];
+  const reviewedPath = association.reviewed_path;
+  if (
+    notePath.length !== reviewedPath.length ||
+    !notePath.every((segment, index) => segment === reviewedPath[index])
+  ) {
+    return null;
+  }
+
+  return association;
+}
