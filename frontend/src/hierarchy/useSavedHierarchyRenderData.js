@@ -14,6 +14,7 @@ import { loadHierarchyRenderData } from "./hierarchyDataLoader";
  *   hierarchyData: object|null,
  *   renderTree: object[],
  *   trash: object[],
+ *   noteAssociations: object|null,
  *   loading: boolean,
  *   error: string|null
  * }}
@@ -40,7 +41,7 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
         setHierarchyData(result.hierarchyData);
         setRenderTree(result.renderTree);
         setTrash(result.trash);
-        setNoteAssociations(result.noteAssociations);
+        setNoteAssociations(result.noteAssociations ?? null);
       } catch (err) {
         if (cancelled) return;
 
