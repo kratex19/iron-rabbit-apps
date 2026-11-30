@@ -1245,3 +1245,28 @@ describe("Iron Rabbit hierarchy model — permanent ID validation", () => {
     expect(validateHierarchy(state).valid).toBe(false);
   });
 });
+
+describe("Iron Rabbit hierarchy model — moving Main Category back to root", () => {
+  test("moving a Main Category out of a Branch restores it as a root item without losing descendants", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Root Main", null, "root-main");
+    state = add(state, T.BRANCH, "Branch", "root-main", "branch");
+    state = add(state, T.MAIN, "Nested Main", "branch", "nested-main");
+    state = add(state, T.SUBCATEGORY, "Writing", "nested-main", "nested-sc");
+    state = add(state, T.LEVEL, "Pencils", "nested-sc", "nested-level");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "nested-main", null, 1);
+
+    expect(next.root_ids).toEqual(["root-main", "nested-main"]);
+    expect(next.nodes.branch.children_ids).toEqual([]);
+    expect(next.nodes["nested-main"].parent_id).toBeNull();
+    expect(next.nodes["nested-main"].position).toBe(1);
+    expect(next.nodes["nested-sc"].parent_id).toBe("nested-main");
+    expect(next.nodes["nested-level"].parent_id).toBe("nested-sc");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
