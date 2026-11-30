@@ -24,6 +24,28 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("preserves reviewed note associations inside the hierarchy record", async () => {
+    const record = {
+      version: 1,
+      hierarchy: { version: 1, root_ids: [], nodes: {} },
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-1": {
+            hierarchy_node_id: "main-1",
+            approved_type: "M",
+            reviewed: true,
+          },
+        },
+      },
+    };
+
+    await StorageService.saveHierarchyData(record);
+
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
+  });
+
   test("rejects invalid hierarchy storage payloads without writing", async () => {
     await expect(StorageService.saveHierarchyData(null)).rejects.toThrow(
       "Hierarchy data must be an object."
@@ -60,6 +82,31 @@ describe("ID-based hierarchy storage", () => {
     }, "replace");
 
     await expect(StorageService.getHierarchyData()).resolves.toEqual(incoming);
+  });
+
+  test("backup and replace restore preserve reviewed note associations", async () => {
+    const record = {
+      version: 1,
+      hierarchy: { root_ids: ["main-1"] },
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-1": {
+            hierarchy_node_id: "main-1",
+            approved_type: "M",
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const backup = await StorageService.exportAllData();
+    await StorageService.clearAllData();
+    await StorageService.importAllData(backup, "replace");
+
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
   test("older replace backups without hierarchy_data preserve newer local hierarchy", async () => {
