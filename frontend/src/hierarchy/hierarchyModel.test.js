@@ -1363,3 +1363,41 @@ describe("Iron Rabbit hierarchy model — moving Levels between Branches", () =>
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+describe("Iron Rabbit hierarchy model — moving Sublevels between Levels", () => {
+  test("moves a Sublevel subtree between Levels while preserving descendants and order", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Subcategory", "main", "sc");
+    state = add(state, T.LEVEL, "Source Level", "sc", "source-level");
+    state = add(state, T.LEVEL, "Destination Level", "sc", "destination-level");
+    state = add(state, T.SUBLEVEL, "First Sublevel", "source-level", "first-sl");
+    state = add(state, T.SUBLEVEL, "Moving Sublevel", "source-level", "moving-sl");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "moving-sl", "nested-sl");
+    state = add(state, T.BRANCH, "Nested Branch", "nested-sl", "nested-branch");
+    state = add(state, T.SUBLEVEL, "Existing Sublevel", "destination-level", "existing-sl");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(
+      state,
+      "moving-sl",
+      "destination-level",
+      0
+    );
+
+    expect(next.nodes["source-level"].children_ids).toEqual(["first-sl"]);
+    expect(next.nodes["destination-level"].children_ids).toEqual([
+      "moving-sl",
+      "existing-sl",
+    ]);
+    expect(next.nodes["first-sl"].position).toBe(0);
+    expect(next.nodes["moving-sl"].parent_id).toBe("destination-level");
+    expect(next.nodes["moving-sl"].position).toBe(0);
+    expect(next.nodes["nested-sl"].parent_id).toBe("moving-sl");
+    expect(next.nodes["nested-branch"].parent_id).toBe("nested-sl");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
