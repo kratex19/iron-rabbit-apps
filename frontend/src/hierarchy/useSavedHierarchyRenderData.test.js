@@ -11,7 +11,23 @@ function makeRecord() {
     name: "School Supplies",
     id: "main",
   });
-  return { version: 1, hierarchy, trash: [] };
+  return {
+    version: 1,
+    hierarchy,
+    trash: [],
+    note_associations: {
+      version: 1,
+      by_note_id: {
+        "note-1": {
+          hierarchy_node_id: "main",
+          approved_type: "M",
+          legacy_node_id: "legacy-main",
+          reviewed_path: ["School Supplies"],
+          reviewed: true,
+        },
+      },
+    },
+  };
 }
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,6 +62,7 @@ describe("useSavedHierarchyRenderData", () => {
       hierarchyData: null,
       renderTree: [],
       trash: [],
+      noteAssociations: null,
       loading: true,
       error: null,
     });
@@ -58,6 +75,7 @@ describe("useSavedHierarchyRenderData", () => {
     expect(mounted.getCurrent()).toMatchObject({
       hierarchyData: record,
       trash: record.trash,
+      noteAssociations: record.note_associations,
       loading: false,
       error: null,
     });
@@ -83,6 +101,7 @@ describe("useSavedHierarchyRenderData", () => {
       hierarchyData: null,
       renderTree: [],
       trash: [],
+      noteAssociations: null,
       loading: false,
       error: null,
     });
