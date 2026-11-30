@@ -2985,3 +2985,38 @@ describe("Iron Rabbit hierarchy model — moving Subcategories from Main Categor
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — moving Subcategories from Levels into Sublevels", () => {
+  test("moves a Subcategory from a Level into a Sublevel with its complete hierarchy intact", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Source Level", "main", "source-level");
+    state = add(state, T.SUBCATEGORY, "Moving SC", "source-level", "moving-sc");
+    state = add(state, T.LEVEL, "SC Level One", "moving-sc", "sc-level-one");
+    state = add(state, T.LEVEL, "SC Level Two", "sc-level-one", "sc-level-two");
+    state = add(state, T.SUBLEVEL, "SC Sublevel", "sc-level-two", "sc-sublevel");
+    state = add(state, T.BRANCH, "SC Nested Branch", "sc-level-two", "sc-nested-branch");
+    state = add(state, T.LEVEL, "Destination Level", "main", "destination-level");
+    state = add(state, T.SUBLEVEL, "Destination Sublevel", "destination-level", "destination-sublevel");
+    state = add(state, T.SUBCATEGORY, "Existing SC", "destination-sublevel", "existing-sc");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "moving-sc", "destination-sublevel", 0);
+
+    expect(next.nodes["source-level"].children_ids).toEqual([]);
+    expect(next.nodes["destination-sublevel"].children_ids).toEqual([
+      "moving-sc",
+      "existing-sc",
+    ]);
+    expect(next.nodes["moving-sc"].parent_id).toBe("destination-sublevel");
+    expect(next.nodes["sc-level-one"].parent_id).toBe("moving-sc");
+    expect(next.nodes["sc-level-two"].parent_id).toBe("sc-level-one");
+    expect(next.nodes["sc-sublevel"].parent_id).toBe("sc-level-two");
+    expect(next.nodes["sc-nested-branch"].parent_id).toBe("sc-level-two");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
