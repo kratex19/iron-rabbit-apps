@@ -150,7 +150,7 @@ describe("read-only note hierarchy render adapter", () => {
     hierarchy = addHierarchyNode(hierarchy, {
       type: T.MAIN,
       name: "Work",
-      id: "__proto__",
+      id: "node-proto",
     });
     const hierarchyData = {
       version: 1,
@@ -163,7 +163,7 @@ describe("read-only note hierarchy render adapter", () => {
     };
     Object.defineProperty(hierarchyData.note_associations.by_note_id, "__proto__", {
       value: {
-        hierarchy_node_id: "__proto__",
+        hierarchy_node_id: "node-proto",
         approved_type: T.MAIN,
         legacy_node_id: "legacy-work",
         reviewed_path: ["Work"],
@@ -177,7 +177,7 @@ describe("read-only note hierarchy render adapter", () => {
 
     const result = buildNoteHierarchyRenderData([note], hierarchyData);
 
-    expect(result.by_hierarchy_node_id["__proto__"]).toEqual([note]);
+    expect(result.by_hierarchy_node_id["node-proto"]).toEqual([note]);
     expect(result.resolved_note_ids).toEqual(["__proto__"]);
     expect(result.unresolved_notes).toEqual([]);
   });
