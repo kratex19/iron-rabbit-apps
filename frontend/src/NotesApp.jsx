@@ -1397,8 +1397,18 @@ export default function NotesApp() {
         undoSnap,
         pinSnap,
       });
-    } catch (e) {
-      toast.error("Could not move notes");
+    } catch (err) {
+      console.error("Move to Uncategorized failed:", err);
+      // Reopen the warning so the user can retry after a recoverable
+      // storage failure. The storage helper attempts rollback before
+      // rejecting; if rollback was incomplete, make that explicit.
+      setCategoryDeleteWarning(cur);
+      toast.error(
+        err?.rollbackErrors?.length
+          ? "Moving notes failed and some notes could not be restored automatically. Please review them before retrying."
+          : "Could not move notes to Uncategorized. The warning has been reopened so you can retry."
+      );
+      fetchData();
     }
   };
 
