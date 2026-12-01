@@ -1,0 +1,200 @@
+import {
+  createEmptyHierarchy,
+  addHierarchyNode,
+  HIERARCHY_TYPES as T,
+} from "./hierarchyModel";
+import {
+  trashHierarchyDataNode,
+  restoreHierarchyDataTrashEntry,
+  HierarchyDataTransactionError,
+} from "./hierarchyDataTransactions";
+import { loadHierarchyRenderData } from "./hierarchyDataLoader";
+
+function makeRecord({ withAssociations = true } = {}) {
+  let hierarchy = createEmptyHierarchy();
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.MAIN,
+    name: "School Supplies",
+    id: "main",
+  });
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.LEVEL,
+    name: "Writing",
+    parentId: "main",
+    id: "writing",
+  });
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.LEVEL,
+    name: "Pencils",
+    parentId: "writing",
+    id: "pencils",
+  });
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.MAIN,
+    name: "Personal",
+    id: "personal",
+  });
+
+  const record = {
+    version: 1,
+    hierarchy,
+    trash: [],
+    retainedMetadata: { source: "test" },
+  };
+
+  if (withAssociations) {
+    record.note_associations = {
+      version: 1,
+      by_note_id: {
+        "note-writing": {
+          hierarchy_node_id: "writing",
+          approved_type: T.LEVEL,
+          legacy_node_id: "legacy-writing",
+          reviewed_path: ["School Supplies", "Writing"],
+          reviewed: true,
+        },
+        "note-pencils": {
+          hierarchy_node_id: "pencils",
+          approved_type: T.LEVEL,
+          legacy_node_id: "legacy-pencils",
+          reviewed_path: ["School Supplies", "Writing", "Pencils"],
+          reviewed: true,
+        },
+        "note-personal": {
+          hierarchy_node_id: "personal",
+          approved_type: T.MAIN,
+          legacy_node_id: "legacy-personal",
+          reviewed_path: ["Personal"],
+          reviewed: true,
+        },
+      },
+    };
+  }
+
+  return record;
+}
+
+describe("atomic permanent-ID hierarchy data transactions", () => {
+  test("Trash updates hierarchy, Trash, and associations in one returned record", async () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+
+    const result = trashHierarchyDataNode(record, "writing");
+    const next = result.hierarchyData;
+
+    expect(next.hierarchy.nodes.writing).toBeUndefined();
+    expect(next.hierarchy.nodes.pencils).toBeUndefined();
+    expect(next.trash).toHaveLength(1);
+    expect(next.trash[0].root_id).toBe("writing");
+    expect(next.trash[0].nodes.pencils.parent_id).toBe("writing");
+    expect(next.trash[0].note_associations.by_note_id).toEqual({
+      "note-writing": original.note_associations.by_note_id["note-writing"],
+      "note-pencils": original.note_associations.by_note_id["note-pencils"],
+    });
+    expect(next.note_associations.by_note_id).toEqual({
+      "note-personal": original.note_associations.by_note_id["note-personal"],
+    });
+    expect(result.removedNoteIds.sort()).toEqual(["note-pencils", "note-writing"]);
+    expect(next.retainedMetadata).toEqual(record.retainedMetadata);
+    expect(record).toEqual(original);
+
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(next) };
+    await expect(loadHierarchyRenderData(storage)).resolves.toMatchObject({
+      hierarchyData: next,
+      trash: next.trash,
+    });
+  });
+
+  test("Undo restores the subtree and its exact associations and removes the Trash entry", async () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "writing");
+    const undone = restoreHierarchyDataTrashEntry(trashed.hierarchyData, 0);
+    const next = undone.hierarchyData;
+
+    expect(next.hierarchy.nodes.writing.name).toBe("Writing");
+    expect(next.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(next.hierarchy.nodes.main.children_ids).toEqual(["writing"]);
+    expect(next.trash).toEqual([]);
+    expect(next.note_associations).toEqual(makeRecord().note_associations);
+    expect(undone.restoredRootId).toBe("writing");
+    expect(undone.restoredNoteIds.sort()).toEqual(["note-pencils", "note-writing"]);
+    expect(undone.conflicts).toEqual([]);
+
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(next) };
+    await expect(loadHierarchyRenderData(storage)).resolves.toMatchObject({
+      hierarchyData: next,
+      trash: [],
+    });
+  });
+
+  test("association conflicts abort the entire Undo without overwriting the current link", () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "writing");
+    const recordWithNewLink = {
+      ...trashed.hierarchyData,
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          ...trashed.hierarchyData.note_associations.by_note_id,
+          "note-writing": {
+            hierarchy_node_id: "personal",
+            approved_type: T.MAIN,
+            legacy_node_id: "legacy-personal-new",
+            reviewed_path: ["Personal"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    const original = JSON.parse(JSON.stringify(recordWithNewLink));
+
+    expect(() => restoreHierarchyDataTrashEntry(recordWithNewLink, 0))
+      .toThrow(HierarchyDataTransactionError);
+
+    try {
+      restoreHierarchyDataTrashEntry(recordWithNewLink, 0);
+    } catch (error) {
+      expect(error.code).toBe("NOTE_ASSOCIATION_RESTORE_CONFLICT");
+      expect(error.conflicts).toEqual(["note-writing"]);
+    }
+
+    expect(recordWithNewLink).toEqual(original);
+    expect(recordWithNewLink.hierarchy.nodes.writing).toBeUndefined();
+    expect(recordWithNewLink.trash).toHaveLength(1);
+    expect(recordWithNewLink.note_associations.by_note_id["note-writing"].hierarchy_node_id)
+      .toBe("personal");
+  });
+
+  test("restores legacy Trash entries without association snapshots", () => {
+    const record = makeRecord({ withAssociations: false });
+    const trashed = trashHierarchyDataNode(record, "writing");
+    const legacyEntry = { ...trashed.trashEntry };
+    delete legacyEntry.note_associations;
+    const legacyRecord = {
+      ...trashed.hierarchyData,
+      trash: [legacyEntry],
+    };
+    delete legacyRecord.note_associations;
+
+    const undone = restoreHierarchyDataTrashEntry(legacyRecord, 0);
+
+    expect(undone.hierarchyData.hierarchy.nodes.writing.name).toBe("Writing");
+    expect(undone.hierarchyData.trash).toEqual([]);
+    expect(Object.prototype.hasOwnProperty.call(
+      undone.hierarchyData,
+      "note_associations"
+    )).toBe(false);
+  });
+
+  test("rejects an invalid Trash index without changing the saved record", () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+
+    expect(() => restoreHierarchyDataTrashEntry(record, 0))
+      .toThrow("The selected hierarchy Trash entry does not exist.");
+    expect(record).toEqual(original);
+  });
+
+  test("rejects malformed records before performing a transaction", () => {
+    expect(() => trashHierarchyDataNode({ version: 1 }, "missing"))
+      .toThrow("A version 1 hierarchy data record with hierarchy and Trash is required.");
+  });
+});
