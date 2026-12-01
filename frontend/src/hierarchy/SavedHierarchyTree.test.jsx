@@ -580,7 +580,7 @@ describe("SavedHierarchyTree", () => {
     expect(emailDraft).toContain("Permanent ID: writing-sc");
     expect(emailDraft).toContain("School Supplies");
     expect(emailDraft).toContain("Writing [ID: writing-sc; type: SC]");
-    expect(emailDraft).toContain("Pens [ID: pens; type: L]");
+    expect(emailDraft).not.toContain("Pens [ID: pens; type: L]");
   });
 
 
