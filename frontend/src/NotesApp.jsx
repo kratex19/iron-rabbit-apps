@@ -1314,15 +1314,24 @@ export default function NotesApp() {
     //   uncategorize     — restore captured category / subcategory /
     //                      category_path (Repair #2A · B)
     //   category_removed — empty Map, no-op (Repair #2A · A)
-    if (recentAction.type === "uncategorize") {
-      await restoreStoredNoteCategories({
-        storage: StorageService,
-        undoSnap: recentAction.undoSnap,
-      });
-    } else {
-      for (const [id, prev] of recentAction.undoSnap.entries()) {
-        await StorageService.restoreLifecycle(id, prev);
+    try {
+      if (recentAction.type === "uncategorize") {
+        await restoreStoredNoteCategories({
+          storage: StorageService,
+          undoSnap: recentAction.undoSnap,
+        });
+      } else {
+        for (const [id, prev] of recentAction.undoSnap.entries()) {
+          await StorageService.restoreLifecycle(id, prev);
+        }
       }
+    } catch (err) {
+      // Keep Undo available if note restoration fails partway through.
+      // Reapplying the captured category/lifecycle state is safe on retry.
+      console.error("Undo note restoration error:", err);
+      toast.error("Could not complete Undo. The Undo action is still available; please retry.");
+      fetchData();
+      return;
     }
     // Restore only the pin references captured by the destructive action.
     // The helper preserves pins created after deletion and original positions.
