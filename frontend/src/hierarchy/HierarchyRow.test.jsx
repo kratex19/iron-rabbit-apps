@@ -69,6 +69,57 @@ describe("isolated hierarchy row", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+
+  test("renders Trash as a separate accessible sibling control for a Main Category", () => {
+    const onToggle = jest.fn();
+    const onTrash = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "main-id", type: "M", label: "M", name: "School Supplies", icon: "folder", accordion_open: false }}
+          onToggle={onToggle}
+          onTrash={onTrash}
+        />
+      );
+    });
+
+    const row = container.querySelector('[data-testid="hierarchy-row-main-id"]');
+    const trash = container.querySelector('[data-testid="hierarchy-trash-main-id"]');
+
+    expect(row).not.toBeNull();
+    expect(trash).not.toBeNull();
+    expect(trash.getAttribute("aria-label")).toBe("Trash School Supplies");
+    expect(row.contains(trash)).toBe(false);
+
+    act(() => trash.click());
+
+    expect(onTrash).toHaveBeenCalledTimes(1);
+    expect(onTrash).toHaveBeenCalledWith("main-id");
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  test("can expose the permanent-ID Trash action for a non-accordion node", () => {
+    const onTrash = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "level-id", type: "L", label: "L1", name: "Pens", icon: "pencil" }}
+          onTrash={onTrash}
+        />
+      );
+    });
+
+    const trash = container.querySelector('[data-testid="hierarchy-trash-level-id"]');
+    expect(trash).not.toBeNull();
+
+    act(() => trash.click());
+
+    expect(onTrash).toHaveBeenCalledWith("level-id");
+    expect(container.querySelector('[data-testid="hierarchy-row-level-id"]').tagName).toBe("DIV");
+  });
+
   test("returns no row for an unsupported hierarchy type", () => {
     act(() => {
       root.render(<HierarchyRow node={{ id: "bad", type: "UNKNOWN", name: "Invalid" }} />);
