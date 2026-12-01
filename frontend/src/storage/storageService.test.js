@@ -1,5 +1,11 @@
 // Exercise the real localforage API with its localStorage driver provided by the Jest browser environment. This keeps
 // the tests isolated from browser storage while testing the actual service.
+import {
+  createEmptyHierarchy,
+  addHierarchyNode,
+  HIERARCHY_TYPES as T,
+} from "../hierarchy/hierarchyModel";
+
 const localforage = jest.requireActual("localforage");
 let StorageService;
 
@@ -22,6 +28,130 @@ describe("ID-based hierarchy storage", () => {
 
     await expect(StorageService.saveHierarchyData(record)).resolves.toBe(record);
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
+  });
+
+  test("Trash and Undo persist the complete permanent-ID record and notify readers once", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "writing",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-writing",
+            reviewed_path: ["School Supplies", "Writing"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const trashListener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", trashListener);
+    let trashed;
+    try {
+      trashed = await StorageService.trashSavedHierarchyNode("writing");
+      expect(trashListener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", trashListener);
+    }
+
+    const afterTrash = await StorageService.getHierarchyData();
+    expect(afterTrash.hierarchy.nodes.writing).toBeUndefined();
+    expect(afterTrash.trash).toHaveLength(1);
+    expect(afterTrash.trash[0].note_associations.by_note_id["note-writing"])
+      .toEqual(record.note_associations.by_note_id["note-writing"]);
+    expect(afterTrash.note_associations.by_note_id).toEqual({});
+    expect(trashed.removedNoteIds).toEqual(["note-writing"]);
+
+    const undoListener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", undoListener);
+    try {
+      const restored = await StorageService.restoreSavedHierarchyTrashEntry(0);
+      expect(undoListener).toHaveBeenCalledTimes(1);
+      expect(restored.restoredRootId).toBe("writing");
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", undoListener);
+    }
+
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
+  });
+
+  test("an association conflict prevents the storage Undo write", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "writing",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-writing",
+            reviewed_path: ["School Supplies", "Writing"],
+            reviewed: true,
+          },
+        },
+      },
+    });
+
+    await StorageService.trashSavedHierarchyNode("writing");
+    const trashedRecord = await StorageService.getHierarchyData();
+    const changedRecord = {
+      ...trashedRecord,
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "personal",
+            approved_type: T.MAIN,
+            legacy_node_id: "legacy-personal",
+            reviewed_path: ["Personal"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(changedRecord);
+
+    const beforeUndo = await StorageService.getHierarchyData();
+    await expect(StorageService.restoreSavedHierarchyTrashEntry(0))
+      .rejects.toMatchObject({ code: "NOTE_ASSOCIATION_RESTORE_CONFLICT" });
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(beforeUndo);
   });
 
   test("broadcasts successful hierarchy saves to mounted readers", async () => {
