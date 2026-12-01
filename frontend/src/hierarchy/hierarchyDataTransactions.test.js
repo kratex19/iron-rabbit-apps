@@ -163,6 +163,35 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       .toBe("personal");
   });
 
+
+  test("refuses Undo when a renamed ancestor makes the saved reviewed path stale", () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "writing");
+    const changedRecord = {
+      ...trashed.hierarchyData,
+      hierarchy: {
+        ...trashed.hierarchyData.hierarchy,
+        nodes: {
+          ...trashed.hierarchyData.hierarchy.nodes,
+          main: {
+            ...trashed.hierarchyData.hierarchy.nodes.main,
+            name: "School Materials",
+          },
+        },
+      },
+    };
+
+    try {
+      restoreHierarchyDataTrashEntry(changedRecord, 0);
+      throw new Error("Expected stale reviewed path validation to fail.");
+    } catch (error) {
+      expect(error.code).toBe("NOTE_ASSOCIATION_RESTORE_INVALID");
+      expect(error.errors.join(" ")).toContain("reviewed path does not match");
+    }
+
+    expect(changedRecord.hierarchy.nodes.writing).toBeUndefined();
+    expect(changedRecord.trash).toHaveLength(1);
+  });
+
   test("restores legacy Trash entries without association snapshots", () => {
     const record = makeRecord({ withAssociations: false });
     const trashed = trashHierarchyDataNode(record, "writing");
