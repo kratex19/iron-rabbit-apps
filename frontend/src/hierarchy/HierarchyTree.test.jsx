@@ -100,6 +100,36 @@ describe("isolated recursive hierarchy tree", () => {
     expect(onToggle).toHaveBeenCalledWith("main");
   });
 
+  test("forwards Trash actions using the exact permanent node ID", () => {
+    const onTrash = jest.fn();
+
+    act(() => {
+      root.render(<HierarchyTree tree={makeTree()} onTrash={onTrash} />);
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-trash-main"]').click();
+    });
+
+    expect(onTrash).toHaveBeenCalledTimes(1);
+    expect(onTrash).toHaveBeenCalledWith("main");
+  });
+
+  test("forwards Trash actions for recursively rendered non-accordion nodes", () => {
+    const onTrash = jest.fn();
+
+    act(() => {
+      root.render(<HierarchyTree tree={makeTree(true)} onTrash={onTrash} />);
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-trash-level"]').click();
+    });
+
+    expect(onTrash).toHaveBeenCalledTimes(1);
+    expect(onTrash).toHaveBeenCalledWith("level");
+  });
+
   test("renders an empty tree safely", () => {
     act(() => {
       root.render(<HierarchyTree tree={[]} />);
