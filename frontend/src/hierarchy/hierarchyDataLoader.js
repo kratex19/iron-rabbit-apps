@@ -60,6 +60,12 @@ function isValidTrashEntry(entry) {
     return false;
   }
 
+  // Main Categories are the only valid root-level hierarchy items. A
+  // Subcategory, Level, Sublevel, or Branch must retain an original parent.
+  if (originalParentId === null && root.type !== T.MAIN) {
+    return false;
+  }
+
   const entriesAreValid = Object.entries(nodes).every(([nodeId, node]) =>
     typeof nodeId === "string" && nodeId.trim() &&
     node && typeof node === "object" && !Array.isArray(node) &&
