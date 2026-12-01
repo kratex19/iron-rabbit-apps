@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import StorageService from "../storage/storageService";
 import { loadHierarchyRenderData } from "./hierarchyDataLoader";
 
@@ -16,7 +16,8 @@ import { loadHierarchyRenderData } from "./hierarchyDataLoader";
  *   trash: object[],
  *   noteAssociations: object|null,
  *   loading: boolean,
- *   error: string|null
+ *   error: string|null,
+ *   reload: Function
  * }}
  */
 export function useSavedHierarchyRenderData(storage = StorageService) {
@@ -26,41 +27,48 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
   const [noteAssociations, setNoteAssociations] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const mountedRef = useRef(false);
+  const requestIdRef = useRef(0);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
+  const reload = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    if (mountedRef.current) {
       setLoading(true);
       setError(null);
-
-      try {
-        const result = await loadHierarchyRenderData(storage);
-        if (cancelled) return;
-
-        setHierarchyData(result.hierarchyData);
-        setRenderTree(result.renderTree);
-        setTrash(result.trash);
-        setNoteAssociations(result.noteAssociations ?? null);
-      } catch (err) {
-        if (cancelled) return;
-
-        setHierarchyData(null);
-        setRenderTree([]);
-        setTrash([]);
-        setNoteAssociations(null);
-        setError(err?.message || String(err));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
     }
 
-    load();
+    try {
+      const result = await loadHierarchyRenderData(storage);
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+
+      setHierarchyData(result.hierarchyData);
+      setRenderTree(result.renderTree);
+      setTrash(result.trash);
+      setNoteAssociations(result.noteAssociations ?? null);
+    } catch (err) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+
+      setHierarchyData(null);
+      setRenderTree([]);
+      setTrash([]);
+      setNoteAssociations(null);
+      setError(err?.message || String(err));
+    } finally {
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [storage]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    reload();
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      requestIdRef.current += 1;
     };
-  }, [storage]);
+  }, [reload]);
 
   return {
     hierarchyData,
@@ -69,6 +77,7 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
     noteAssociations,
     loading,
     error,
+    reload,
   };
 }
 
