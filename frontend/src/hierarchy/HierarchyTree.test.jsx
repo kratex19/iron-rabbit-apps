@@ -130,6 +130,52 @@ describe("isolated recursive hierarchy tree", () => {
     expect(onTrash).toHaveBeenCalledWith("level");
   });
 
+  test("forwards Report a Glitch actions using the exact root permanent node ID", () => {
+    const onReportGlitch = jest.fn();
+    const onToggle = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyTree
+          tree={makeTree()}
+          onReportGlitch={onReportGlitch}
+          onToggle={onToggle}
+        />,
+      );
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-report-glitch-main"]').click();
+    });
+
+    expect(onReportGlitch).toHaveBeenCalledTimes(1);
+    expect(onReportGlitch).toHaveBeenCalledWith("main");
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  test("forwards Report a Glitch actions for recursively rendered nodes by permanent ID", () => {
+    const onReportGlitch = jest.fn();
+    const onToggle = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyTree
+          tree={makeTree(true, true)}
+          onReportGlitch={onReportGlitch}
+          onToggle={onToggle}
+        />,
+      );
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-report-glitch-sublevel"]').click();
+    });
+
+    expect(onReportGlitch).toHaveBeenCalledTimes(1);
+    expect(onReportGlitch).toHaveBeenCalledWith("sublevel");
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
   test("renders an empty tree safely", () => {
     act(() => {
       root.render(<HierarchyTree tree={[]} />);
