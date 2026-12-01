@@ -311,4 +311,78 @@ describe("SavedHierarchyTree", () => {
     expect(container.querySelector('[data-hierarchy-node-id="main"]')).toBeNull();
   });
 
+  test("reports the selected permanent ID with its complete hierarchy path", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.SUBCATEGORY,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Pens",
+      parentId: "writing",
+      id: "pens",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.SUBLEVEL,
+      name: "Blue Ink",
+      parentId: "pens",
+      id: "blue",
+    });
+    const storage = {
+      getHierarchyData: jest.fn(async () => ({
+        version: 1,
+        hierarchy,
+        trash: [],
+        note_associations: { version: 1, by_note_id: {} },
+      })),
+    };
+    const onReportGlitch = jest.fn();
+
+    await act(async () => {
+      root.render(
+        <SavedHierarchyTree
+          storage={storage}
+          onReportGlitch={onReportGlitch}
+        />
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-row-main"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-row-writing"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-report-glitch-blue"]').click();
+    });
+
+    expect(onReportGlitch).toHaveBeenCalledTimes(1);
+    expect(onReportGlitch).toHaveBeenCalledWith({
+      nodeId: "blue",
+      nodeType: "SL",
+      nodeName: "Blue Ink",
+      hierarchyPath: [
+        { id: "main", type: "M", label: "M", name: "School Supplies" },
+        { id: "writing", type: "SC", label: "SC", name: "Writing" },
+        { id: "pens", type: "L", label: "L1", name: "Pens" },
+        { id: "blue", type: "SL", label: "SL1", name: "Blue Ink" },
+      ],
+    });
+  });
+
 });
