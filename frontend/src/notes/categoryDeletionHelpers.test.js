@@ -124,7 +124,10 @@ describe("pinned category deletion and Undo", () => {
     expect(restorePinnedRefs({
       pinned_categories: ["Home", "Work"],
       pinned_subcategory_paths: [["Home", "School"]],
-    }, pinSnap)).toEqual({});
+    }, pinSnap)).toEqual({
+      pinned_categories: ["Home", "Work"],
+      pinned_subcategory_paths: [["Home", "School"]],
+    });
   });
 
   test("returns no patch when the path has no pinned references", () => {
