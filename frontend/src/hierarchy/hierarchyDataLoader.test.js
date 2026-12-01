@@ -203,6 +203,40 @@ describe("saved hierarchy render data loader", () => {
     expect(result.trash[0].nodes["nested-level"].id).toBe("nested-level");
   });
 
+  test("rejects the same permanent ID appearing in multiple Trash entries", async () => {
+    const record = makeRecord();
+    const trashed = trashHierarchyNode(record.hierarchy, "level");
+    record.hierarchy = trashed.state;
+    record.trash = [
+      trashed.trashEntry,
+      JSON.parse(JSON.stringify(trashed.trashEntry)),
+    ];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
+  });
+
+  test("rejects a permanent ID appearing in both the active hierarchy and Trash", async () => {
+    const record = makeRecord();
+    const trashed = trashHierarchyNode(record.hierarchy, "level");
+    record.hierarchy = addHierarchyNode(trashed.state, {
+      type: T.LEVEL,
+      name: "Replacement",
+      parentId: "main",
+      id: "level",
+    });
+    record.trash = [trashed.trashEntry];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
+  });
+
   test("rejects a saved record containing a malformed Trash entry", async () => {
     const record = makeRecord();
     record.trash = [null];
