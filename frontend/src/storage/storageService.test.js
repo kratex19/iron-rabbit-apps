@@ -191,6 +191,35 @@ describe("ID-based hierarchy storage", () => {
       .rejects.toMatchObject({ code: "HIERARCHY_NODE_NOT_ACCORDION" });
   });
 
+  test("serializes simultaneous accordion updates without losing either change", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "main-personal",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    const results = await Promise.all([
+      StorageService.setSavedHierarchyAccordionState("main-school", true),
+      StorageService.setSavedHierarchyAccordionState("main-personal", true),
+    ]);
+
+    expect(results).toHaveLength(2);
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes["main-school"].accordion_open).toBe(true);
+    expect(saved.hierarchy.nodes["main-personal"].accordion_open).toBe(true);
+  });
+
   test("broadcasts successful hierarchy saves to mounted readers", async () => {
     const listener = jest.fn();
     window.addEventListener("ir:hierarchy-data-changed", listener);
