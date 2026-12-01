@@ -126,6 +126,45 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("keeps the newest result when reload requests overlap", async () => {
+    const firstRecord = makeRecord();
+    const latestRecord = makeRecord();
+    latestRecord.hierarchy.nodes.main.name = "Latest Supplies";
+    latestRecord.note_associations.by_note_id["note-1"].reviewed_path = [
+      "Latest Supplies",
+    ];
+
+    let resolveInitial;
+    let resolveLatest;
+    const initialRead = new Promise((resolve) => { resolveInitial = resolve; });
+    const latestRead = new Promise((resolve) => { resolveLatest = resolve; });
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockReturnValueOnce(initialRead)
+        .mockReturnValueOnce(latestRead),
+    };
+    const mounted = mountHook(storage);
+
+    let reloadPromise;
+    await act(async () => {
+      reloadPromise = mounted.getCurrent().reload();
+      resolveLatest(latestRecord);
+      await reloadPromise;
+    });
+
+    expect(mounted.getCurrent().renderTree[0].name).toBe("Latest Supplies");
+
+    await act(async () => {
+      resolveInitial(firstRecord);
+      await Promise.resolve();
+    });
+
+    expect(mounted.getCurrent().renderTree[0].name).toBe("Latest Supplies");
+    expect(mounted.getCurrent().hierarchyData).toBe(latestRecord);
+
+    mounted.unmount();
+  });
+
   test("returns an empty hierarchy when storage has no saved record", async () => {
     const storage = { getHierarchyData: jest.fn().mockResolvedValue(null) };
     const mounted = mountHook(storage);
