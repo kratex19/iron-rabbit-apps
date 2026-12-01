@@ -280,4 +280,61 @@ describe("useSavedHierarchyRenderData", () => {
 
     mounted.unmount();
   });
+  test("persists accordion state by permanent ID, then reloads the saved hierarchy", async () => {
+    const initialRecord = makeRecord();
+    const updatedRecord = makeRecord();
+    updatedRecord.hierarchy.nodes.main.accordion_open = true;
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(updatedRecord),
+      setSavedHierarchyAccordionState: jest.fn().mockResolvedValue({
+        hierarchyData: updatedRecord,
+      }),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mounted.getCurrent().renderTree[0].accordion_open).toBe(false);
+
+    await act(async () => {
+      await mounted.getCurrent().setAccordionOpen("main", true);
+    });
+
+    expect(storage.setSavedHierarchyAccordionState).toHaveBeenCalledTimes(1);
+    expect(storage.setSavedHierarchyAccordionState).toHaveBeenCalledWith("main", true);
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(mounted.getCurrent().hierarchyData).toBe(updatedRecord);
+    expect(mounted.getCurrent().renderTree[0].accordion_open).toBe(true);
+    expect(mounted.getCurrent().error).toBe(null);
+
+    mounted.unmount();
+  });
+
+  test("does not reload or change hook state when accordion persistence fails", async () => {
+    const record = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+      setSavedHierarchyAccordionState: jest.fn()
+        .mockRejectedValue(new Error("accordion write failed")),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await expect(
+      mounted.getCurrent().setAccordionOpen("main", true)
+    ).rejects.toThrow("accordion write failed");
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+    expect(mounted.getCurrent().hierarchyData).toBe(record);
+    expect(mounted.getCurrent().renderTree[0].accordion_open).toBe(false);
+
+    mounted.unmount();
+  });
+
 });
