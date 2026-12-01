@@ -22,11 +22,16 @@ export default function SavedHierarchyTree({
 }) {
   const {
     renderTree,
+    trash,
     loading,
     error,
     setAccordionOpen,
+    trashNode,
+    restoreTrashEntry,
   } = useSavedHierarchyRenderData(storage, notes);
   const [actionError, setActionError] = useState(null);
+  const [pendingTrashNodeId, setPendingTrashNodeId] = useState(null);
+  const [busyAction, setBusyAction] = useState(null);
 
   const handleToggle = useCallback(async (nodeId) => {
     const node = findNode(renderTree, nodeId);
@@ -40,6 +45,45 @@ export default function SavedHierarchyTree({
     }
   }, [renderTree, setAccordionOpen]);
 
+  const handleRequestTrash = useCallback((nodeId) => {
+    setActionError(null);
+    setPendingTrashNodeId(nodeId);
+  }, []);
+
+  const handleConfirmTrash = useCallback(async () => {
+    if (!pendingTrashNodeId || busyAction) return;
+
+    const nodeId = pendingTrashNodeId;
+    setBusyAction("trash");
+    setActionError(null);
+    try {
+      await trashNode(nodeId);
+      setPendingTrashNodeId(null);
+    } catch (err) {
+      setActionError(err?.message || String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }, [pendingTrashNodeId, busyAction, trashNode]);
+
+  const handleRestore = useCallback(async (trashIndex) => {
+    if (busyAction) return;
+
+    setBusyAction(`restore:${trashIndex}`);
+    setActionError(null);
+    try {
+      await restoreTrashEntry(trashIndex);
+    } catch (err) {
+      setActionError(err?.message || String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }, [busyAction, restoreTrashEntry]);
+
+  const pendingNode = pendingTrashNodeId
+    ? findNode(renderTree, pendingTrashNodeId)
+    : null;
+
   return (
     <section
       aria-label="Saved Iron Rabbit hierarchy"
@@ -48,11 +92,82 @@ export default function SavedHierarchyTree({
     >
       {error && <p role="alert">{error}</p>}
       {actionError && <p role="alert">{actionError}</p>}
+
+      {pendingTrashNodeId && (
+        <div
+          role="group"
+          aria-label="Confirm hierarchy Trash"
+          className={`mb-3 rounded-lg border p-3 ${isDark ? "border-amber-400/30 bg-amber-500/10 text-slate-100" : "border-amber-300 bg-amber-50 text-gray-900"}`}
+          data-testid="hierarchy-trash-confirmation"
+        >
+          <p className="text-sm">
+            Move <strong>{pendingNode?.name || "this hierarchy item"}</strong> and its descendants to Trash?
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleConfirmTrash}
+              disabled={busyAction !== null}
+              className="rounded-md border border-amber-500/50 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+              data-testid="confirm-hierarchy-trash"
+            >
+              {busyAction === "trash" ? "Moving…" : "Move to Trash"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingTrashNodeId(null)}
+              disabled={busyAction !== null}
+              className="rounded-md border border-current/20 px-3 py-1.5 text-sm disabled:opacity-50"
+              data-testid="cancel-hierarchy-trash"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <HierarchyTree
         tree={renderTree}
         isDark={isDark}
         onToggle={handleToggle}
+        onTrash={handleRequestTrash}
       />
+
+      {trash.length > 0 && (
+        <section
+          aria-label="Hierarchy Trash"
+          className={`mt-4 rounded-lg border p-3 ${isDark ? "border-white/10 bg-white/[0.03] text-slate-100" : "border-gray-200 bg-white text-gray-900"}`}
+          data-testid="hierarchy-trash-list"
+        >
+          <h3 className="text-sm font-semibold">Trash</h3>
+          <ul className="mt-2 flex flex-col gap-2">
+            {trash.map((entry, index) => {
+              const rootNode = entry?.nodes?.[entry?.root_id];
+              const name = rootNode?.name || "Unknown hierarchy item";
+              const isRestoring = busyAction === `restore:${index}`;
+              return (
+                <li
+                  key={`${entry?.root_id || "unknown"}-${entry?.trashed_at || index}`}
+                  className="flex min-w-0 items-center justify-between gap-3 text-sm"
+                  data-testid={`hierarchy-trash-entry-${index}`}
+                >
+                  <span className="min-w-0 truncate">{name}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRestore(index)}
+                    disabled={busyAction !== null}
+                    className="shrink-0 rounded-md border border-current/20 px-3 py-1.5 text-sm disabled:opacity-50"
+                    aria-label={`Undo Trash for ${name}`}
+                    data-testid={`undo-hierarchy-trash-${index}`}
+                  >
+                    {isRestoring ? "Restoring…" : "Undo"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }
