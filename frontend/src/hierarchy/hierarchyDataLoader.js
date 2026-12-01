@@ -66,6 +66,13 @@ function isValidTrashEntry(entry) {
     return false;
   }
 
+  // The original parent must be outside the trashed subtree. Otherwise a
+  // self-parent or ancestor cycle could be accepted as a connected subtree.
+  if (originalParentId !== null &&
+      Object.prototype.hasOwnProperty.call(nodes, originalParentId)) {
+    return false;
+  }
+
   const entriesAreValid = Object.entries(nodes).every(([nodeId, node]) =>
     typeof nodeId === "string" && nodeId.trim() &&
     node && typeof node === "object" && !Array.isArray(node) &&
