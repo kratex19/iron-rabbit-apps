@@ -7,6 +7,7 @@ import localforage from 'localforage';
 import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
+  setHierarchyDataAccordionState,
 } from '../hierarchy/hierarchyDataTransactions';
 
 // Configure separate stores for different data types
@@ -881,6 +882,19 @@ export const StorageService = {
       throw new Error("No saved hierarchy data is available to restore.");
     }
     const result = restoreHierarchyDataTrashEntry(current, trashIndex);
+    await this.saveHierarchyData(result.hierarchyData);
+    return result;
+  },
+
+  /**
+   * Persist accordion state by permanent hierarchy node ID.
+   */
+  async setSavedHierarchyAccordionState(nodeId, isOpen) {
+    const current = await this.getHierarchyData();
+    if (current == null) {
+      throw new Error("No saved hierarchy data is available.");
+    }
+    const result = setHierarchyDataAccordionState(current, nodeId, isOpen);
     await this.saveHierarchyData(result.hierarchyData);
     return result;
   },
