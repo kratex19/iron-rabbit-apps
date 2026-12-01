@@ -8,11 +8,11 @@ import HierarchyRow from "./HierarchyRow";
  * It does not load, save, migrate, or mutate hierarchy data and is not
  * connected to the existing Home screen.
  *
- * Accordion state remains controlled by the parent through onToggle.
+ * Accordion state and optional Trash actions remain controlled by the parent.
  * Main Categories and Subcategories hide their descendants while closed.
  */
 
-function renderNode(node, { isDark, onToggle }) {
+function renderNode(node, { isDark, onToggle, onTrash }) {
   if (!node || typeof node.id !== "string") return null;
 
   const isAccordion = node.type === "M" || node.type === "SC";
@@ -32,13 +32,14 @@ function renderNode(node, { isDark, onToggle }) {
         node={node}
         isDark={isDark}
         onToggle={isAccordion ? onToggle : null}
+        onTrash={onTrash}
       />
       {showChildren && children.length > 0 && (
         <ul
           role="group"
           className="mt-1 ml-4 flex min-w-0 flex-col gap-1 border-l border-current/10 pl-3"
         >
-          {children.map(child => renderNode(child, { isDark, onToggle }))}
+          {children.map(child => renderNode(child, { isDark, onToggle, onTrash }))}
         </ul>
       )}
     </li>
@@ -46,13 +47,14 @@ function renderNode(node, { isDark, onToggle }) {
 }
 
 /**
- * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function}} props
+ * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTrash?: Function}} props
  * @returns {JSX.Element}
  */
 export default function HierarchyTree({
   tree = [],
   isDark = true,
   onToggle = null,
+  onTrash = null,
 }) {
   const roots = Array.isArray(tree) ? tree : [];
 
@@ -63,7 +65,7 @@ export default function HierarchyTree({
       data-testid="hierarchy-tree"
       className="flex min-w-0 flex-col gap-2"
     >
-      {roots.map(node => renderNode(node, { isDark, onToggle }))}
+      {roots.map(node => renderNode(node, { isDark, onToggle, onTrash }))}
     </ul>
   );
 }
