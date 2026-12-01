@@ -69,7 +69,7 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
-import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
+import { removePinnedRefsForPath, restorePinnedRefs, captureNoteCategorySnapshot, moveNoteToUncategorized, restoreNoteCategorySnapshot } from "./notes/categoryDeletionHelpers";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1316,13 +1316,9 @@ export default function NotesApp() {
       for (const [id, prev] of recentAction.undoSnap.entries()) {
         const cur = await StorageService.getNote(id);
         if (!cur) continue;
-        await StorageService.saveNote({
-          ...cur,
-          category: prev?.category || "",
-          subcategory: prev?.subcategory || "",
-          category_path: Array.isArray(prev?.category_path) ? prev.category_path.slice() : [],
-          updated_at: new Date().toISOString(),
-        });
+        await StorageService.saveNote(
+          restoreNoteCategorySnapshot(cur, prev, new Date().toISOString())
+        );
       }
     } else {
       for (const [id, prev] of recentAction.undoSnap.entries()) {
@@ -1369,18 +1365,8 @@ export default function NotesApp() {
       // Snapshot only the hierarchy fields — leave every other field
       // (title, content, tags, attachments, alarms, pinned state,
       // pack metadata, timestamps, ordering, …) untouched during Undo.
-      undoSnap.set(id, {
-        category: prev.category || "",
-        subcategory: prev.subcategory || "",
-        category_path: Array.isArray(prev.category_path) ? prev.category_path.slice() : [],
-      });
-      const patched = {
-        ...prev,
-        category: "",
-        subcategory: "",
-        category_path: [],
-        updated_at: new Date().toISOString(),
-      };
+      undoSnap.set(id, captureNoteCategorySnapshot(prev));
+      const patched = moveNoteToUncategorized(prev, new Date().toISOString());
       await StorageService.saveNote(patched);
     }
     const pinSnap = await cleanupPinnedRefsForPath(path);
