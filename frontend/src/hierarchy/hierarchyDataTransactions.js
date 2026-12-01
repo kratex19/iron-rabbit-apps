@@ -15,6 +15,7 @@ import {
   restoreAssociationsFromHierarchyTrash,
 } from "./hierarchyTrashAssociations";
 import { validateNotePermanentIdAssociations } from "./notePermanentIdAssociations";
+import { validateSavedHierarchyDataRecord } from "./hierarchyDataLoader";
 
 const EMPTY_ASSOCIATIONS = Object.freeze({
   version: 1,
@@ -31,11 +32,10 @@ export class HierarchyDataTransactionError extends Error {
 }
 
 function validateHierarchyDataRecord(record) {
-  if (!record || typeof record !== "object" || Array.isArray(record) ||
-      record.version !== 1 || !record.hierarchy ||
-      !Array.isArray(record.trash)) {
+  const validation = validateSavedHierarchyDataRecord(record);
+  if (!validation.valid) {
     throw new HierarchyDataTransactionError(
-      "A version 1 hierarchy data record with hierarchy and Trash is required.",
+      validation.error || "The saved hierarchy record is invalid.",
       "INVALID_HIERARCHY_DATA_RECORD"
     );
   }
@@ -61,6 +61,7 @@ export function trashHierarchyDataNode(record, nodeId) {
     trash: [...record.trash, detached.trashEntry],
     note_associations: detached.associations,
   };
+  validateHierarchyDataRecord(nextRecord);
 
   return {
     hierarchyData: nextRecord,
@@ -135,6 +136,7 @@ export function restoreHierarchyDataTrashEntry(record, trashIndex) {
   if (nextAssociations !== undefined) {
     nextRecord.note_associations = nextAssociations;
   }
+  validateHierarchyDataRecord(nextRecord);
 
   return {
     hierarchyData: nextRecord,
