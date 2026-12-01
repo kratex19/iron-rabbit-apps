@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import StorageService from "../storage/storageService";
 import { loadHierarchyRenderData } from "./hierarchyDataLoader";
+import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
 
 /**
  * Loads the saved ID-based hierarchy into isolated React state.
@@ -10,17 +11,19 @@ import { loadHierarchyRenderData } from "./hierarchyDataLoader";
  * read-only hierarchy data loader.
  *
  * @param {object} storage Storage adapter; defaults to StorageService.
+ * @param {Array<object>} notes Existing application notes; defaults to an empty array.
  * @returns {{
  *   hierarchyData: object|null,
  *   renderTree: object[],
  *   trash: object[],
  *   noteAssociations: object|null,
+ *   noteRenderData: object,
  *   loading: boolean,
  *   error: string|null,
  *   reload: Function
  * }}
  */
-export function useSavedHierarchyRenderData(storage = StorageService) {
+export function useSavedHierarchyRenderData(storage = StorageService, notes = []) {
   const [hierarchyData, setHierarchyData] = useState(null);
   const [renderTree, setRenderTree] = useState([]);
   const [trash, setTrash] = useState([]);
@@ -60,6 +63,11 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
     }
   }, [storage]);
 
+  const noteRenderData = useMemo(
+    () => buildNoteHierarchyRenderData(notes, hierarchyData),
+    [notes, hierarchyData]
+  );
+
   useEffect(() => {
     mountedRef.current = true;
     reload();
@@ -85,6 +93,7 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
     renderTree,
     trash,
     noteAssociations,
+    noteRenderData,
     loading,
     error,
     reload,
