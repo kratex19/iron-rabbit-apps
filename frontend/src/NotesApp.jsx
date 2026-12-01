@@ -70,7 +70,7 @@ import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
-import { moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1270,40 +1270,35 @@ export default function NotesApp() {
   };
 
   const performArchive = async (ids) => {
-    const snap = new Map();
-    for (const id of ids) {
-      const prev = await StorageService.archiveNote(id);
-      if (prev) snap.set(id, prev);
-    }
+    const pendingPath = pendingCategoryDelete?.path;
+    const { undoSnap, pinSnap } = await applyStoredNoteLifecycle({
+      storage: StorageService,
+      ids,
+      transitionNote: (id) => StorageService.archiveNote(id),
+      cleanupPinnedRefs: pendingPath
+        ? () => cleanupPinnedRefsForPath(pendingPath)
+        : undefined,
+    });
     haptic("long");
-    // If this archive was triggered by a category/subcategory trash icon,
-    // also strip any pinned refs pointing at that scope. Cleanup returns
-    // a `pinSnap` (Repair #2) — the specific entries + original indices
-    // that were removed — so Undo can restore only those without
-    // touching pins the user added afterwards.
-    let pinSnap = null;
-    if (pendingCategoryDelete?.path) {
-      pinSnap = await cleanupPinnedRefsForPath(pendingCategoryDelete.path);
-      setPendingCategoryDelete(null);
-    }
+    if (pendingPath) setPendingCategoryDelete(null);
     fetchData();
-    setRecentAction({ type: "archive", count: ids.length, undoSnap: snap, pinSnap });
+    setRecentAction({ type: "archive", count: ids.length, undoSnap, pinSnap });
   };
 
   const performTrash = async (ids) => {
-    const snap = new Map();
-    for (const id of ids) {
-      const prev = await StorageService.moveNoteToTrash(id);
-      if (prev) snap.set(id, prev);
-    }
+    const pendingPath = pendingCategoryDelete?.path;
+    const { undoSnap, pinSnap } = await applyStoredNoteLifecycle({
+      storage: StorageService,
+      ids,
+      transitionNote: (id) => StorageService.moveNoteToTrash(id),
+      cleanupPinnedRefs: pendingPath
+        ? () => cleanupPinnedRefsForPath(pendingPath)
+        : undefined,
+    });
     haptic("long");
-    let pinSnap = null;
-    if (pendingCategoryDelete?.path) {
-      pinSnap = await cleanupPinnedRefsForPath(pendingCategoryDelete.path);
-      setPendingCategoryDelete(null);
-    }
+    if (pendingPath) setPendingCategoryDelete(null);
     fetchData();
-    setRecentAction({ type: "trash", count: ids.length, undoSnap: snap, pinSnap });
+    setRecentAction({ type: "trash", count: ids.length, undoSnap, pinSnap });
   };
 
   const undoRecentAction = async () => {
