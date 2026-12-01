@@ -381,17 +381,23 @@ export default function NotesApp() {
       // still truthy so `undoRecentAction`'s guard passes and the
       // `pinSnap` restoration runs.
       (async () => {
-        const pinSnap = await cleanupPinnedRefsForPath(path);
-        toast.success(`"${path[path.length - 1]}" removed`);
-        fetchData();
-        if (pinSnap) {
-          setRecentAction({
-            type: "category_removed",
-            count: 1,
-            label: path[path.length - 1],
-            undoSnap: new Map(),
-            pinSnap,
-          });
+        try {
+          const pinSnap = await cleanupPinnedRefsForPath(path);
+          toast.success(`"${path[path.length - 1]}" removed`);
+          fetchData();
+          if (pinSnap) {
+            setRecentAction({
+              type: "category_removed",
+              count: 1,
+              label: path[path.length - 1],
+              undoSnap: new Map(),
+              pinSnap,
+            });
+          }
+        } catch (err) {
+          console.error("Category pin cleanup failed:", err);
+          toast.error("Could not remove the category's pinned shortcuts. Please try again.");
+          fetchData();
         }
       })();
       return;
