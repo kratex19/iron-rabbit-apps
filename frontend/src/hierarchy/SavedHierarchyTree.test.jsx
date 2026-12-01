@@ -401,4 +401,55 @@ describe("SavedHierarchyTree", () => {
       ],
     });
   });
+
+  test("reports a Branch with its authoritative labels and full permanent-ID path", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN, name: "School Supplies", id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL, name: "Writing", parentId: "main", id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.BRANCH, name: "Special Projects", parentId: "writing", id: "projects",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+      setSavedHierarchyAccordionState: jest.fn().mockResolvedValue({ hierarchyData: record }),
+    };
+    const onReportGlitch = jest.fn();
+
+    await act(async () => {
+      root.render(
+        <SavedHierarchyTree storage={storage} onReportGlitch={onReportGlitch} />
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-row-main"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-report-glitch-projects"]').click();
+    });
+
+    expect(onReportGlitch).toHaveBeenCalledWith({
+      nodeId: "projects",
+      nodeType: "BR",
+      nodeName: "Special Projects",
+      hierarchyPath: [
+        { id: "main", type: "M", label: "M", name: "School Supplies" },
+        { id: "writing", type: "L", label: "L1", name: "Writing" },
+        { id: "projects", type: "BR", label: "BR", name: "Special Projects" },
+      ],
+    });
+  });
+
 });
