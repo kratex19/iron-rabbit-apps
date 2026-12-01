@@ -6,6 +6,7 @@ import {
 import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
+  setHierarchyDataAccordionState,
   HierarchyDataTransactionError,
 } from "./hierarchyDataTransactions";
 import { loadHierarchyRenderData } from "./hierarchyDataLoader";
@@ -75,6 +76,35 @@ function makeRecord({ withAssociations = true } = {}) {
 }
 
 describe("atomic permanent-ID hierarchy data transactions", () => {
+  test("updates accordion state by permanent ID only for Main Categories and Subcategories", () => {
+    let record = makeRecord();
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.SUBCATEGORY,
+      name: "Pencils",
+      parentId: "writing",
+      id: "pencils",
+    });
+
+    const openedMain = setHierarchyDataAccordionState(record, "main", true);
+    expect(openedMain.hierarchyData.hierarchy.nodes.main.accordion_open).toBe(true);
+    expect(record.hierarchy.nodes.main.accordion_open).toBe(false);
+
+    const openedSubcategory = setHierarchyDataAccordionState(
+      openedMain.hierarchyData,
+      "pencils",
+      true
+    );
+    expect(openedSubcategory.hierarchyData.hierarchy.nodes.pencils.accordion_open)
+      .toBe(true);
+
+    expect(() => setHierarchyDataAccordionState(record, "writing", true))
+      .toThrow(HierarchyDataTransactionError);
+    expect(() => setHierarchyDataAccordionState(record, "missing", true))
+      .toThrow(HierarchyDataTransactionError);
+    expect(() => setHierarchyDataAccordionState(record, "main", "open"))
+      .toThrow(HierarchyDataTransactionError);
+  });
+
   test("Trash updates hierarchy, Trash, and associations in one returned record", async () => {
     const record = makeRecord();
     const original = JSON.parse(JSON.stringify(record));
