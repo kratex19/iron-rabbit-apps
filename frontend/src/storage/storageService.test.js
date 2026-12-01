@@ -24,6 +24,55 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("broadcasts successful hierarchy saves to mounted readers", async () => {
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      await StorageService.saveHierarchyData({
+        version: 1,
+        hierarchy: { root_ids: ["main-1"] },
+        trash: [],
+      });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+  });
+
+  test("broadcasts hierarchy replacement after backup restore", async () => {
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      await StorageService.importAllData({
+        app: "Iron Rabbit",
+        data: {
+          notes: [],
+          templates: [],
+          files: {},
+          hierarchy_data: {
+            version: 1,
+            hierarchy: { root_ids: ["restored-main"] },
+            trash: [],
+          },
+        },
+      }, "replace");
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+  });
+
+  test("broadcasts when Clear All Data removes the hierarchy", async () => {
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      await StorageService.clearAllData();
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+  });
+
   test("preserves reviewed note associations inside the hierarchy record", async () => {
     const record = {
       version: 1,
