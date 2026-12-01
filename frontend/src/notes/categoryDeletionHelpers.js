@@ -117,3 +117,25 @@ export const restorePinnedRefs = (settings, pinSnap) => {
 
   return patch;
 };
+
+export const captureNoteCategorySnapshot = (note) => ({
+  category: note?.category || "",
+  subcategory: note?.subcategory || "",
+  category_path: Array.isArray(note?.category_path) ? note.category_path.slice() : [],
+});
+
+export const moveNoteToUncategorized = (note, updatedAt) => ({
+  ...note,
+  category: "",
+  subcategory: "",
+  category_path: [],
+  ...(updatedAt ? { updated_at: updatedAt } : {}),
+});
+
+export const restoreNoteCategorySnapshot = (currentNote, snapshot, updatedAt) => ({
+  ...currentNote,
+  category: snapshot?.category || "",
+  subcategory: snapshot?.subcategory || "",
+  category_path: Array.isArray(snapshot?.category_path) ? snapshot.category_path.slice() : [],
+  ...(updatedAt ? { updated_at: updatedAt } : {}),
+});
