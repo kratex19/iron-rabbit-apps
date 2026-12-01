@@ -63,3 +63,49 @@ export const restoreStoredNoteCategories = async ({
   }
   return restoredCount;
 };
+
+/**
+ * Apply an Archive or Trash transition as one recoverable operation.
+ * If a note transition or related pin cleanup fails, restore every note
+ * already changed before rethrowing the original error.
+ */
+export const applyStoredNoteLifecycle = async ({
+  storage,
+  ids,
+  transitionNote,
+  cleanupPinnedRefs,
+}) => {
+  if (
+    !storage
+    || typeof storage.restoreLifecycle !== "function"
+    || typeof transitionNote !== "function"
+  ) {
+    throw new TypeError("A lifecycle storage adapter and transition function are required");
+  }
+  if (cleanupPinnedRefs !== undefined && typeof cleanupPinnedRefs !== "function") {
+    throw new TypeError("Pin cleanup must be a function when provided");
+  }
+
+  const undoSnap = new Map();
+  try {
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const previous = await transitionNote(id);
+      if (previous) undoSnap.set(id, previous);
+    }
+    const pinSnap = cleanupPinnedRefs ? await cleanupPinnedRefs() : null;
+    return { undoSnap, pinSnap };
+  } catch (error) {
+    const rollbackErrors = [];
+    for (const [id, previous] of Array.from(undoSnap.entries()).reverse()) {
+      try {
+        await storage.restoreLifecycle(id, previous);
+      } catch (rollbackError) {
+        rollbackErrors.push({ id, error: rollbackError });
+      }
+    }
+    if (rollbackErrors.length > 0 && error && typeof error === "object") {
+      error.rollbackErrors = rollbackErrors;
+    }
+    throw error;
+  }
+};
