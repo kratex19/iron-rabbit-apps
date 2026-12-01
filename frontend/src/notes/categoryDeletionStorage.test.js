@@ -207,6 +207,82 @@ describe("restoreStoredNoteCategories", () => {
     });
   });
 
+  test("can retry a partial Undo without overwriting newer note content", async () => {
+    const records = new Map([
+      ["note-1", {
+        id: "note-1",
+        title: "Original first title",
+        content: "Original first content",
+        category: "",
+        subcategory: "",
+        category_path: [],
+      }],
+      ["note-2", {
+        id: "note-2",
+        title: "Second title",
+        content: "Second content",
+        category: "",
+        subcategory: "",
+        category_path: [],
+      }],
+    ]);
+    let failSecondNote = true;
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      saveNote: jest.fn(async (note) => {
+        if (note.id === "note-2" && failSecondNote) {
+          failSecondNote = false;
+          throw new Error("temporary second-note write failure");
+        }
+        records.set(note.id, note);
+      }),
+    };
+    const undoSnap = new Map([
+      ["note-1", {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School", "Art"],
+      }],
+      ["note-2", {
+        category: "Work",
+        subcategory: "Office",
+        category_path: ["Work", "Office"],
+      }],
+    ]);
+
+    await expect(restoreStoredNoteCategories({ storage, undoSnap }))
+      .rejects.toThrow("temporary second-note write failure");
+
+    expect(records.get("note-1").category_path).toEqual(["Home", "School", "Art"]);
+    expect(records.get("note-2").category_path).toEqual([]);
+
+    // Simulate a content edit after the first note was restored but before
+    // the user retries Undo for the remaining note.
+    records.set("note-1", {
+      ...records.get("note-1"),
+      title: "Newer title",
+      content: "Newer content",
+    });
+
+    const restoredCount = await restoreStoredNoteCategories({ storage, undoSnap });
+
+    expect(restoredCount).toBe(2);
+    expect(records.get("note-1")).toMatchObject({
+      title: "Newer title",
+      content: "Newer content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    });
+    expect(records.get("note-2")).toMatchObject({
+      title: "Second title",
+      content: "Second content",
+      category: "Work",
+      subcategory: "Office",
+      category_path: ["Work", "Office"],
+    });
+  });
+
   test("rejects invalid storage and Undo snapshots", async () => {
     await expect(restoreStoredNoteCategories({ storage: {}, undoSnap: new Map() }))
       .rejects.toThrow("storage adapter");
