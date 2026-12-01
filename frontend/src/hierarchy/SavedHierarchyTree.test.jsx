@@ -311,6 +311,40 @@ describe("SavedHierarchyTree", () => {
     expect(container.querySelector('[data-hierarchy-node-id="main"]')).toBeNull();
   });
 
+  test("opens a reviewable email draft with permanent ID and hierarchy context by default", async () => {
+    const storage = makeTransactionalStorage(makeRecord());
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-report-glitch-main"]').click();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-glitch-report"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-glitch-report"]').textContent)
+      .toContain("Permanent ID: main");
+    expect(container.querySelector('[data-testid="hierarchy-glitch-report"]').textContent)
+      .toContain("School Supplies");
+
+    await act(async () => {
+      const description = container.querySelector('[data-testid="hierarchy-glitch-description"]');
+      description.value = "The category opened unexpectedly.";
+      description.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const emailLink = container.querySelector('[data-testid="hierarchy-glitch-email-link"]');
+    expect(emailLink.getAttribute("href")).toContain("mailto:support@ironrabbitapps.com");
+    expect(decodeURIComponent(emailLink.getAttribute("href")))
+      .toContain("The category opened unexpectedly.");
+    expect(decodeURIComponent(emailLink.getAttribute("href")))
+      .toContain("Permanent ID: main");
+    expect(container.querySelector('[data-testid="cancel-hierarchy-glitch-report"]'))
+      .not.toBeNull();
+  });
+
   test("reports the selected permanent ID with its complete hierarchy path", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
