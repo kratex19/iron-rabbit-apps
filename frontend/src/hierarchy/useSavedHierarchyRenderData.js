@@ -7,8 +7,8 @@ import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
  * Loads the saved ID-based hierarchy into isolated React state.
  *
  * This hook does not connect to or replace legacy category state.
- * Its only storage operation is getHierarchyData(), through the
- * read-only hierarchy data loader.
+ * Initial loading and reloads use the read-only data loader. Explicit
+ * hierarchy actions call dedicated permanent-ID storage methods.
  *
  * @param {object} storage Storage adapter; defaults to StorageService.
  * @param {Array<object>} notes Existing application notes; defaults to an empty array.
@@ -21,7 +21,9 @@ import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
  *   loading: boolean,
  *   error: string|null,
  *   reload: Function,
- *   setAccordionOpen: Function
+ *   setAccordionOpen: Function,
+ *   trashNode: Function,
+ *   restoreTrashEntry: Function
  * }}
  */
 export function useSavedHierarchyRenderData(storage = StorageService, notes = []) {
@@ -74,6 +76,26 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
+  const trashNode = useCallback(async (nodeId) => {
+    if (typeof storage.trashSavedHierarchyNode !== "function") {
+      throw new Error("Permanent-ID hierarchy Trash is not available.");
+    }
+
+    const result = await storage.trashSavedHierarchyNode(nodeId);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
+  const restoreTrashEntry = useCallback(async (trashIndex) => {
+    if (typeof storage.restoreSavedHierarchyTrashEntry !== "function") {
+      throw new Error("Permanent-ID hierarchy Undo is not available.");
+    }
+
+    const result = await storage.restoreSavedHierarchyTrashEntry(trashIndex);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
   const noteRenderData = useMemo(
     () => buildNoteHierarchyRenderData(notes, hierarchyData),
     [notes, hierarchyData]
@@ -109,6 +131,8 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     error,
     reload,
     setAccordionOpen,
+    trashNode,
+    restoreTrashEntry,
   };
 }
 
