@@ -26,16 +26,33 @@ export const moveStoredNotesToUncategorized = async ({
   }
 
   const undoSnap = new Map();
-  for (const id of Array.isArray(ids) ? ids : []) {
-    const previous = await storage.getNote(id);
-    if (!previous) continue;
+  try {
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const previous = await storage.getNote(id);
+      if (!previous) continue;
 
-    undoSnap.set(id, captureNoteCategorySnapshot(previous));
-    await storage.saveNote(moveNoteToUncategorized(previous, updatedAt));
+      undoSnap.set(id, captureNoteCategorySnapshot(previous));
+      await storage.saveNote(moveNoteToUncategorized(previous, updatedAt));
+    }
+
+    const pinSnap = await cleanupPinnedRefs(path);
+    return { undoSnap, pinSnap };
+  } catch (error) {
+    const rollbackErrors = [];
+    for (const [id, snapshot] of Array.from(undoSnap.entries()).reverse()) {
+      try {
+        const current = await storage.getNote(id);
+        if (!current) continue;
+        await storage.saveNote(restoreNoteCategorySnapshot(current, snapshot, updatedAt));
+      } catch (rollbackError) {
+        rollbackErrors.push({ id, error: rollbackError });
+      }
+    }
+    if (rollbackErrors.length > 0 && error && typeof error === "object") {
+      error.rollbackErrors = rollbackErrors;
+    }
+    throw error;
   }
-
-  const pinSnap = await cleanupPinnedRefs(path);
-  return { undoSnap, pinSnap };
 };
 
 /**
