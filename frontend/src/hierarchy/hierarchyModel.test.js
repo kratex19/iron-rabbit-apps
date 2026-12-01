@@ -3739,3 +3739,55 @@ describe("Iron Rabbit hierarchy model — moving Sublevels into Branches", () =>
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — moving Sublevels into Main Categories, Subcategories, and Levels", () => {
+  const buildState = destinationType => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Source Level", "main", "source-level");
+    state = add(state, T.SUBLEVEL, "Source Sublevel", "source-level", "source-sublevel");
+    state = add(state, T.SUBLEVEL, "Moving Sublevel", "source-sublevel", "moving-sublevel");
+    state = add(state, T.LEVEL, "Nested Level", "moving-sublevel", "nested-level");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "nested-level", "nested-sublevel");
+    state = add(state, T.BRANCH, "Nested Branch", "nested-level", "nested-branch");
+
+    if (destinationType === T.MAIN) {
+      state = add(state, T.MAIN, "Destination Main", null, "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    } else if (destinationType === T.SUBCATEGORY) {
+      state = add(state, T.SUBCATEGORY, "Destination Subcategory", "main", "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    } else {
+      state = add(state, T.LEVEL, "Destination Level", "main", "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    }
+    return state;
+  };
+
+  [
+    [T.MAIN, "Main Category"],
+    [T.SUBCATEGORY, "Subcategory"],
+    [T.LEVEL, "Level"],
+  ].forEach(([destinationType, label]) => {
+    test(`moves a Sublevel subtree into a ${label} with descendants and IDs intact`, () => {
+      const state = buildState(destinationType);
+      const originalIds = Object.keys(state.nodes).sort();
+      const originalSnapshot = JSON.stringify(state);
+      const next = moveHierarchyNode(state, "moving-sublevel", "destination", 0);
+
+      expect(next.nodes["source-sublevel"].children_ids).toEqual([]);
+      expect(next.nodes.destination.children_ids).toEqual([
+        "moving-sublevel",
+        "existing-level",
+      ]);
+      expect(next.nodes["moving-sublevel"].parent_id).toBe("destination");
+      expect(next.nodes["nested-level"].parent_id).toBe("moving-sublevel");
+      expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
+      expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+      expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+      expect(validateHierarchy(next).valid).toBe(true);
+      expect(JSON.stringify(state)).toBe(originalSnapshot);
+    });
+  });
+});
