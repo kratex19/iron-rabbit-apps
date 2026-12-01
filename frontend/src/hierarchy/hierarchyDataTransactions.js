@@ -14,6 +14,7 @@ import {
   detachAssociationsForHierarchyTrash,
   restoreAssociationsFromHierarchyTrash,
 } from "./hierarchyTrashAssociations";
+import { validateNotePermanentIdAssociations } from "./notePermanentIdAssociations";
 
 const EMPTY_ASSOCIATIONS = Object.freeze({
   version: 1,
@@ -107,6 +108,18 @@ export function restoreHierarchyDataTrashEntry(record, trashIndex) {
         "Undo cannot complete because one or more notes now have different reviewed hierarchy associations.",
         "NOTE_ASSOCIATION_RESTORE_CONFLICT",
         { conflicts }
+      );
+    }
+
+    const associationValidation = validateNotePermanentIdAssociations(
+      associationResult.associations,
+      restoredHierarchy
+    );
+    if (!associationValidation.valid) {
+      throw new HierarchyDataTransactionError(
+        "Undo cannot restore the saved note associations because their reviewed paths no longer match the hierarchy.",
+        "NOTE_ASSOCIATION_RESTORE_INVALID",
+        { errors: associationValidation.errors }
       );
     }
 
