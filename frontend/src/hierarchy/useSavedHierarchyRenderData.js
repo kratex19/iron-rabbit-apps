@@ -20,7 +20,8 @@ import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
  *   noteRenderData: object,
  *   loading: boolean,
  *   error: string|null,
- *   reload: Function
+ *   reload: Function,
+ *   setAccordionOpen: Function
  * }}
  */
 export function useSavedHierarchyRenderData(storage = StorageService, notes = []) {
@@ -63,6 +64,16 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     }
   }, [storage]);
 
+  const setAccordionOpen = useCallback(async (nodeId, isOpen) => {
+    if (typeof storage.setSavedHierarchyAccordionState !== "function") {
+      throw new Error("Accordion persistence is not available.");
+    }
+
+    const result = await storage.setSavedHierarchyAccordionState(nodeId, isOpen);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
   const noteRenderData = useMemo(
     () => buildNoteHierarchyRenderData(notes, hierarchyData),
     [notes, hierarchyData]
@@ -97,6 +108,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     loading,
     error,
     reload,
+    setAccordionOpen,
   };
 }
 
