@@ -1,0 +1,137 @@
+/**
+ * IRON RABBIT — REVERSIBLE NOTE ASSOCIATIONS FOR HIERARCHY TRASH
+ *
+ * Pure helpers only. They do not read or write storage, mutate notes, or
+ * change the hierarchy model. The caller persists the returned hierarchy,
+ * Trash entry, and active association record together.
+ */
+
+const isRecord = value =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+function cloneAssociationMap(source) {
+  const result = {};
+  Object.entries(source).forEach(([noteId, association]) => {
+    Object.defineProperty(result, noteId, {
+      value: { ...association, reviewed_path: [...association.reviewed_path] },
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  });
+  return result;
+}
+
+function validateAssociationRecord(associations) {
+  if (!isRecord(associations) || associations.version !== 1 ||
+      !isRecord(associations.by_note_id)) {
+    throw new TypeError("Note associations must be a version 1 by_note_id record.");
+  }
+
+  Object.entries(associations.by_note_id).forEach(([noteId, association]) => {
+    if (!noteId.trim() || !isRecord(association) ||
+        typeof association.hierarchy_node_id !== "string" ||
+        !association.hierarchy_node_id.trim() ||
+        typeof association.approved_type !== "string" ||
+        typeof association.legacy_node_id !== "string" ||
+        !Array.isArray(association.reviewed_path) ||
+        !association.reviewed_path.every(segment =>
+          typeof segment === "string" && segment.trim()
+        ) ||
+        association.reviewed !== true) {
+      throw new TypeError(`Invalid reviewed note association: ${noteId}`);
+    }
+  });
+}
+
+/**
+ * Detach associations that target nodes in a newly-created hierarchy Trash
+ * entry. Their complete reviewed records are snapshotted on that entry.
+ *
+ * @returns {{ associations: object, trashEntry: object, removedNoteIds: string[] }}
+ */
+export function detachAssociationsForHierarchyTrash(associations, trashEntry) {
+  validateAssociationRecord(associations);
+  if (!isRecord(trashEntry) || !isRecord(trashEntry.nodes)) {
+    throw new TypeError("A hierarchy Trash entry with nodes is required.");
+  }
+
+  const trashedNodeIds = new Set(Object.keys(trashEntry.nodes));
+  const active = {};
+  const detached = {};
+
+  Object.entries(associations.by_note_id).forEach(([noteId, association]) => {
+    const destination = trashedNodeIds.has(association.hierarchy_node_id)
+      ? detached
+      : active;
+    Object.defineProperty(destination, noteId, {
+      value: { ...association, reviewed_path: [...association.reviewed_path] },
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  const nextAssociations = {
+    version: 1,
+    by_note_id: active,
+  };
+  const nextTrashEntry = {
+    ...trashEntry,
+    note_associations: {
+      version: 1,
+      by_note_id: detached,
+    },
+  };
+
+  return {
+    associations: nextAssociations,
+    trashEntry: nextTrashEntry,
+    removedNoteIds: Object.keys(detached),
+  };
+}
+
+/**
+ * Restore snapshotted associations after the hierarchy subtree has been
+ * restored. Existing associations win: a newer/current link is never
+ * overwritten. Conflicts are returned for explicit review by the caller.
+ *
+ * @returns {{ associations: object, restoredNoteIds: string[], conflicts: string[] }}
+ */
+export function restoreAssociationsFromHierarchyTrash(
+  associations,
+  trashEntry
+) {
+  validateAssociationRecord(associations);
+  if (!isRecord(trashEntry) || !isRecord(trashEntry.note_associations) ||
+      trashEntry.note_associations.version !== 1 ||
+      !isRecord(trashEntry.note_associations.by_note_id)) {
+    throw new TypeError("Hierarchy Trash entry has no valid association snapshot.");
+  }
+
+  const restored = cloneAssociationMap(associations.by_note_id);
+  const restoredNoteIds = [];
+  const conflicts = [];
+
+  Object.entries(trashEntry.note_associations.by_note_id).forEach(
+    ([noteId, association]) => {
+      if (Object.prototype.hasOwnProperty.call(restored, noteId)) {
+        conflicts.push(noteId);
+        return;
+      }
+      Object.defineProperty(restored, noteId, {
+        value: { ...association, reviewed_path: [...association.reviewed_path] },
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+      restoredNoteIds.push(noteId);
+    }
+  );
+
+  return {
+    associations: { version: 1, by_note_id: restored },
+    restoredNoteIds,
+    conflicts,
+  };
+}
