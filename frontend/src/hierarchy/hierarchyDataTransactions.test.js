@@ -80,9 +80,9 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
       type: T.SUBCATEGORY,
-      name: "Pencils",
-      parentId: "writing",
-      id: "pencils",
+      name: "Writing Group",
+      parentId: "main",
+      id: "writing-subcategory",
     });
 
     const openedMain = setHierarchyDataAccordionState(record, "main", true);
@@ -91,10 +91,10 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
 
     const openedSubcategory = setHierarchyDataAccordionState(
       openedMain.hierarchyData,
-      "pencils",
+      "writing-subcategory",
       true
     );
-    expect(openedSubcategory.hierarchyData.hierarchy.nodes.pencils.accordion_open)
+    expect(openedSubcategory.hierarchyData.hierarchy.nodes["writing-subcategory"].accordion_open)
       .toBe(true);
 
     expect(() => setHierarchyDataAccordionState(record, "writing", true))
