@@ -2,6 +2,24 @@ import React, { useCallback, useState } from "react";
 import HierarchyTree from "./HierarchyTree";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
 
+function findNodePath(nodes, targetId, ancestors = []) {
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    const currentPath = [
+      ...ancestors,
+      {
+        id: node.id,
+        type: node.type,
+        label: node.label || node.type,
+        name: node.name,
+      },
+    ];
+    if (node?.id === targetId) return currentPath;
+    const childPath = findNodePath(node?.children, targetId, currentPath);
+    if (childPath) return childPath;
+  }
+  return null;
+}
+
 function findNode(nodes, targetId) {
   for (const node of Array.isArray(nodes) ? nodes : []) {
     if (node?.id === targetId) return node;
@@ -19,6 +37,7 @@ export default function SavedHierarchyTree({
   storage,
   notes = [],
   isDark = true,
+  onReportGlitch = null,
 }) {
   const {
     renderTree,
@@ -44,6 +63,21 @@ export default function SavedHierarchyTree({
       setActionError(err?.message || String(err));
     }
   }, [renderTree, setAccordionOpen]);
+
+  const handleReportGlitch = useCallback((nodeId) => {
+    if (typeof onReportGlitch !== "function") return;
+
+    const hierarchyPath = findNodePath(renderTree, nodeId);
+    if (!hierarchyPath) return;
+
+    const selectedNode = hierarchyPath[hierarchyPath.length - 1];
+    onReportGlitch({
+      nodeId: selectedNode.id,
+      nodeType: selectedNode.type,
+      nodeName: selectedNode.name,
+      hierarchyPath,
+    });
+  }, [renderTree, onReportGlitch]);
 
   const handleRequestTrash = useCallback((nodeId) => {
     setActionError(null);
@@ -131,6 +165,7 @@ export default function SavedHierarchyTree({
         isDark={isDark}
         onToggle={handleToggle}
         onTrash={handleRequestTrash}
+        onReportGlitch={typeof onReportGlitch === "function" ? handleReportGlitch : null}
       />
 
       {trash.length > 0 && (
