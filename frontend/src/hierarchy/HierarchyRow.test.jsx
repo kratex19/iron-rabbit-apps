@@ -120,6 +120,58 @@ describe("isolated hierarchy row", () => {
     expect(container.querySelector('[data-testid="hierarchy-row-level-id"]').tagName).toBe("DIV");
   });
 
+  test("renders Report a Glitch as a separate accessible sibling control for a Main Category", () => {
+    const onToggle = jest.fn();
+    const onReportGlitch = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "main-id", type: "M", label: "M", name: "School Supplies", icon: "folder", accordion_open: false }}
+          onToggle={onToggle}
+          onReportGlitch={onReportGlitch}
+        />
+      );
+    });
+
+    const row = container.querySelector('[data-testid="hierarchy-row-main-id"]');
+    const report = container.querySelector('[data-testid="hierarchy-report-glitch-main-id"]');
+
+    expect(row).not.toBeNull();
+    expect(report).not.toBeNull();
+    expect(report.getAttribute("aria-label")).toBe("Report a glitch for School Supplies");
+    expect(report.getAttribute("title")).toBe("Report a glitch for School Supplies");
+    expect(row.contains(report)).toBe(false);
+
+    act(() => report.click());
+
+    expect(onReportGlitch).toHaveBeenCalledTimes(1);
+    expect(onReportGlitch).toHaveBeenCalledWith("main-id");
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  test("can expose Report a Glitch for a non-accordion node using its permanent ID", () => {
+    const onReportGlitch = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "sublevel-id", type: "SL", label: "SL2", name: "Details", icon: "layers" }}
+          onReportGlitch={onReportGlitch}
+        />
+      );
+    });
+
+    const report = container.querySelector('[data-testid="hierarchy-report-glitch-sublevel-id"]');
+    expect(report).not.toBeNull();
+
+    act(() => report.click());
+
+    expect(onReportGlitch).toHaveBeenCalledTimes(1);
+    expect(onReportGlitch).toHaveBeenCalledWith("sublevel-id");
+    expect(container.querySelector('[data-testid="hierarchy-row-sublevel-id"]').tagName).toBe("DIV");
+  });
+
   test("returns no row for an unsupported hierarchy type", () => {
     act(() => {
       root.render(<HierarchyRow node={{ id: "bad", type: "UNKNOWN", name: "Invalid" }} />);
