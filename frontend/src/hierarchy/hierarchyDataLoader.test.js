@@ -357,6 +357,21 @@ describe("saved hierarchy render data loader", () => {
       .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
   });
 
+  test("rejects a non-Main Trash root with no original parent", async () => {
+    const record = makeRecord();
+    const trashed = trashHierarchyNode(record.hierarchy, "main");
+    record.hierarchy = trashed.state;
+    const entry = JSON.parse(JSON.stringify(trashed.trashEntry));
+    entry.nodes.main.type = T.SUBCATEGORY;
+    record.trash = [entry];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
+  });
+
   test("rejects a Trash node whose map key does not match its permanent ID", async () => {
     const record = makeRecord();
     const trashed = trashHierarchyNode(record.hierarchy, "level");
