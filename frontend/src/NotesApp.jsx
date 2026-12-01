@@ -96,7 +96,7 @@ export default function NotesApp() {
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
   const [categories, setCategories] = useState({});
   // Independent ID-based hierarchy state. Loaded read-only; not connected to Home rendering yet.
-  const savedHierarchyRenderData = useSavedHierarchyRenderData();
+  const savedHierarchyRenderData = useSavedHierarchyRenderData(undefined, notes);
   // Reserved for the next integration phase; deliberately does not alter legacy categories or UI.
   void savedHierarchyRenderData;
   const [storageInfo, setStorageInfo] = useState(null);
