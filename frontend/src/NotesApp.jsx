@@ -413,10 +413,28 @@ export default function NotesApp() {
     });
   };
   // Remove pin references under a deleted category/subcategory and retain
-  // the exact snapshot for the existing Undo action.
+  // the exact snapshot for the existing Undo action. Read the latest stored
+  // settings at action time, then persist only pin-related fields so a stale
+  // React render cannot overwrite unrelated settings changed elsewhere.
   const cleanupPinnedRefsForPath = async (path) => {
-    const { patch, pinSnap } = removePinnedRefsForPath(settings, path);
-    if (patch) await StorageService.saveSettings(patch);
+    const currentSettings = (await StorageService.getSettings()) || {};
+    const { patch, pinSnap } = removePinnedRefsForPath(currentSettings, path);
+    if (patch) {
+      const pinPatch = {};
+      [
+        "pinned_categories",
+        "category_order",
+        "sticky_categories",
+        "pinned_subcategory_paths",
+      ].forEach((field) => {
+        if (Object.prototype.hasOwnProperty.call(patch, field)) {
+          pinPatch[field] = patch[field];
+        }
+      });
+      if (Object.keys(pinPatch).length > 0) {
+        await StorageService.saveSettings(pinPatch);
+      }
+    }
     return pinSnap;
   };
   // Open state for the three top-level pinned SECTION accordions
