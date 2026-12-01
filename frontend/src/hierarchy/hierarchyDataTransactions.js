@@ -1,0 +1,132 @@
+/**
+ * IRON RABBIT — ATOMIC HIERARCHY DATA TRANSACTIONS
+ *
+ * Pure record-level operations for permanent-ID hierarchy Trash and Undo.
+ * The caller persists the returned complete record with one
+ * saveHierarchyData() call. These helpers never write storage or mutate notes.
+ */
+
+import {
+  trashHierarchyNode,
+  restoreHierarchyNode,
+} from "./hierarchyModel";
+import {
+  detachAssociationsForHierarchyTrash,
+  restoreAssociationsFromHierarchyTrash,
+} from "./hierarchyTrashAssociations";
+
+const EMPTY_ASSOCIATIONS = Object.freeze({
+  version: 1,
+  by_note_id: Object.freeze({}),
+});
+
+export class HierarchyDataTransactionError extends Error {
+  constructor(message, code = "HIERARCHY_DATA_TRANSACTION_ERROR", details = {}) {
+    super(message);
+    this.name = "HierarchyDataTransactionError";
+    this.code = code;
+    Object.assign(this, details);
+  }
+}
+
+function validateHierarchyDataRecord(record) {
+  if (!record || typeof record !== "object" || Array.isArray(record) ||
+      record.version !== 1 || !record.hierarchy ||
+      !Array.isArray(record.trash)) {
+    throw new HierarchyDataTransactionError(
+      "A version 1 hierarchy data record with hierarchy and Trash is required.",
+      "INVALID_HIERARCHY_DATA_RECORD"
+    );
+  }
+}
+
+/**
+ * Trash a permanent-ID subtree and detach its reviewed note associations.
+ * All changes are returned together as one complete saved hierarchy record.
+ */
+export function trashHierarchyDataNode(record, nodeId) {
+  validateHierarchyDataRecord(record);
+
+  const trashed = trashHierarchyNode(record.hierarchy, nodeId);
+  const associations = record.note_associations ?? EMPTY_ASSOCIATIONS;
+  const detached = detachAssociationsForHierarchyTrash(
+    associations,
+    trashed.trashEntry
+  );
+
+  const nextRecord = {
+    ...record,
+    hierarchy: trashed.state,
+    trash: [...record.trash, detached.trashEntry],
+    note_associations: detached.associations,
+  };
+
+  return {
+    hierarchyData: nextRecord,
+    trashEntry: detached.trashEntry,
+    removedNoteIds: detached.removedNoteIds,
+  };
+}
+
+/**
+ * Undo one Trash entry by its current array index.
+ *
+ * Association conflicts abort the complete operation. This prevents a
+ * hierarchy subtree from being restored while some of its reviewed links
+ * are silently omitted or overwritten. The caller can present the conflict
+ * for explicit resolution and retry without having persisted partial state.
+ */
+export function restoreHierarchyDataTrashEntry(record, trashIndex) {
+  validateHierarchyDataRecord(record);
+
+  if (!Number.isInteger(trashIndex) ||
+      trashIndex < 0 || trashIndex >= record.trash.length) {
+    throw new HierarchyDataTransactionError(
+      "The selected hierarchy Trash entry does not exist.",
+      "TRASH_ENTRY_NOT_FOUND"
+    );
+  }
+
+  const trashEntry = record.trash[trashIndex];
+  const restoredHierarchy = restoreHierarchyNode(record.hierarchy, trashEntry);
+
+  let nextAssociations = record.note_associations;
+  let restoredNoteIds = [];
+  let conflicts = [];
+
+  if (Object.prototype.hasOwnProperty.call(trashEntry, "note_associations")) {
+    const associationResult = restoreAssociationsFromHierarchyTrash(
+      record.note_associations ?? EMPTY_ASSOCIATIONS,
+      trashEntry
+    );
+    restoredNoteIds = associationResult.restoredNoteIds;
+    conflicts = associationResult.conflicts;
+
+    if (conflicts.length > 0) {
+      throw new HierarchyDataTransactionError(
+        "Undo cannot complete because one or more notes now have different reviewed hierarchy associations.",
+        "NOTE_ASSOCIATION_RESTORE_CONFLICT",
+        { conflicts }
+      );
+    }
+
+    nextAssociations = associationResult.associations;
+  }
+
+  const nextRecord = {
+    ...record,
+    hierarchy: restoredHierarchy,
+    trash: record.trash.filter((_, index) => index !== trashIndex),
+  };
+
+  if (nextAssociations !== undefined) {
+    nextRecord.note_associations = nextAssociations;
+  }
+
+  return {
+    hierarchyData: nextRecord,
+    restoredRootId: trashEntry.root_id,
+    restoredNoteIds,
+    conflicts,
+  };
+}
