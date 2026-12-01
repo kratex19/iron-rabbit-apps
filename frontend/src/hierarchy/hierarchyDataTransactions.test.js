@@ -224,6 +224,6 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
 
   test("rejects malformed records before performing a transaction", () => {
     expect(() => trashHierarchyDataNode({ version: 1 }, "missing"))
-      .toThrow("A version 1 hierarchy data record with hierarchy and Trash is required.");
+      .toThrow("Saved hierarchy record does not contain a valid hierarchy.");
   });
 });
