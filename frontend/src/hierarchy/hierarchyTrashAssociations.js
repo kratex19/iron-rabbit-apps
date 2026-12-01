@@ -135,3 +135,42 @@ export function restoreAssociationsFromHierarchyTrash(
     conflicts,
   };
 }
+
+
+/**
+ * Validate an optional association snapshot embedded in a hierarchy Trash
+ * entry. The snapshot may only point to nodes inside that same entry.
+ */
+export function validateHierarchyTrashAssociationSnapshot(trashEntry) {
+  if (!isRecord(trashEntry) || !isRecord(trashEntry.nodes)) {
+    return { valid: false, errors: ["A hierarchy Trash entry with nodes is required."] };
+  }
+  if (!Object.prototype.hasOwnProperty.call(trashEntry, "note_associations")) {
+    return { valid: true, errors: [] };
+  }
+
+  const snapshot = trashEntry.note_associations;
+  try {
+    validateAssociationRecord(snapshot);
+  } catch (error) {
+    return { valid: false, errors: [error.message] };
+  }
+
+  const errors = [];
+  Object.entries(snapshot.by_note_id).forEach(([noteId, association]) => {
+    const target = trashEntry.nodes[association.hierarchy_node_id];
+    if (!target) {
+      errors.push(`Trash association for note ${noteId} points outside its trashed subtree.`);
+      return;
+    }
+    if (target.type !== association.approved_type) {
+      errors.push(`Trash association for note ${noteId} has a mismatched hierarchy type.`);
+    }
+    const reviewedPath = association.reviewed_path;
+    if (reviewedPath[reviewedPath.length - 1] !== target.name) {
+      errors.push(`Trash association for note ${noteId} has an invalid reviewed path.`);
+    }
+  });
+
+  return { valid: errors.length === 0, errors };
+}
