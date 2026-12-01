@@ -530,7 +530,11 @@ export default function AppModals(p) {
             if (fromBulk) p.clearSelection();
           } catch (err) {
             console.error("Archive action failed:", err);
-            toast.error("Could not archive the selected notes. Please check storage and try again.");
+            toast.error(
+              err?.rollbackErrors?.length
+                ? "Archive failed and some notes could not be restored automatically. Please review your notes before retrying."
+                : "Could not archive the selected notes. Please check storage and try again."
+            );
             p.fetchData();
           }
         }}
@@ -543,7 +547,11 @@ export default function AppModals(p) {
             if (fromBulk) p.clearSelection();
           } catch (err) {
             console.error("Trash action failed:", err);
-            toast.error("Could not move the selected notes to Trash. Please check storage and try again.");
+            toast.error(
+              err?.rollbackErrors?.length
+                ? "Moving to Trash failed and some notes could not be restored automatically. Please review your notes before retrying."
+                : "Could not move the selected notes to Trash. Please check storage and try again."
+            );
             p.fetchData();
           }
         }}
