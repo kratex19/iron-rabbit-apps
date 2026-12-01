@@ -1,4 +1,4 @@
-import { moveStoredNotesToUncategorized } from "./categoryDeletionStorage";
+import { moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
 
 describe("moveStoredNotesToUncategorized", () => {
   test("moves existing notes, captures only hierarchy fields, and cleans pins after note writes", async () => {
@@ -107,5 +107,57 @@ describe("moveStoredNotesToUncategorized", () => {
       ids: [],
       path: [],
     })).rejects.toThrow("pin-cleanup function");
+  });
+});
+
+
+describe("restoreStoredNoteCategories", () => {
+  test("restores hierarchy while preserving current note content and unrelated edits", async () => {
+    const records = new Map([["note-1", {
+      id: "note-1",
+      title: "Title edited after move",
+      content: "Current content remains",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "before-undo",
+    }]]);
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      saveNote: jest.fn(async (note) => { records.set(note.id, note); }),
+    };
+    const undoSnap = new Map([["note-1", {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    }], ["missing", { category: "Work", subcategory: "", category_path: ["Work"] }]]);
+
+    const restoredCount = await restoreStoredNoteCategories({
+      storage,
+      undoSnap,
+      updatedAt: "2026-12-01T13:00:00.000Z",
+    });
+
+    expect(restoredCount).toBe(1);
+    expect(storage.getNote).toHaveBeenCalledTimes(2);
+    expect(storage.saveNote).toHaveBeenCalledTimes(1);
+    expect(records.get("note-1")).toEqual({
+      id: "note-1",
+      title: "Title edited after move",
+      content: "Current content remains",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      updated_at: "2026-12-01T13:00:00.000Z",
+    });
+  });
+
+  test("rejects invalid storage and Undo snapshots", async () => {
+    await expect(restoreStoredNoteCategories({ storage: {}, undoSnap: new Map() }))
+      .rejects.toThrow("storage adapter");
+    await expect(restoreStoredNoteCategories({
+      storage: { getNote: jest.fn(), saveNote: jest.fn() },
+      undoSnap: [],
+    })).rejects.toThrow("Undo snapshot Map");
   });
 });
