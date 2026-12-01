@@ -504,6 +504,19 @@ describe("SavedHierarchyTree", () => {
         { id: "projects", type: "BR", label: "BR", name: "Special Projects" },
       ],
     });
+
+    const report = container.querySelector('[data-testid="hierarchy-glitch-report"]');
+    expect(report).not.toBeNull();
+    expect(report.textContent).toContain("Permanent ID: projects");
+    expect(report.textContent).toContain("Special Projects");
+
+    const emailLink = container.querySelector('[data-testid="hierarchy-glitch-email-link"]');
+    const emailDraft = decodeURIComponent(emailLink.getAttribute("href"));
+    expect(emailDraft).toContain("mailto:support@ironrabbitapps.com");
+    expect(emailDraft).toContain("Permanent ID: projects");
+    expect(emailDraft).toContain("School Supplies");
+    expect(emailDraft).toContain("Writing");
+    expect(emailDraft).toContain("Special Projects [ID: projects; type: BR]");
   });
 
 });
