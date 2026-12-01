@@ -513,7 +513,12 @@ export default function AppModals(p) {
       {/* Delete choice — Archive vs Trash. Used by single delete AND bulk. */}
       <DeleteChoiceDialog
         isOpen={p.deleteChoice !== null}
-        onClose={() => p.setDeleteChoice(null)}
+        onClose={() => {
+          p.setDeleteChoice(null);
+          // Canceling the chooser must not leak a category-deletion handoff
+          // into the next, unrelated Archive or Trash action.
+          p.setPendingCategoryDelete(null);
+        }}
         count={p.deleteChoice?.ids?.length || 0}
         retentionLabel={(() => {
           const d = p.settings?.trash_retention_days ?? 7;
