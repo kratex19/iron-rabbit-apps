@@ -50,7 +50,7 @@ export const restoreStoredNoteCategories = async ({
   if (!storage || typeof storage.getNote !== "function" || typeof storage.saveNote !== "function") {
     throw new TypeError("A storage adapter with getNote and saveNote is required");
   }
-  if (!undoSnap || typeof undoSnap.entries !== "function") {
+  if (!(undoSnap instanceof Map)) {
     throw new TypeError("A category Undo snapshot Map is required");
   }
 
