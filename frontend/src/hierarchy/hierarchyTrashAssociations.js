@@ -103,9 +103,9 @@ export function restoreAssociationsFromHierarchyTrash(
   trashEntry
 ) {
   validateAssociationRecord(associations);
-  if (!isRecord(trashEntry) || !isRecord(trashEntry.note_associations) ||
-      trashEntry.note_associations.version !== 1 ||
-      !isRecord(trashEntry.note_associations.by_note_id)) {
+  const snapshotValidation = validateHierarchyTrashAssociationSnapshot(trashEntry);
+  if (!snapshotValidation.valid ||
+      !Object.prototype.hasOwnProperty.call(trashEntry, "note_associations")) {
     throw new TypeError("Hierarchy Trash entry has no valid association snapshot.");
   }
 
