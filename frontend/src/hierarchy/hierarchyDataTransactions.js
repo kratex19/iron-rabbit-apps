@@ -9,6 +9,8 @@
 import {
   trashHierarchyNode,
   restoreHierarchyNode,
+  updateHierarchyNode,
+  getHierarchyNode,
 } from "./hierarchyModel";
 import {
   detachAssociationsForHierarchyTrash,
@@ -39,6 +41,48 @@ function validateHierarchyDataRecord(record) {
       "INVALID_HIERARCHY_DATA_RECORD"
     );
   }
+}
+
+/**
+ * Persist the open/closed state for a Main Category or Subcategory.
+ * Accordion state is keyed by permanent ID and never inferred from its name.
+ */
+export function setHierarchyDataAccordionState(record, nodeId, isOpen) {
+  validateHierarchyDataRecord(record);
+
+  const node = getHierarchyNode(record.hierarchy, nodeId);
+  if (!node) {
+    throw new HierarchyDataTransactionError(
+      "The hierarchy accordion item does not exist.",
+      "HIERARCHY_NODE_NOT_FOUND"
+    );
+  }
+  if (node.type !== "M" && node.type !== "SC") {
+    throw new HierarchyDataTransactionError(
+      "Only Main Categories and Subcategories can have accordion state.",
+      "HIERARCHY_NODE_NOT_ACCORDION"
+    );
+  }
+  if (typeof isOpen !== "boolean") {
+    throw new HierarchyDataTransactionError(
+      "Accordion state must be true or false.",
+      "INVALID_ACCORDION_STATE"
+    );
+  }
+
+  const nextRecord = {
+    ...record,
+    hierarchy: updateHierarchyNode(record.hierarchy, nodeId, {
+      accordion_open: isOpen,
+    }),
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  return {
+    hierarchyData: nextRecord,
+    nodeId,
+    accordion_open: isOpen,
+  };
 }
 
 /**
