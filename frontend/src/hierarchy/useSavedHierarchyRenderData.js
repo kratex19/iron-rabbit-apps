@@ -64,7 +64,17 @@ export function useSavedHierarchyRenderData(storage = StorageService) {
     mountedRef.current = true;
     reload();
 
+    const handleHierarchyDataChanged = () => {
+      reload();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("ir:hierarchy-data-changed", handleHierarchyDataChanged);
+    }
+
     return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("ir:hierarchy-data-changed", handleHierarchyDataChanged);
+      }
       mountedRef.current = false;
       requestIdRef.current += 1;
     };
