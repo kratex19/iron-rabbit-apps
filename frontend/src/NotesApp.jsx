@@ -69,7 +69,8 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
-import { removePinnedRefsForPath, restorePinnedRefs, captureNoteCategorySnapshot, moveNoteToUncategorized, restoreNoteCategorySnapshot } from "./notes/categoryDeletionHelpers";
+import { removePinnedRefsForPath, restorePinnedRefs, restoreNoteCategorySnapshot } from "./notes/categoryDeletionHelpers";
+import { moveStoredNotesToUncategorized } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1357,21 +1358,13 @@ export default function NotesApp() {
   // the `pinSnap` returned by cleanup so Undo can reverse both halves
   // through the existing `recentAction` architecture. Returns
   // `{ undoSnap, pinSnap }` for the caller to store on `recentAction`.
-  const moveIdsToUncategorized = async (ids, path) => {
-    const undoSnap = new Map();
-    for (const id of ids) {
-      const prev = await StorageService.getNote(id);
-      if (!prev) continue;
-      // Snapshot only the hierarchy fields — leave every other field
-      // (title, content, tags, attachments, alarms, pinned state,
-      // pack metadata, timestamps, ordering, …) untouched during Undo.
-      undoSnap.set(id, captureNoteCategorySnapshot(prev));
-      const patched = moveNoteToUncategorized(prev, new Date().toISOString());
-      await StorageService.saveNote(patched);
-    }
-    const pinSnap = await cleanupPinnedRefsForPath(path);
-    return { undoSnap, pinSnap };
-  };
+  const moveIdsToUncategorized = async (ids, path) =>
+    moveStoredNotesToUncategorized({
+      storage: StorageService,
+      ids,
+      path,
+      cleanupPinnedRefs: cleanupPinnedRefsForPath,
+    });
 
   const handleCategoryWarningMove = async () => {
     const cur = categoryDeleteWarning;
