@@ -3615,3 +3615,61 @@ describe("Iron Rabbit hierarchy model — moving Levels from Branches into Suble
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — moving Levels from Levels into hierarchy containers", () => {
+  const makeLevelMoveState = destinationType => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Source Subcategory", "main", "source-sc");
+    state = add(state, T.LEVEL, "Source Level", "source-sc", "source-level");
+    state = add(state, T.LEVEL, "Moving Level", "source-level", "moving-level");
+    state = add(state, T.LEVEL, "Nested Level", "moving-level", "nested-level");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "nested-level", "nested-sublevel");
+    state = add(state, T.BRANCH, "Nested Branch", "nested-level", "nested-branch");
+
+    if (destinationType === T.SUBCATEGORY) {
+      state = add(state, T.SUBCATEGORY, "Destination Subcategory", "main", "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    } else if (destinationType === T.SUBLEVEL) {
+      state = add(state, T.LEVEL, "Destination Level", "main", "destination-level");
+      state = add(state, T.SUBLEVEL, "Destination Sublevel", "destination-level", "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    } else if (destinationType === T.BRANCH) {
+      state = add(state, T.BRANCH, "Destination Branch", "main", "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    } else if (destinationType === T.LEVEL) {
+      state = add(state, T.LEVEL, "Destination Level", "main", "destination");
+      state = add(state, T.LEVEL, "Existing Level", "destination", "existing-level");
+    }
+
+    return state;
+  };
+
+  [
+    [T.SUBCATEGORY, "Subcategory"],
+    [T.SUBLEVEL, "Sublevel"],
+    [T.BRANCH, "Branch"],
+    [T.LEVEL, "Level"],
+  ].forEach(([destinationType, destinationLabel]) => {
+    test(`moves a Level subtree from a Level into a ${destinationLabel} with descendants and IDs intact`, () => {
+      const state = makeLevelMoveState(destinationType);
+      const originalIds = Object.keys(state.nodes).sort();
+      const originalSnapshot = JSON.stringify(state);
+      const next = moveHierarchyNode(state, "moving-level", "destination", 0);
+
+      expect(next.nodes["source-level"].children_ids).toEqual([]);
+      expect(next.nodes.destination.children_ids).toEqual([
+        "moving-level",
+        "existing-level",
+      ]);
+      expect(next.nodes["moving-level"].parent_id).toBe("destination");
+      expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
+      expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
+      expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+      expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+      expect(validateHierarchy(next).valid).toBe(true);
+      expect(JSON.stringify(state)).toBe(originalSnapshot);
+    });
+  });
+});
