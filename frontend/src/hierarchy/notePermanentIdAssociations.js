@@ -10,14 +10,13 @@ import { HIERARCHY_TYPES } from "./hierarchyModel";
 const ALLOWED_TYPES = new Set(Object.values(HIERARCHY_TYPES));
 
 function getNoteCategoryPath(note) {
-  const categoryPath = Array.isArray(note?.category_path)
-    ? note.category_path
-        .filter(segment => typeof segment === "string")
-        .map(segment => segment.trim())
-        .filter(Boolean)
-    : [];
+  if (Array.isArray(note?.category_path)) return note.category_path;
 
-  if (categoryPath.length > 0) return categoryPath;
+  // An explicitly present but malformed modern path must remain unresolved;
+  // do not hide corruption by silently falling back to legacy fields.
+  if (note && Object.prototype.hasOwnProperty.call(note, "category_path")) {
+    return [];
+  }
 
   return [note?.category, note?.subcategory]
     .filter(segment => typeof segment === "string")
