@@ -7,7 +7,8 @@ import * as LucideIcons from "lucide-react";
  * Presentational only: this component does not load or save hierarchy data,
  * alter accordion state, or connect itself to the existing Home screen.
  * Type colors identify the hierarchy role; the per-item Lucide icon is
- * supplied by that node's saved `icon` field.
+ * supplied by that node's saved `icon` field. Optional actions are
+ * rendered as sibling controls so they never become nested buttons.
  */
 
 const TYPE_STYLES = Object.freeze({
@@ -59,13 +60,14 @@ function resolveLucideIcon(iconName) {
 }
 
 /**
- * @param {{node: object, isDark?: boolean, onToggle?: Function}} props
+ * @param {{node: object, isDark?: boolean, onToggle?: Function, onTrash?: Function}} props
  * @returns {JSX.Element|null}
  */
 export default function HierarchyRow({
   node,
   isDark = true,
   onToggle = null,
+  onTrash = null,
 }) {
   if (!node || !TYPE_STYLES[node.type]) return null;
 
@@ -114,24 +116,41 @@ export default function HierarchyRow({
   );
 
   const className = `flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
+  const canTrash = typeof onTrash === "function";
+  const TrashIcon = LucideIcons.Trash2 || LucideIcons.Trash;
+  const rowClassName = canTrash ? className.replace("w-full", "min-w-0 flex-1") : className;
 
-  if (canToggle) {
-    return (
-      <button
-        type="button"
-        className={`${className} ${isDark ? "hover:bg-white/[0.06]" : "hover:bg-black/[0.03]"}`}
-        onClick={() => onToggle(node.id)}
-        aria-expanded={isOpen}
-        data-testid={`hierarchy-row-${node.id}`}
-      >
-        {row}
-      </button>
-    );
-  }
+  const rowControl = canToggle ? (
+    <button
+      type="button"
+      className={`${rowClassName} ${isDark ? "hover:bg-white/[0.06]" : "hover:bg-black/[0.03]"}`}
+      onClick={() => onToggle(node.id)}
+      aria-expanded={isOpen}
+      data-testid={`hierarchy-row-${node.id}`}
+    >
+      {row}
+    </button>
+  ) : (
+    <div className={rowClassName} data-testid={`hierarchy-row-${node.id}`}>
+      {row}
+    </div>
+  );
+
+  if (!canTrash) return rowControl;
 
   return (
-    <div className={className} data-testid={`hierarchy-row-${node.id}`}>
-      {row}
+    <div className="flex min-w-0 items-center gap-1" data-testid={`hierarchy-row-actions-${node.id}`}>
+      {rowControl}
+      <button
+        type="button"
+        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`}
+        onClick={() => onTrash(node.id)}
+        aria-label={`Trash ${node.name}`}
+        title={`Trash ${node.name}`}
+        data-testid={`hierarchy-trash-${node.id}`}
+      >
+        {TrashIcon ? <TrashIcon className="h-4 w-4" aria-hidden="true" /> : "Trash"}
+      </button>
     </div>
   );
 }
