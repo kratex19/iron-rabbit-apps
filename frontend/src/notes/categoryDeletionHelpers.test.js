@@ -1,0 +1,134 @@
+import {
+  isCategoryPathUnder,
+  removePinnedRefsForPath,
+  restorePinnedRefs,
+} from "./categoryDeletionHelpers";
+
+describe("isCategoryPathUnder", () => {
+  test("matches a path and its descendants by complete segments", () => {
+    expect(isCategoryPathUnder(["Home", "School", "Art"], ["Home", "School"])).toBe(true);
+    expect(isCategoryPathUnder(["Home", "School"], ["Home", "School"])).toBe(true);
+  });
+
+  test("does not confuse similarly prefixed sibling names", () => {
+    expect(isCategoryPathUnder(["Work", "Project"], ["Work", "Pro"])).toBe(false);
+    expect(isCategoryPathUnder(["Personal", "Homestead"], ["Personal", "Home"])).toBe(false);
+  });
+
+  test("rejects empty ancestors and shorter candidate paths", () => {
+    expect(isCategoryPathUnder(["Home"], [])).toBe(false);
+    expect(isCategoryPathUnder(["Home"], ["Home", "School"])).toBe(false);
+  });
+});
+
+describe("pinned category deletion and Undo", () => {
+  test("removes a nested pinned path and its descendants, but keeps sibling pins", () => {
+    const settings = {
+      pinned_subcategory_paths: [
+        ["Home", "School"],
+        ["Home", "School", "Art"],
+        ["Home", "Office"],
+        ["Work", "School"],
+      ],
+      unrelated_setting: "preserved",
+    };
+
+    const { patch, pinSnap } = removePinnedRefsForPath(settings, ["Home", "School"]);
+
+    expect(patch.pinned_subcategory_paths).toEqual([
+      ["Home", "Office"],
+      ["Work", "School"],
+    ]);
+    expect(patch.unrelated_setting).toBe("preserved");
+    expect(pinSnap.pinned_subcategory_paths).toEqual([
+      { path: ["Home", "School"], index: 0 },
+      { path: ["Home", "School", "Art"], index: 1 },
+    ]);
+    expect(settings.pinned_subcategory_paths).toHaveLength(4);
+  });
+
+  test("captures root category pins and removes all descendant pinned paths", () => {
+    const settings = {
+      pinned_categories: ["Personal", "Home", "Work"],
+      category_order: ["Home", "Work"],
+      sticky_categories: ["Personal", "Home"],
+      pinned_subcategory_paths: [
+        ["Home", "School"],
+        ["Work", "Office"],
+      ],
+    };
+
+    const { patch, pinSnap } = removePinnedRefsForPath(settings, ["Home"]);
+
+    expect(patch.pinned_categories).toEqual(["Personal", "Work"]);
+    expect(patch.category_order).toEqual(["Work"]);
+    expect(patch.sticky_categories).toEqual(["Personal"]);
+    expect(patch.pinned_subcategory_paths).toEqual([["Work", "Office"]]);
+    expect(pinSnap.pinned_categories).toEqual([{ value: "Home", index: 1 }]);
+    expect(pinSnap.category_order).toEqual([{ value: "Home", index: 0 }]);
+    expect(pinSnap.sticky_categories).toEqual([{ value: "Home", index: 1 }]);
+    expect(pinSnap.pinned_subcategory_paths).toEqual([
+      { path: ["Home", "School"], index: 0 },
+    ]);
+  });
+
+  test("restores original positions without discarding pins added afterward", () => {
+    const original = {
+      pinned_categories: ["Personal", "Home", "Work"],
+      category_order: ["Home", "Work"],
+      sticky_categories: ["Personal", "Home"],
+      pinned_subcategory_paths: [
+        ["Home", "School"],
+        ["Home", "School", "Art"],
+        ["Work", "Office"],
+      ],
+    };
+    const { patch: removed, pinSnap } = removePinnedRefsForPath(original, ["Home"]);
+    const currentAfterNewPins = {
+      ...removed,
+      pinned_categories: [...removed.pinned_categories, "Travel"],
+      category_order: [...removed.category_order, "Travel"],
+      sticky_categories: [...removed.sticky_categories, "Travel"],
+      pinned_subcategory_paths: [
+        ...removed.pinned_subcategory_paths,
+        ["Travel", "Maps"],
+      ],
+    };
+
+    const restored = restorePinnedRefs(currentAfterNewPins, pinSnap);
+
+    expect(restored.pinned_categories).toEqual(["Personal", "Home", "Work", "Travel"]);
+    expect(restored.category_order).toEqual(["Home", "Work", "Travel"]);
+    expect(restored.sticky_categories).toEqual(["Personal", "Home", "Travel"]);
+    expect(restored.pinned_subcategory_paths).toEqual([
+      ["Home", "School"],
+      ["Home", "School", "Art"],
+      ["Work", "Office"],
+      ["Travel", "Maps"],
+    ]);
+  });
+
+  test("does not duplicate a pin that was recreated before Undo", () => {
+    const pinSnap = {
+      pinned_categories: [{ value: "Home", index: 0 }],
+      category_order: [],
+      sticky_categories: [],
+      pinned_subcategory_paths: [
+        { path: ["Home", "School"], index: 0 },
+      ],
+    };
+
+    expect(restorePinnedRefs({
+      pinned_categories: ["Home", "Work"],
+      pinned_subcategory_paths: [["Home", "School"]],
+    }, pinSnap)).toEqual({});
+  });
+
+  test("returns no patch when the path has no pinned references", () => {
+    expect(removePinnedRefsForPath({
+      pinned_subcategory_paths: [["Work", "Office"]],
+    }, ["Home", "School"])).toEqual({ patch: null, pinSnap: null });
+    expect(removePinnedRefsForPath({}, [])).toEqual({ patch: null, pinSnap: null });
+    expect(restorePinnedRefs({}, null)).toEqual({});
+  });
+});
