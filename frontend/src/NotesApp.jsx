@@ -1337,7 +1337,7 @@ export default function NotesApp() {
         const current = (await StorageService.getSettings()) || {};
         const patch = restorePinnedRefs(current, pinSnap);
         if (Object.keys(patch).length > 0) {
-          await StorageService.saveSettings({ ...current, ...patch });
+          await StorageService.saveSettings(patch);
           setSettings((prev) => ({ ...(prev || {}), ...patch }));
         }
       } catch (err) {
