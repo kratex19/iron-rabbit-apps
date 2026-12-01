@@ -100,7 +100,7 @@ export default function SavedHierarchyTree({
         "",
         "What happened?",
         reportDescription.trim() || "(Please describe the problem here.)",
-      ].join("\\n")
+      ].join("\n")
     : "";
   const reportMailto = reportDraft
     ? `mailto:support@ironrabbitapps.com?subject=${encodeURIComponent(reportSubject)}&body=${encodeURIComponent(reportBody)}`
@@ -250,7 +250,7 @@ export default function SavedHierarchyTree({
         isDark={isDark}
         onToggle={handleToggle}
         onTrash={handleRequestTrash}
-        onReportGlitch={typeof onReportGlitch === "function" ? handleReportGlitch : null}
+        onReportGlitch={handleReportGlitch}
       />
 
       {trash.length > 0 && (
