@@ -69,8 +69,8 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
-import { removePinnedRefsForPath, restorePinnedRefs, restoreNoteCategorySnapshot } from "./notes/categoryDeletionHelpers";
-import { moveStoredNotesToUncategorized } from "./notes/categoryDeletionStorage";
+import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
+import { moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1314,13 +1314,10 @@ export default function NotesApp() {
     //                      category_path (Repair #2A · B)
     //   category_removed — empty Map, no-op (Repair #2A · A)
     if (recentAction.type === "uncategorize") {
-      for (const [id, prev] of recentAction.undoSnap.entries()) {
-        const cur = await StorageService.getNote(id);
-        if (!cur) continue;
-        await StorageService.saveNote(
-          restoreNoteCategorySnapshot(cur, prev, new Date().toISOString())
-        );
-      }
+      await restoreStoredNoteCategories({
+        storage: StorageService,
+        undoSnap: recentAction.undoSnap,
+      });
     } else {
       for (const [id, prev] of recentAction.undoSnap.entries()) {
         await StorageService.restoreLifecycle(id, prev);
