@@ -336,13 +336,30 @@ describe("SavedHierarchyTree", () => {
       parentId: "pens",
       id: "blue",
     });
+    let record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    };
     const storage = {
-      getHierarchyData: jest.fn(async () => ({
-        version: 1,
-        hierarchy,
-        trash: [],
-        note_associations: { version: 1, by_note_id: {} },
-      })),
+      getHierarchyData: jest.fn(async () => record),
+      setSavedHierarchyAccordionState: jest.fn(async (nodeId, isOpen) => {
+        record = {
+          ...record,
+          hierarchy: {
+            ...record.hierarchy,
+            nodes: {
+              ...record.hierarchy.nodes,
+              [nodeId]: {
+                ...record.hierarchy.nodes[nodeId],
+                accordion_open: isOpen,
+              },
+            },
+          },
+        };
+        return { hierarchyData: record };
+      }),
     };
     const onReportGlitch = jest.fn();
 
@@ -384,5 +401,4 @@ describe("SavedHierarchyTree", () => {
       ],
     });
   });
-
 });
