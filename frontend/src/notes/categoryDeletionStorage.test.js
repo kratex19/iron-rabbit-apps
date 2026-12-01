@@ -94,6 +94,61 @@ describe("moveStoredNotesToUncategorized", () => {
     expect(cleanupPinnedRefs).not.toHaveBeenCalled();
   });
 
+  test("rolls back all captured note categories when a later note write fails", async () => {
+    const originals = new Map([
+      ["note-1", { id: "note-1", title: "First", category: "Home", subcategory: "School", category_path: ["Home", "School"] }],
+      ["note-2", { id: "note-2", title: "Second", category: "Home", subcategory: "School", category_path: ["Home", "School", "Art"] }],
+    ]);
+    const records = new Map(Array.from(originals.entries()));
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      saveNote: jest.fn(async (note) => {
+        if (note.id === "note-2" && note.category === "") throw new Error("second note write failed");
+        records.set(note.id, note);
+      }),
+    };
+    const cleanupPinnedRefs = jest.fn();
+
+    await expect(moveStoredNotesToUncategorized({
+      storage,
+      ids: ["note-1", "note-2"],
+      path: ["Home", "School"],
+      cleanupPinnedRefs,
+      updatedAt: "2026-12-01T12:00:00.000Z",
+    })).rejects.toThrow("second note write failed");
+
+    expect(records.get("note-1")).toEqual(originals.get("note-1"));
+    expect(records.get("note-2")).toEqual(originals.get("note-2"));
+    expect(cleanupPinnedRefs).not.toHaveBeenCalled();
+  });
+
+  test("rolls back note categories when pin cleanup fails", async () => {
+    const original = {
+      id: "note-1",
+      title: "Keep title",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    const records = new Map([["note-1", original]]);
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      saveNote: jest.fn(async (note) => { records.set(note.id, note); }),
+    };
+    const cleanupPinnedRefs = jest.fn(async () => {
+      throw new Error("pin settings write failed");
+    });
+
+    await expect(moveStoredNotesToUncategorized({
+      storage,
+      ids: ["note-1"],
+      path: ["Home", "School"],
+      cleanupPinnedRefs,
+    })).rejects.toThrow("pin settings write failed");
+
+    expect(records.get("note-1")).toEqual(original);
+  });
+
   test("rejects missing storage and cleanup adapters before doing work", async () => {
     await expect(moveStoredNotesToUncategorized({
       storage: {},
