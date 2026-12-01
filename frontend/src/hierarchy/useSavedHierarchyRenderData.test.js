@@ -89,6 +89,40 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("reloads the saved hierarchy on demand without writing to storage", async () => {
+    const initialRecord = makeRecord();
+    const refreshedRecord = makeRecord();
+    refreshedRecord.hierarchy.nodes.main.name = "Updated Supplies";
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(refreshedRecord),
+      saveHierarchyData: jest.fn(),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mounted.getCurrent().renderTree[0].name).toBe("School Supplies");
+
+    await act(async () => {
+      await mounted.getCurrent().reload();
+    });
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: refreshedRecord,
+      loading: false,
+      error: null,
+    });
+    expect(mounted.getCurrent().renderTree[0].name).toBe("Updated Supplies");
+    expect(storage.saveHierarchyData).not.toHaveBeenCalled();
+
+    mounted.unmount();
+  });
+
   test("returns an empty hierarchy when storage has no saved record", async () => {
     const storage = { getHierarchyData: jest.fn().mockResolvedValue(null) };
     const mounted = mountHook(storage);
