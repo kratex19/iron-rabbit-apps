@@ -313,6 +313,128 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("Trashes a subtree by permanent ID and reloads the saved hierarchy and Trash", async () => {
+    const initialRecord = makeRecord();
+    const trashedRecord = {
+      ...initialRecord,
+      hierarchy: {
+        ...initialRecord.hierarchy,
+        root_ids: [],
+        nodes: {},
+      },
+      trash: [{ root_id: "main", nodes: { main: initialRecord.hierarchy.nodes.main } }],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(trashedRecord),
+      trashSavedHierarchyNode: jest.fn().mockResolvedValue({
+        hierarchyData: trashedRecord,
+        removedNoteIds: ["note-1"],
+      }),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().trashNode("main");
+    });
+
+    expect(storage.trashSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.trashSavedHierarchyNode).toHaveBeenCalledWith("main");
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result.removedNoteIds).toEqual(["note-1"]);
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: trashedRecord,
+      renderTree: [],
+      trash: trashedRecord.trash,
+      noteAssociations: trashedRecord.note_associations,
+      loading: false,
+      error: null,
+    });
+
+    mounted.unmount();
+  });
+
+  test("Undo restores a permanent-ID Trash entry and reloads the saved hierarchy", async () => {
+    const trashedRecord = {
+      ...makeRecord(),
+      hierarchy: { version: 1, root_ids: [], nodes: {} },
+      trash: [{ root_id: "main", nodes: { main: makeRecord().hierarchy.nodes.main } }],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const restoredRecord = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(trashedRecord)
+        .mockResolvedValueOnce(restoredRecord),
+      restoreSavedHierarchyTrashEntry: jest.fn().mockResolvedValue({
+        hierarchyData: restoredRecord,
+        restoredRootId: "main",
+        restoredNoteIds: ["note-1"],
+        conflicts: [],
+      }),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().restoreTrashEntry(0);
+    });
+
+    expect(storage.restoreSavedHierarchyTrashEntry).toHaveBeenCalledTimes(1);
+    expect(storage.restoreSavedHierarchyTrashEntry).toHaveBeenCalledWith(0);
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result.restoredRootId).toBe("main");
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: restoredRecord,
+      trash: [],
+      noteAssociations: restoredRecord.note_associations,
+      loading: false,
+      error: null,
+    });
+    expect(mounted.getCurrent().renderTree[0].id).toBe("main");
+
+    mounted.unmount();
+  });
+
+  test("does not reload or change hook state when permanent-ID Trash or Undo fails", async () => {
+    const record = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+      trashSavedHierarchyNode: jest.fn()
+        .mockRejectedValue(new Error("trash write failed")),
+      restoreSavedHierarchyTrashEntry: jest.fn()
+        .mockRejectedValue(new Error("undo conflict")),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await expect(mounted.getCurrent().trashNode("main"))
+      .rejects.toThrow("trash write failed");
+    await expect(mounted.getCurrent().restoreTrashEntry(0))
+      .rejects.toThrow("undo conflict");
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
+    expect(mounted.getCurrent().hierarchyData).toBe(record);
+    expect(mounted.getCurrent().renderTree[0].id).toBe("main");
+    expect(mounted.getCurrent().trash).toEqual([]);
+
+    mounted.unmount();
+  });
+
   test("does not reload or change hook state when accordion persistence fails", async () => {
     const record = makeRecord();
     const storage = {
