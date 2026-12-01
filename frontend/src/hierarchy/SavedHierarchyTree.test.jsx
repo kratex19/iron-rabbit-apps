@@ -331,8 +331,13 @@ describe("SavedHierarchyTree", () => {
 
     await act(async () => {
       const description = container.querySelector('[data-testid="hierarchy-glitch-description"]');
-      description.value = "The category opened unexpectedly.";
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value"
+      ).set;
+      valueSetter.call(description, "The category opened unexpectedly.");
       description.dispatchEvent(new Event("input", { bubbles: true }));
+      description.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
     const emailLink = container.querySelector('[data-testid="hierarchy-glitch-email-link"]');
@@ -447,15 +452,30 @@ describe("SavedHierarchyTree", () => {
     hierarchy = addHierarchyNode(hierarchy, {
       type: T.BRANCH, name: "Special Projects", parentId: "writing", id: "projects",
     });
-    const record = {
+    let record = {
       version: 1,
       hierarchy,
       trash: [],
       note_associations: { version: 1, by_note_id: {} },
     };
     const storage = {
-      getHierarchyData: jest.fn().mockResolvedValue(record),
-      setSavedHierarchyAccordionState: jest.fn().mockResolvedValue({ hierarchyData: record }),
+      getHierarchyData: jest.fn(async () => record),
+      setSavedHierarchyAccordionState: jest.fn(async (nodeId, isOpen) => {
+        record = {
+          ...record,
+          hierarchy: {
+            ...record.hierarchy,
+            nodes: {
+              ...record.hierarchy.nodes,
+              [nodeId]: {
+                ...record.hierarchy.nodes[nodeId],
+                accordion_open: isOpen,
+              },
+            },
+          },
+        };
+        return { hierarchyData: record };
+      }),
     };
     const onReportGlitch = jest.fn();
 
