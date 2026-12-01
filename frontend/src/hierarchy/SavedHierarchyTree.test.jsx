@@ -536,7 +536,26 @@ describe("SavedHierarchyTree", () => {
       trash: [],
       note_associations: { version: 1, by_note_id: {} },
     };
-    const storage = makeTransactionalStorage(record);
+    let currentRecord = record;
+    const storage = makeTransactionalStorage(record, {
+      getHierarchyData: jest.fn(async () => currentRecord),
+      setSavedHierarchyAccordionState: jest.fn(async (nodeId, isOpen) => {
+        currentRecord = {
+          ...currentRecord,
+          hierarchy: {
+            ...currentRecord.hierarchy,
+            nodes: {
+              ...currentRecord.hierarchy.nodes,
+              [nodeId]: {
+                ...currentRecord.hierarchy.nodes[nodeId],
+                accordion_open: isOpen,
+              },
+            },
+          },
+        };
+        return { hierarchyData: currentRecord };
+      }),
+    });
 
     await act(async () => {
       root.render(<SavedHierarchyTree storage={storage} />);
