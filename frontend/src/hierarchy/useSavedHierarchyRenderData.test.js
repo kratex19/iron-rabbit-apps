@@ -126,6 +126,37 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("reloads when hierarchy storage broadcasts a change", async () => {
+    const initialRecord = makeRecord();
+    const updatedRecord = makeRecord();
+    updatedRecord.hierarchy.nodes.main.name = "Restored Supplies";
+    updatedRecord.note_associations.by_note_id["note-1"].reviewed_path = [
+      "Restored Supplies",
+    ];
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(updatedRecord),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mounted.getCurrent().renderTree[0].name).toBe("School Supplies");
+
+    await act(async () => {
+      window.dispatchEvent(new Event("ir:hierarchy-data-changed"));
+      await Promise.resolve();
+    });
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(mounted.getCurrent().renderTree[0].name).toBe("Restored Supplies");
+    expect(mounted.getCurrent().hierarchyData).toBe(updatedRecord);
+
+    mounted.unmount();
+  });
+
   test("keeps the newest result when reload requests overlap", async () => {
     const firstRecord = makeRecord();
     const latestRecord = makeRecord();
