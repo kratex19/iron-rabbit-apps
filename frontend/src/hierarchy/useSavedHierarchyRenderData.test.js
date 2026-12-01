@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { act } from "react";
+import { act, useState } from "react";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
 import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
 
@@ -32,13 +32,16 @@ function makeRecord() {
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function mountHook(storage) {
+function mountHook(storage, initialNotes = []) {
   const container = document.createElement("div");
   const root = createRoot(container);
   let current;
 
+  let updateNotes;
   function TestComponent() {
-    current = useSavedHierarchyRenderData(storage);
+    const [notes, setNotes] = useState(initialNotes);
+    updateNotes = setNotes;
+    current = useSavedHierarchyRenderData(storage, notes);
     return null;
   }
 
@@ -48,6 +51,7 @@ function mountHook(storage) {
 
   return {
     getCurrent: () => current,
+    setNotes: (notes) => act(() => updateNotes(notes)),
     unmount: () => act(() => root.unmount()),
   };
 }
@@ -85,6 +89,42 @@ describe("useSavedHierarchyRenderData", () => {
       name: "School Supplies",
       label: "M",
     });
+
+    mounted.unmount();
+  });
+
+  test("groups reviewed notes by permanent ID and recalculates when notes change", async () => {
+    const record = makeRecord();
+    const note = {
+      id: "note-1",
+      title: "Science supplies",
+      category_path: ["School Supplies"],
+    };
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };
+    const mounted = mountHook(storage, [note]);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mounted.getCurrent().noteRenderData).toEqual({
+      by_hierarchy_node_id: { main: [note] },
+      unresolved_notes: [],
+      resolved_note_ids: ["note-1"],
+    });
+
+    const changedNote = {
+      ...note,
+      category_path: ["Renamed Supplies"],
+    };
+    mounted.setNotes([changedNote]);
+
+    expect(mounted.getCurrent().noteRenderData).toEqual({
+      by_hierarchy_node_id: {},
+      unresolved_notes: [changedNote],
+      resolved_note_ids: [],
+    });
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
 
     mounted.unmount();
   });
