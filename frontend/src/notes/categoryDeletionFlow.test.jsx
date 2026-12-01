@@ -17,6 +17,16 @@ jest.mock("./AccordionNoteItem", () => ({
   default: ({ note }) => require("react").createElement("div", null, note.title),
 }));
 
+
+jest.mock("@/components/ui/popover", () => {
+  const ReactActual = require("react");
+  return {
+    Popover: ({ children }) => ReactActual.createElement("div", null, children),
+    PopoverContent: ({ children, ...props }) => ReactActual.createElement("div", props, children),
+    PopoverTrigger: ({ children, ...props }) => ReactActual.createElement("div", props, children),
+  };
+}, { virtual: true });
+
 jest.mock("@hello-pangea/dnd", () => {
   const ReactActual = require("react");
   return {
