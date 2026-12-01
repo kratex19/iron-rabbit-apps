@@ -3845,12 +3845,22 @@ describe("Iron Rabbit hierarchy model — moving Sublevels from Branches into va
     [T.SUBLEVEL, "Sublevel"],
     [T.BRANCH, "Branch"],
   ].forEach(([destinationType, label]) => {
-    test(`moves a Sublevel subtree from a Branch into a ${label} with descendants and IDs intact`, () => {
+    test(`handles moving a Sublevel subtree from a Branch into a ${label} according to allowed parent rules`, () => {
       const state = buildState(destinationType);
       const originalIds = Object.keys(state.nodes).sort();
       const originalSnapshot = JSON.stringify(state);
-      const next = moveHierarchyNode(state, "moving-sublevel", "destination", 0);
 
+      if (destinationType === T.MAIN || destinationType === T.SUBCATEGORY) {
+        expect(() =>
+          moveHierarchyNode(state, "moving-sublevel", "destination", 0)
+        ).toThrow(HierarchyError);
+        expect(Object.keys(state.nodes).sort()).toEqual(originalIds);
+        expect(JSON.stringify(state)).toBe(originalSnapshot);
+        expect(validateHierarchy(state).valid).toBe(true);
+        return;
+      }
+
+      const next = moveHierarchyNode(state, "moving-sublevel", "destination", 0);
       expect(next.nodes["source-branch"].children_ids).toEqual([]);
       expect(next.nodes.destination.children_ids).toEqual([
         "moving-sublevel",
