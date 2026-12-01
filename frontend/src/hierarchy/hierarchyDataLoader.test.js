@@ -464,4 +464,62 @@ describe("saved hierarchy render data loader", () => {
     expect(storage.getHierarchyData).toHaveBeenCalledTimes(1);
     expect(storage.saveHierarchyData).not.toHaveBeenCalled();
   });
+
+  test("accepts a valid note-association snapshot attached to a Trash entry", async () => {
+    const record = makeRecord();
+    const trashed = trashHierarchyNode(record.hierarchy, "level");
+    record.hierarchy = trashed.state;
+    record.trash = [{
+      ...trashed.trashEntry,
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "level",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-writing",
+            reviewed_path: ["School Supplies", "Writing"],
+            reviewed: true,
+          },
+        },
+      },
+    }];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.trash[0].note_associations).toEqual(
+      record.trash[0].note_associations
+    );
+  });
+
+  test("rejects a Trash association snapshot that points outside its subtree", async () => {
+    const record = makeRecord();
+    const trashed = trashHierarchyNode(record.hierarchy, "level");
+    record.hierarchy = trashed.state;
+    record.trash = [{
+      ...trashed.trashEntry,
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "main",
+            approved_type: T.MAIN,
+            legacy_node_id: "legacy-main",
+            reviewed_path: ["School Supplies"],
+            reviewed: true,
+          },
+        },
+      },
+    }];
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    await expect(loadHierarchyRenderData(storage))
+      .rejects.toThrow("Saved hierarchy record does not contain valid Trash entries.");
+  });
+
 });
