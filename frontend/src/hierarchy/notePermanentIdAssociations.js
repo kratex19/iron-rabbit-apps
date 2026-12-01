@@ -9,6 +9,22 @@ import { HIERARCHY_TYPES } from "./hierarchyModel";
 
 const ALLOWED_TYPES = new Set(Object.values(HIERARCHY_TYPES));
 
+function getNoteCategoryPath(note) {
+  const categoryPath = Array.isArray(note?.category_path)
+    ? note.category_path
+        .filter(segment => typeof segment === "string")
+        .map(segment => segment.trim())
+        .filter(Boolean)
+    : [];
+
+  if (categoryPath.length > 0) return categoryPath;
+
+  return [note?.category, note?.subcategory]
+    .filter(segment => typeof segment === "string")
+    .map(segment => segment.trim())
+    .filter(Boolean);
+}
+
 function getHierarchyNodePath(hierarchyState, nodeId) {
   const path = [];
   const visited = new Set();
@@ -197,7 +213,7 @@ export function getReviewedNoteHierarchyAssociation(
   const association = associations.by_note_id[note.id];
   if (!association) return null;
 
-  const notePath = Array.isArray(note.category_path) ? note.category_path : [];
+  const notePath = getNoteCategoryPath(note);
   const reviewedPath = association.reviewed_path;
   if (
     notePath.length !== reviewedPath.length ||
@@ -241,7 +257,7 @@ export function resolveReviewedNoteHierarchyAssociations(
     const association = associations.by_note_id[note.id];
     if (!association) return;
 
-    const notePath = Array.isArray(note.category_path) ? note.category_path : [];
+    const notePath = getNoteCategoryPath(note);
     const reviewedPath = association.reviewed_path;
     const matchesReviewedPath =
       notePath.length === reviewedPath.length &&
