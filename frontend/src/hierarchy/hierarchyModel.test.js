@@ -3396,6 +3396,37 @@ describe("Iron Rabbit hierarchy model — moving Levels from Main Categories int
 });
 
 
+describe("Iron Rabbit hierarchy model — moving Levels from Main Categories into Levels", () => {
+  test("moves a Level subtree from a Main Category beneath another Level with descendants and IDs intact", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.LEVEL, "Moving Level", "main", "moving-level");
+    state = add(state, T.LEVEL, "Nested Level", "moving-level", "nested-level");
+    state = add(state, T.SUBLEVEL, "Nested Sublevel", "nested-level", "nested-sublevel");
+    state = add(state, T.BRANCH, "Nested Branch", "nested-level", "nested-branch");
+    state = add(state, T.LEVEL, "Destination Level", "main", "destination-level");
+    state = add(state, T.LEVEL, "Existing Child", "destination-level", "existing-child");
+
+    const originalIds = Object.keys(state.nodes).sort();
+    const originalSnapshot = JSON.stringify(state);
+    const next = moveHierarchyNode(state, "moving-level", "destination-level", 0);
+
+    expect(next.nodes.main.children_ids).toEqual(["destination-level"]);
+    expect(next.nodes["destination-level"].children_ids).toEqual([
+      "moving-level",
+      "existing-child",
+    ]);
+    expect(next.nodes["moving-level"].parent_id).toBe("destination-level");
+    expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
+    expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
+    expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+    expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
+    expect(validateHierarchy(next).valid).toBe(true);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+  });
+});
+
+
 describe("Iron Rabbit hierarchy model — moving Levels from Subcategories into Sublevels", () => {
   test("moves a Level subtree from a Subcategory into a Sublevel with descendants and IDs intact", () => {
     let state = createEmptyHierarchy();
