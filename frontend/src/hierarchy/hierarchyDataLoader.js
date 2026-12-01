@@ -133,13 +133,30 @@ export async function loadHierarchyRenderData(storage) {
     throw new Error(INVALID_RECORD_MESSAGE);
   }
 
-  if (!hierarchyData.trash.every(isValidTrashEntry)) {
-    throw new Error(INVALID_TRASH_MESSAGE);
-  }
-
   const validation = validateHierarchy(hierarchyData.hierarchy);
   if (!validation.valid) {
     throw new Error(INVALID_RECORD_MESSAGE);
+  }
+
+  // Permanent IDs are globally unique across the active hierarchy and Trash.
+  // A node must never appear in two Trash entries or in both places at once.
+  const activeNodeIds = new Set(Object.keys(hierarchyData.hierarchy.nodes));
+  const trashedNodeIds = new Set();
+  const trashEntriesAreValid = hierarchyData.trash.every(entry => {
+    if (!isValidTrashEntry(entry)) return false;
+
+    for (const nodeId of Object.keys(entry.nodes)) {
+      if (activeNodeIds.has(nodeId) || trashedNodeIds.has(nodeId)) {
+        return false;
+      }
+      trashedNodeIds.add(nodeId);
+    }
+
+    return true;
+  });
+
+  if (!trashEntriesAreValid) {
+    throw new Error(INVALID_TRASH_MESSAGE);
   }
 
   // Older records may not contain note associations. When present, they must
