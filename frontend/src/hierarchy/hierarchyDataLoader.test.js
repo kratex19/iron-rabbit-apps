@@ -1,5 +1,5 @@
 import { createEmptyHierarchy, addHierarchyNode, trashHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
-import { loadHierarchyRenderData } from "./hierarchyDataLoader";
+import { loadHierarchyRenderData, validateSavedHierarchyDataRecord } from "./hierarchyDataLoader";
 
 const makeRecord = () => {
   let hierarchy = createEmptyHierarchy();
@@ -23,6 +23,24 @@ const makeRecord = () => {
 };
 
 describe("saved hierarchy render data loader", () => {
+  test("exposes complete read-only record validation for transaction callers", () => {
+    const validRecord = makeRecord();
+    expect(validateSavedHierarchyDataRecord(validRecord)).toEqual({
+      valid: true,
+      error: null,
+    });
+
+    const invalidRecord = {
+      ...validRecord,
+      trash: [null],
+    };
+    expect(validateSavedHierarchyDataRecord(invalidRecord)).toEqual({
+      valid: false,
+      error: "Saved hierarchy record does not contain valid Trash entries.",
+    });
+    expect(invalidRecord.trash).toEqual([null]);
+  });
+
   test("loads the saved active hierarchy and builds its render tree", async () => {
     const record = makeRecord();
     const storage = {
