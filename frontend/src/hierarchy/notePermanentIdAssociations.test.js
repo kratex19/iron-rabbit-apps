@@ -242,6 +242,33 @@ describe("reviewed note permanent-ID association record", () => {
     expect(secondNote).toEqual(secondBefore);
   });
 
+  test("resolves reviewed associations for legacy category and subcategory fields", () => {
+    const hierarchy = makeHierarchy();
+    const record = buildNotePermanentIdAssociations(proposal);
+    const legacyNote = {
+      id: "note-projects",
+      category: "Work",
+      subcategory: "Projects",
+      title: "Older note format",
+    };
+    const notes = [legacyNote];
+    const originalNotes = JSON.parse(JSON.stringify(notes));
+
+    expect(getReviewedNoteHierarchyAssociation(
+      legacyNote,
+      record,
+      hierarchy
+    )).toBe(record.by_note_id["note-projects"]);
+
+    expect(resolveReviewedNoteHierarchyAssociations(
+      notes,
+      record,
+      hierarchy
+    ).by_note_id["note-projects"]).toBe(record.by_note_id["note-projects"]);
+
+    expect(notes).toEqual(originalNotes);
+  });
+
   test("does not resolve an association after a note's legacy path changes", () => {
     const hierarchy = makeHierarchy();
     const record = buildNotePermanentIdAssociations(proposal);
