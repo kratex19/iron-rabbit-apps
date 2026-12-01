@@ -8,6 +8,7 @@
 import {
   captureNoteCategorySnapshot,
   moveNoteToUncategorized,
+  restoreNoteCategorySnapshot,
 } from "./categoryDeletionHelpers";
 
 export const moveStoredNotesToUncategorized = async ({
@@ -35,4 +36,30 @@ export const moveStoredNotesToUncategorized = async ({
 
   const pinSnap = await cleanupPinnedRefs(path);
   return { undoSnap, pinSnap };
+};
+
+/**
+ * Restore the category fields captured before notes were moved to Uncategorized.
+ * Current note content and unrelated edits are preserved by the snapshot helper.
+ */
+export const restoreStoredNoteCategories = async ({
+  storage,
+  undoSnap,
+  updatedAt = new Date().toISOString(),
+}) => {
+  if (!storage || typeof storage.getNote !== "function" || typeof storage.saveNote !== "function") {
+    throw new TypeError("A storage adapter with getNote and saveNote is required");
+  }
+  if (!undoSnap || typeof undoSnap.entries !== "function") {
+    throw new TypeError("A category Undo snapshot Map is required");
+  }
+
+  let restoredCount = 0;
+  for (const [id, snapshot] of undoSnap.entries()) {
+    const current = await storage.getNote(id);
+    if (!current) continue;
+    await storage.saveNote(restoreNoteCategorySnapshot(current, snapshot, updatedAt));
+    restoredCount += 1;
+  }
+  return restoredCount;
 };
