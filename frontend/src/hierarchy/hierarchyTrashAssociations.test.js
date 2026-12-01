@@ -42,8 +42,8 @@ function makeTrashEntry() {
     original_parent_id: null,
     original_position: 0,
     nodes: {
-      work: { id: "work", type: "M", children_ids: ["projects"] },
-      projects: { id: "projects", type: "SC", parent_id: "work", children_ids: [] },
+      work: { id: "work", type: "M", name: "Work", children_ids: ["projects"] },
+      projects: { id: "projects", type: "SC", name: "Projects", parent_id: "work", children_ids: [] },
     },
     trashed_at: "2026-12-01T12:00:00.000Z",
   };
