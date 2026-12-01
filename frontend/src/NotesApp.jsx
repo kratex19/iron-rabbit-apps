@@ -1288,9 +1288,17 @@ export default function NotesApp() {
           : undefined,
       });
     } catch (err) {
-      // Do not let a failed category deletion affect a later, unrelated
-      // Archive action. The user can reopen the category warning to retry.
-      if (pendingPath) setPendingCategoryDelete(null);
+      // Clear the pending handoff and reopen the category warning so the
+      // user can retry the same deletion after a recoverable Archive failure.
+      if (pendingPath) {
+        setPendingCategoryDelete(null);
+        setCategoryDeleteWarning({
+          path: pendingPath,
+          ids,
+          label: pendingPath[pendingPath.length - 1],
+          kind: pendingPath.length === 1 ? "category" : "subcategory",
+        });
+      }
       throw err;
     }
     const { undoSnap, pinSnap } = lifecycleResult;
@@ -1313,9 +1321,17 @@ export default function NotesApp() {
           : undefined,
       });
     } catch (err) {
-      // Clear only the failed category-delete context; preserve the error
-      // so the dialog can report the actual Archive/Trash failure.
-      if (pendingPath) setPendingCategoryDelete(null);
+      // Clear the pending handoff and reopen the category warning so the
+      // user can retry the same deletion after a recoverable Trash failure.
+      if (pendingPath) {
+        setPendingCategoryDelete(null);
+        setCategoryDeleteWarning({
+          path: pendingPath,
+          ids,
+          label: pendingPath[pendingPath.length - 1],
+          kind: pendingPath.length === 1 ? "category" : "subcategory",
+        });
+      }
       throw err;
     }
     const { undoSnap, pinSnap } = lifecycleResult;
