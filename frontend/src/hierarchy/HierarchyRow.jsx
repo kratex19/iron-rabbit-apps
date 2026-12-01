@@ -60,7 +60,7 @@ function resolveLucideIcon(iconName) {
 }
 
 /**
- * @param {{node: object, isDark?: boolean, onToggle?: Function, onTrash?: Function}} props
+ * @param {{node: object, isDark?: boolean, onToggle?: Function, onTrash?: Function, onReportGlitch?: Function}} props
  * @returns {JSX.Element|null}
  */
 export default function HierarchyRow({
@@ -68,6 +68,7 @@ export default function HierarchyRow({
   isDark = true,
   onToggle = null,
   onTrash = null,
+  onReportGlitch = null,
 }) {
   if (!node || !TYPE_STYLES[node.type]) return null;
 
@@ -117,8 +118,12 @@ export default function HierarchyRow({
 
   const className = `flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
   const canTrash = typeof onTrash === "function";
+  const canReportGlitch = typeof onReportGlitch === "function";
   const TrashIcon = LucideIcons.Trash2 || LucideIcons.Trash;
-  const rowClassName = canTrash ? className.replace("w-full", "min-w-0 flex-1") : className;
+  const BugIcon = LucideIcons.Bug;
+  const hasActions = canTrash || canReportGlitch;
+  const rowClassName = hasActions ? className.replace("w-full", "min-w-0 flex-1") : className;
+  const actionButtonClass = `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`;
 
   const rowControl = canToggle ? (
     <button
@@ -136,21 +141,35 @@ export default function HierarchyRow({
     </div>
   );
 
-  if (!canTrash) return rowControl;
+  if (!hasActions) return rowControl;
 
   return (
     <div className="flex min-w-0 items-center gap-1" data-testid={`hierarchy-row-actions-${node.id}`}>
       {rowControl}
-      <button
-        type="button"
-        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`}
-        onClick={() => onTrash(node.id)}
-        aria-label={`Trash ${node.name}`}
-        title={`Trash ${node.name}`}
-        data-testid={`hierarchy-trash-${node.id}`}
-      >
-        {TrashIcon ? <TrashIcon className="h-4 w-4" aria-hidden="true" /> : "Trash"}
-      </button>
+      {canReportGlitch && (
+        <button
+          type="button"
+          className={actionButtonClass}
+          onClick={() => onReportGlitch(node.id)}
+          aria-label={`Report a glitch for ${node.name}`}
+          title={`Report a glitch for ${node.name}`}
+          data-testid={`hierarchy-report-glitch-${node.id}`}
+        >
+          {BugIcon ? <BugIcon className="h-4 w-4" aria-hidden="true" /> : "!"}
+        </button>
+      )}
+      {canTrash && (
+        <button
+          type="button"
+          className={actionButtonClass}
+          onClick={() => onTrash(node.id)}
+          aria-label={`Trash ${node.name}`}
+          title={`Trash ${node.name}`}
+          data-testid={`hierarchy-trash-${node.id}`}
+        >
+          {TrashIcon ? <TrashIcon className="h-4 w-4" aria-hidden="true" /> : "Trash"}
+        </button>
+      )}
     </div>
   );
 }
