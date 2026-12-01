@@ -44,6 +44,18 @@ const hierarchyStore = localforage.createInstance({
   description: 'ID-based hierarchy and hierarchy Trash'
 });
 
+// Notify mounted hierarchy readers after a successful change to the dedicated
+// ID-based hierarchy record. Listeners reload from storage and validate it.
+function notifyHierarchyDataChanged() {
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event("ir:hierarchy-data-changed"));
+    }
+  } catch {
+    // Storage remains usable in non-browser/test environments.
+  }
+}
+
 // ==================== STORAGE INTERFACE ====================
 // This is the abstract interface. Future cloud sync will implement this same API.
 
@@ -542,6 +554,7 @@ export const StorageService = {
 
     const { notes = [], settings, templates = [], files = {}, preset_title_overrides } = backupData.data;
     const hasHierarchyData = Object.prototype.hasOwnProperty.call(backupData.data, "hierarchy_data");
+    let hierarchyDataChanged = false;
 
     // Replace mode wipes existing data; merge mode preserves and overwrites by id.
     if (mode === "replace") {
@@ -595,10 +608,12 @@ export const StorageService = {
     if (hasHierarchyData) {
       if (mode === "replace") {
         await hierarchyStore.setItem("hierarchy_data", backupData.data.hierarchy_data);
+        hierarchyDataChanged = true;
       } else {
         const existingHierarchy = await hierarchyStore.getItem("hierarchy_data");
         if (existingHierarchy === null || existingHierarchy === undefined) {
           await hierarchyStore.setItem("hierarchy_data", backupData.data.hierarchy_data);
+          hierarchyDataChanged = true;
         }
       }
     }
@@ -627,6 +642,8 @@ export const StorageService = {
       }
     }
 
+    if (hierarchyDataChanged) notifyHierarchyDataChanged();
+
     const summary = {
       notesRestored: notes.length,
       templatesRestored: templates.length,
@@ -643,6 +660,7 @@ export const StorageService = {
     await filesStore.clear();
     await metadataStore.clear();
     await hierarchyStore.clear();
+    notifyHierarchyDataChanged();
     return true;
   },
 
@@ -831,6 +849,7 @@ export const StorageService = {
       throw new Error("Hierarchy data must be an object.");
     }
     await hierarchyStore.setItem("hierarchy_data", data);
+    notifyHierarchyDataChanged();
     return data;
   },
 
