@@ -1,7 +1,7 @@
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-jest.mock("@/components/ui/badge", () => ({
+jest.mock("../components/ui/badge", () => ({
   Badge: ({ children, ...props }) => require("react").createElement("span", props, children),
 }));
 
@@ -32,7 +32,7 @@ jest.mock("@hello-pangea/dnd", () => {
   };
 });
 
-jest.mock("@/components/ui/alert-dialog", () => {
+jest.mock("../components/ui/alert-dialog", () => {
   const ReactActual = require("react");
   return {
     AlertDialog: ({ open, children }) => open
