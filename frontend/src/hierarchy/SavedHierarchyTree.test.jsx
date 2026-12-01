@@ -6,6 +6,29 @@ import {
   addHierarchyNode,
   HIERARCHY_TYPES as T,
 } from "./hierarchyModel";
+import {
+  trashHierarchyDataNode,
+  restoreHierarchyDataTrashEntry,
+} from "./hierarchyDataTransactions";
+
+function makeTransactionalStorage(initialRecord, overrides = {}) {
+  let record = initialRecord;
+  return {
+    getHierarchyData: jest.fn(async () => record),
+    trashSavedHierarchyNode: jest.fn(async (nodeId) => {
+      const result = trashHierarchyDataNode(record, nodeId);
+      record = result.hierarchyData;
+      return result;
+    }),
+    restoreSavedHierarchyTrashEntry: jest.fn(async (trashIndex) => {
+      const result = restoreHierarchyDataTrashEntry(record, trashIndex);
+      record = result.hierarchyData;
+      return result;
+    }),
+    getRecord: () => record,
+    ...overrides,
+  };
+}
 
 function makeRecord() {
   let hierarchy = createEmptyHierarchy();
@@ -177,4 +200,115 @@ describe("SavedHierarchyTree", () => {
       .toBe("Could not save accordion state");
     expect(container.querySelector('[data-hierarchy-node-id="writing"]')).toBeNull();
   });
+
+  test("requests confirmation before trashing and displays the saved Trash entry", async () => {
+    const storage = makeTransactionalStorage(makeRecord());
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-trash-main"]').click();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-trash-confirmation"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-trash-confirmation"]').textContent)
+      .toContain("School Supplies");
+    expect(storage.trashSavedHierarchyNode).not.toHaveBeenCalled();
+
+    await act(async () => {
+      container.querySelector('[data-testid="confirm-hierarchy-trash"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.trashSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.trashSavedHierarchyNode).toHaveBeenCalledWith("main");
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-trash-list"]').textContent)
+      .toContain("School Supplies");
+    expect(container.querySelector('[data-testid="hierarchy-trash-confirmation"]'))
+      .toBeNull();
+  });
+
+  test("cancelling a Trash confirmation leaves storage unchanged", async () => {
+    const record = makeRecord();
+    const storage = makeTransactionalStorage(record);
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-trash-main"]').click();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="cancel-hierarchy-trash"]').click();
+    });
+
+    expect(storage.trashSavedHierarchyNode).not.toHaveBeenCalled();
+    expect(storage.getRecord()).toBe(record);
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-trash-confirmation"]'))
+      .toBeNull();
+  });
+
+  test("Undo restores the selected Trash entry by its current index", async () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "main").hierarchyData;
+    const storage = makeTransactionalStorage(trashed);
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-trash-list"]').textContent)
+      .toContain("School Supplies");
+
+    await act(async () => {
+      container.querySelector('[data-testid="undo-hierarchy-trash-0"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.restoreSavedHierarchyTrashEntry).toHaveBeenCalledWith(0);
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-trash-list"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test("shows an Undo association conflict and keeps the Trash entry visible", async () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "main").hierarchyData;
+    const conflictMessage =
+      "Undo cannot complete because one or more notes now have different reviewed hierarchy associations.";
+    const storage = makeTransactionalStorage(trashed, {
+      restoreSavedHierarchyTrashEntry: jest.fn()
+        .mockRejectedValue(new Error(conflictMessage)),
+    });
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="undo-hierarchy-trash-0"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[role="alert"]').textContent)
+      .toBe(conflictMessage);
+    expect(container.querySelector('[data-testid="hierarchy-trash-list"]').textContent)
+      .toContain("School Supplies");
+    expect(storage.getRecord()).toBe(trashed);
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).toBeNull();
+  });
+
 });
