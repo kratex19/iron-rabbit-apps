@@ -4,6 +4,10 @@
 // All cloud functionality is isolated behind this interface
 
 import localforage from 'localforage';
+import {
+  trashHierarchyDataNode,
+  restoreHierarchyDataTrashEntry,
+} from '../hierarchy/hierarchyDataTransactions';
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -851,6 +855,34 @@ export const StorageService = {
     await hierarchyStore.setItem("hierarchy_data", data);
     notifyHierarchyDataChanged();
     return data;
+  },
+
+  /**
+   * Apply a permanent-ID hierarchy Trash transaction and persist the complete
+   * hierarchy/Trash/association record with one storage write.
+   */
+  async trashSavedHierarchyNode(nodeId) {
+    const current = await this.getHierarchyData();
+    if (current == null) {
+      throw new Error("No saved hierarchy data is available to Trash.");
+    }
+    const result = trashHierarchyDataNode(current, nodeId);
+    await this.saveHierarchyData(result.hierarchyData);
+    return result;
+  },
+
+  /**
+   * Undo one permanent-ID hierarchy Trash entry and persist the complete
+   * restored record with one storage write. Conflicts leave storage unchanged.
+   */
+  async restoreSavedHierarchyTrashEntry(trashIndex) {
+    const current = await this.getHierarchyData();
+    if (current == null) {
+      throw new Error("No saved hierarchy data is available to restore.");
+    }
+    const result = restoreHierarchyDataTrashEntry(current, trashIndex);
+    await this.saveHierarchyData(result.hierarchyData);
+    return result;
   },
 
   /**
