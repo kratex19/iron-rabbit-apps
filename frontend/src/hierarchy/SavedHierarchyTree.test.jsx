@@ -519,4 +519,50 @@ describe("SavedHierarchyTree", () => {
     expect(emailDraft).toContain("Special Projects [ID: projects; type: BR]");
   });
 
+  test("reports a Subcategory with its permanent ID and independent Level context", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN, name: "School Supplies", id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.SUBCATEGORY, name: "Writing", parentId: "main", id: "writing-sc",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL, name: "Pens", parentId: "writing-sc", id: "pens",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const storage = makeTransactionalStorage(record);
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-row-main"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-report-glitch-writing-sc"]').click();
+    });
+
+    const report = container.querySelector('[data-testid="hierarchy-glitch-report"]');
+    expect(report).not.toBeNull();
+    expect(report.textContent).toContain("Permanent ID: writing-sc");
+    expect(report.textContent).toContain("Writing");
+
+    const emailLink = container.querySelector('[data-testid="hierarchy-glitch-email-link"]');
+    const emailDraft = decodeURIComponent(emailLink.getAttribute("href"));
+    expect(emailDraft).toContain("Permanent ID: writing-sc");
+    expect(emailDraft).toContain("School Supplies");
+    expect(emailDraft).toContain("Writing [ID: writing-sc; type: SC]");
+    expect(emailDraft).toContain("Pens [ID: pens; type: L]");
+  });
+
+
 });
