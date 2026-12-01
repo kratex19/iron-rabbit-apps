@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { act, useState } from "react";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
 import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
+import { trashHierarchyDataNode } from "./hierarchyDataTransactions";
 
 function makeRecord() {
   let hierarchy = createEmptyHierarchy();
@@ -315,16 +316,9 @@ describe("useSavedHierarchyRenderData", () => {
 
   test("Trashes a subtree by permanent ID and reloads the saved hierarchy and Trash", async () => {
     const initialRecord = makeRecord();
-    const trashedRecord = {
-      ...initialRecord,
-      hierarchy: {
-        ...initialRecord.hierarchy,
-        root_ids: [],
-        nodes: {},
-      },
-      trash: [{ root_id: "main", nodes: { main: initialRecord.hierarchy.nodes.main } }],
-      note_associations: { version: 1, by_note_id: {} },
-    };
+    // Build the fixture through the real transaction so the Trash entry
+    // includes required parent/position/timestamp and association snapshot data.
+    const trashedRecord = trashHierarchyDataNode(initialRecord, "main").hierarchyData;
     const storage = {
       getHierarchyData: jest.fn()
         .mockResolvedValueOnce(initialRecord)
