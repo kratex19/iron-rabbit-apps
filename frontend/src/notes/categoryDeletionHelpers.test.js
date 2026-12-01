@@ -2,6 +2,9 @@ import {
   isCategoryPathUnder,
   removePinnedRefsForPath,
   restorePinnedRefs,
+  captureNoteCategorySnapshot,
+  moveNoteToUncategorized,
+  restoreNoteCategorySnapshot,
 } from "./categoryDeletionHelpers";
 
 describe("isCategoryPathUnder", () => {
@@ -130,5 +133,67 @@ describe("pinned category deletion and Undo", () => {
     }, ["Home", "School"])).toEqual({ patch: null, pinSnap: null });
     expect(removePinnedRefsForPath({}, [])).toEqual({ patch: null, pinSnap: null });
     expect(restorePinnedRefs({}, null)).toEqual({});
+  });
+});
+
+
+describe("note category snapshot, move, and Undo", () => {
+  test("moves a deep note to Uncategorized and restores its exact hierarchy path", () => {
+    const original = {
+      id: "note-1",
+      title: "School project",
+      content: "Keep this content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art", "Painting"],
+      tags: ["important"],
+      pinned: true,
+    };
+    const snapshot = captureNoteCategorySnapshot(original);
+    const moved = moveNoteToUncategorized(original, "2026-12-01T12:00:00.000Z");
+
+    expect(moved).toMatchObject({
+      id: "note-1",
+      title: "School project",
+      content: "Keep this content",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      tags: ["important"],
+      pinned: true,
+    });
+
+    // Simulate an unrelated edit made after the move. Undo must not overwrite it.
+    const editedAfterMove = { ...moved, title: "Updated title", content: "New content" };
+    const restored = restoreNoteCategorySnapshot(
+      editedAfterMove,
+      snapshot,
+      "2026-12-01T12:05:00.000Z"
+    );
+
+    expect(restored).toMatchObject({
+      id: "note-1",
+      title: "Updated title",
+      content: "New content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art", "Painting"],
+      tags: ["important"],
+      pinned: true,
+    });
+    expect(restored.category_path).not.toBe(original.category_path);
+    expect(original.category_path).toEqual(["Home", "School", "Art", "Painting"]);
+  });
+
+  test("supports legacy notes without a category_path", () => {
+    const snapshot = captureNoteCategorySnapshot({
+      category: "Home",
+      subcategory: "School",
+    });
+    expect(snapshot).toEqual({
+      category: "Home",
+      subcategory: "School",
+      category_path: [],
+    });
   });
 });
