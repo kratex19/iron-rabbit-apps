@@ -108,39 +108,27 @@ function isValidTrashEntry(entry) {
   return visited.size === Object.keys(nodes).length;
 }
 
-export async function loadHierarchyRenderData(storage) {
-  if (!storage || typeof storage.getHierarchyData !== "function") {
-    throw new TypeError("Hierarchy storage must provide getHierarchyData().");
-  }
-
-  // This is intentionally the only storage operation performed by this loader.
-  const hierarchyData = await storage.getHierarchyData();
-
-  if (hierarchyData == null) {
-    return {
-      hierarchyData: null,
-      renderTree: [],
-      trash: [],
-    };
-  }
-
+/**
+ * Validate the complete persisted record before any write transaction.
+ * Returns a stable error category without modifying or repairing the record.
+ */
+export function validateSavedHierarchyDataRecord(hierarchyData) {
   if (
+    !hierarchyData ||
     typeof hierarchyData !== "object" ||
     Array.isArray(hierarchyData) ||
     hierarchyData.version !== 1 ||
     !hierarchyData.hierarchy ||
     !Array.isArray(hierarchyData.trash)
   ) {
-    throw new Error(INVALID_RECORD_MESSAGE);
+    return { valid: false, error: INVALID_RECORD_MESSAGE };
   }
 
   const validation = validateHierarchy(hierarchyData.hierarchy);
   if (!validation.valid) {
-    throw new Error(INVALID_RECORD_MESSAGE);
+    return { valid: false, error: INVALID_RECORD_MESSAGE };
   }
 
-  // Permanent IDs are globally unique across the active hierarchy and Trash.
-  // A node must never appear in two Trash entries or in both places at once.
   const activeNodeIds = new Set(Object.keys(hierarchyData.hierarchy.nodes));
   const trashedNodeIds = new Set();
   const trashEntriesAreValid = hierarchyData.trash.every(entry => {
@@ -158,23 +146,42 @@ export async function loadHierarchyRenderData(storage) {
   });
 
   if (!trashEntriesAreValid) {
-    throw new Error(INVALID_TRASH_MESSAGE);
+    return { valid: false, error: INVALID_TRASH_MESSAGE };
   }
 
-  // Older records may not contain note associations. When present, they must
-  // validate against the saved permanent hierarchy before they are exposed.
   if (Object.prototype.hasOwnProperty.call(hierarchyData, "note_associations")) {
     const associationValidation = validateNotePermanentIdAssociations(
       hierarchyData.note_associations,
       hierarchyData.hierarchy
     );
     if (!associationValidation.valid) {
-      throw new Error(INVALID_ASSOCIATIONS_MESSAGE);
+      return { valid: false, error: INVALID_ASSOCIATIONS_MESSAGE };
     }
   }
 
-  // Build presentation data only after the complete saved hierarchy validates.
-  // Neither validation nor tree construction writes to or repairs the source.
+  return { valid: true, error: null };
+}
+
+export async function loadHierarchyRenderData(storage) {
+  if (!storage || typeof storage.getHierarchyData !== "function") {
+    throw new TypeError("Hierarchy storage must provide getHierarchyData().");
+  }
+
+  const hierarchyData = await storage.getHierarchyData();
+
+  if (hierarchyData == null) {
+    return {
+      hierarchyData: null,
+      renderTree: [],
+      trash: [],
+    };
+  }
+
+  const validation = validateSavedHierarchyDataRecord(hierarchyData);
+  if (!validation.valid) {
+    throw new Error(validation.error);
+  }
+
   const renderTree = buildHierarchyRenderTree(hierarchyData.hierarchy);
 
   return {
