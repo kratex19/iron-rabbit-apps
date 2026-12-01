@@ -1330,9 +1330,12 @@ export default function NotesApp() {
           setSettings((prev) => ({ ...(prev || {}), ...patch }));
         }
       } catch (err) {
-        // Restoring pins is best-effort — the lifecycle undo above
-        // already returned the notes themselves.
+        // Keep the Undo action available so a temporary settings-storage
+        // failure can be retried. Note restoration is safe to repeat, and
+        // restorePinnedRefs avoids duplicating references already restored.
         console.error("Undo pinSnap restore error:", err);
+        toast.error("Notes restored, but pinned shortcuts could not be restored. Please retry Undo.");
+        return;
       }
     }
     setRecentAction(null);
