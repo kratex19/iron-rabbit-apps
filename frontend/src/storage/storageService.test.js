@@ -154,6 +154,43 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(beforeUndo);
   });
 
+  test("persists accordion state for a permanent-ID Main Category", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      const result = await StorageService.setSavedHierarchyAccordionState("main", true);
+      expect(result).toMatchObject({ nodeId: "main", accordion_open: true });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.main.accordion_open).toBe(true);
+    expect(saved.hierarchy.nodes.writing.accordion_open).toBe(false);
+
+    await expect(StorageService.setSavedHierarchyAccordionState("writing", true))
+      .rejects.toMatchObject({ code: "HIERARCHY_NODE_NOT_ACCORDION" });
+  });
+
   test("broadcasts successful hierarchy saves to mounted readers", async () => {
     const listener = jest.fn();
     window.addEventListener("ir:hierarchy-data-changed", listener);
