@@ -26,12 +26,17 @@ export const moveStoredNotesToUncategorized = async ({
   }
 
   const undoSnap = new Map();
+  const rollbackTimestamps = new Map();
   try {
     for (const id of Array.isArray(ids) ? ids : []) {
       const previous = await storage.getNote(id);
       if (!previous) continue;
 
       undoSnap.set(id, captureNoteCategorySnapshot(previous));
+      rollbackTimestamps.set(id, {
+        hadUpdatedAt: Object.prototype.hasOwnProperty.call(previous, "updated_at"),
+        updatedAt: previous.updated_at,
+      });
       await storage.saveNote(moveNoteToUncategorized(previous, updatedAt));
     }
 
@@ -43,7 +48,14 @@ export const moveStoredNotesToUncategorized = async ({
       try {
         const current = await storage.getNote(id);
         if (!current) continue;
-        await storage.saveNote(restoreNoteCategorySnapshot(current, snapshot, updatedAt));
+        const restored = restoreNoteCategorySnapshot(current, snapshot);
+        const timestamp = rollbackTimestamps.get(id);
+        if (timestamp?.hadUpdatedAt) {
+          restored.updated_at = timestamp.updatedAt;
+        } else {
+          delete restored.updated_at;
+        }
+        await storage.saveNote(restored);
       } catch (rollbackError) {
         rollbackErrors.push({ id, error: rollbackError });
       }
