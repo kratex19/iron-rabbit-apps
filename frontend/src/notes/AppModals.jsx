@@ -525,15 +525,27 @@ export default function AppModals(p) {
           const ids = p.deleteChoice?.ids || [];
           const fromBulk = p.deleteChoice?.fromBulk;
           p.setDeleteChoice(null);
-          await p.performArchive(ids);
-          if (fromBulk) p.clearSelection();
+          try {
+            await p.performArchive(ids);
+            if (fromBulk) p.clearSelection();
+          } catch (err) {
+            console.error("Archive action failed:", err);
+            toast.error("Could not archive the selected notes. Please check storage and try again.");
+            p.fetchData();
+          }
         }}
         onTrash={async () => {
           const ids = p.deleteChoice?.ids || [];
           const fromBulk = p.deleteChoice?.fromBulk;
           p.setDeleteChoice(null);
-          await p.performTrash(ids);
-          if (fromBulk) p.clearSelection();
+          try {
+            await p.performTrash(ids);
+            if (fromBulk) p.clearSelection();
+          } catch (err) {
+            console.error("Trash action failed:", err);
+            toast.error("Could not move the selected notes to Trash. Please check storage and try again.");
+            p.fetchData();
+          }
         }}
         isDark={p.isDark}
       />
