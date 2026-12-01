@@ -135,6 +135,29 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     });
   });
 
+  test("Trash targets the exact permanent ID when different branches contain the same name", () => {
+    let record = makeRecord();
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "personal",
+      id: "personal-writing",
+    });
+
+    const result = trashHierarchyDataNode(record, "writing");
+
+    expect(result.hierarchyData.hierarchy.nodes.writing).toBeUndefined();
+    expect(result.hierarchyData.hierarchy.nodes["personal-writing"]).toMatchObject({
+      id: "personal-writing",
+      name: "Writing",
+      parent_id: "personal",
+    });
+    expect(result.hierarchyData.hierarchy.nodes.personal.children_ids)
+      .toContain("personal-writing");
+    expect(result.trashEntry.root_id).toBe("writing");
+    expect(result.removedNoteIds.sort()).toEqual(["note-pencils", "note-writing"]);
+  });
+
   test("Undo restores the subtree and its exact associations and removes the Trash entry", async () => {
     const trashed = trashHierarchyDataNode(makeRecord(), "writing");
     const undone = restoreHierarchyDataTrashEntry(trashed.hierarchyData, 0);
