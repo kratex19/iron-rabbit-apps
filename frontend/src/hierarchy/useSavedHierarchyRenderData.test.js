@@ -93,6 +93,9 @@ describe("useSavedHierarchyRenderData", () => {
     const initialRecord = makeRecord();
     const refreshedRecord = makeRecord();
     refreshedRecord.hierarchy.nodes.main.name = "Updated Supplies";
+    refreshedRecord.note_associations.by_note_id["note-1"].reviewed_path = [
+      "Updated Supplies",
+    ];
     const storage = {
       getHierarchyData: jest.fn()
         .mockResolvedValueOnce(initialRecord)
