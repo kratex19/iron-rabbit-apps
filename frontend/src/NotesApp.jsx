@@ -1277,14 +1277,23 @@ export default function NotesApp() {
 
   const performArchive = async (ids) => {
     const pendingPath = pendingCategoryDelete?.path;
-    const { undoSnap, pinSnap } = await applyStoredNoteLifecycle({
-      storage: StorageService,
-      ids,
-      transitionNote: (id) => StorageService.archiveNote(id),
-      cleanupPinnedRefs: pendingPath
-        ? () => cleanupPinnedRefsForPath(pendingPath)
-        : undefined,
-    });
+    let lifecycleResult;
+    try {
+      lifecycleResult = await applyStoredNoteLifecycle({
+        storage: StorageService,
+        ids,
+        transitionNote: (id) => StorageService.archiveNote(id),
+        cleanupPinnedRefs: pendingPath
+          ? () => cleanupPinnedRefsForPath(pendingPath)
+          : undefined,
+      });
+    } catch (err) {
+      // Do not let a failed category deletion affect a later, unrelated
+      // Archive action. The user can reopen the category warning to retry.
+      if (pendingPath) setPendingCategoryDelete(null);
+      throw err;
+    }
+    const { undoSnap, pinSnap } = lifecycleResult;
     haptic("long");
     if (pendingPath) setPendingCategoryDelete(null);
     fetchData();
@@ -1293,14 +1302,23 @@ export default function NotesApp() {
 
   const performTrash = async (ids) => {
     const pendingPath = pendingCategoryDelete?.path;
-    const { undoSnap, pinSnap } = await applyStoredNoteLifecycle({
-      storage: StorageService,
-      ids,
-      transitionNote: (id) => StorageService.moveNoteToTrash(id),
-      cleanupPinnedRefs: pendingPath
-        ? () => cleanupPinnedRefsForPath(pendingPath)
-        : undefined,
-    });
+    let lifecycleResult;
+    try {
+      lifecycleResult = await applyStoredNoteLifecycle({
+        storage: StorageService,
+        ids,
+        transitionNote: (id) => StorageService.moveNoteToTrash(id),
+        cleanupPinnedRefs: pendingPath
+          ? () => cleanupPinnedRefsForPath(pendingPath)
+          : undefined,
+      });
+    } catch (err) {
+      // Clear only the failed category-delete context; preserve the error
+      // so the dialog can report the actual Archive/Trash failure.
+      if (pendingPath) setPendingCategoryDelete(null);
+      throw err;
+    }
+    const { undoSnap, pinSnap } = lifecycleResult;
     haptic("long");
     if (pendingPath) setPendingCategoryDelete(null);
     fetchData();
