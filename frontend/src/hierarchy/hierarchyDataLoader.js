@@ -14,6 +14,7 @@
 import { HIERARCHY_TYPES as T, validateHierarchy } from "./hierarchyModel";
 import { buildHierarchyRenderTree } from "./hierarchyTreeView";
 import { validateNotePermanentIdAssociations } from "./notePermanentIdAssociations";
+import { validateHierarchyTrashAssociationSnapshot } from "./hierarchyTrashAssociations";
 
 const INVALID_RECORD_MESSAGE =
   "Saved hierarchy record does not contain a valid hierarchy.";
@@ -144,6 +145,7 @@ export async function loadHierarchyRenderData(storage) {
   const trashedNodeIds = new Set();
   const trashEntriesAreValid = hierarchyData.trash.every(entry => {
     if (!isValidTrashEntry(entry)) return false;
+    if (!validateHierarchyTrashAssociationSnapshot(entry).valid) return false;
 
     for (const nodeId of Object.keys(entry.nodes)) {
       if (activeNodeIds.has(nodeId) || trashedNodeIds.has(nodeId)) {
