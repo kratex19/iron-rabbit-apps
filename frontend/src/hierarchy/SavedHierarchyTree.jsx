@@ -51,6 +51,8 @@ export default function SavedHierarchyTree({
   const [actionError, setActionError] = useState(null);
   const [pendingTrashNodeId, setPendingTrashNodeId] = useState(null);
   const [busyAction, setBusyAction] = useState(null);
+  const [reportDraft, setReportDraft] = useState(null);
+  const [reportDescription, setReportDescription] = useState("");
 
   const handleToggle = useCallback(async (nodeId) => {
     const node = findNode(renderTree, nodeId);
@@ -65,19 +67,44 @@ export default function SavedHierarchyTree({
   }, [renderTree, setAccordionOpen]);
 
   const handleReportGlitch = useCallback((nodeId) => {
-    if (typeof onReportGlitch !== "function") return;
-
     const hierarchyPath = findNodePath(renderTree, nodeId);
     if (!hierarchyPath) return;
 
     const selectedNode = hierarchyPath[hierarchyPath.length - 1];
-    onReportGlitch({
+    const context = {
       nodeId: selectedNode.id,
       nodeType: selectedNode.type,
       nodeName: selectedNode.name,
       hierarchyPath,
-    });
+    };
+    setReportDescription("");
+    setReportDraft(context);
+    if (typeof onReportGlitch === "function") onReportGlitch(context);
   }, [renderTree, onReportGlitch]);
+
+  const reportSubject = reportDraft
+    ? `Iron Rabbit hierarchy glitch: ${reportDraft.nodeName}`
+    : "";
+  const reportBody = reportDraft
+    ? [
+        "Iron Rabbit Apps — Report a Glitch",
+        "",
+        `Selected item: ${reportDraft.nodeName}`,
+        `Permanent ID: ${reportDraft.nodeId}`,
+        `Element type: ${reportDraft.nodeType}`,
+        "",
+        "Hierarchy path:",
+        ...reportDraft.hierarchyPath.map((item, index) =>
+          `${"  ".repeat(index)}${item.label} — ${item.name} [ID: ${item.id}; type: ${item.type}]`
+        ),
+        "",
+        "What happened?",
+        reportDescription.trim() || "(Please describe the problem here.)",
+      ].join("\\n")
+    : "";
+  const reportMailto = reportDraft
+    ? `mailto:support@ironrabbitapps.com?subject=${encodeURIComponent(reportSubject)}&body=${encodeURIComponent(reportBody)}`
+    : "";
 
   const handleRequestTrash = useCallback((nodeId) => {
     setActionError(null);
@@ -126,6 +153,64 @@ export default function SavedHierarchyTree({
     >
       {error && <p role="alert">{error}</p>}
       {actionError && <p role="alert">{actionError}</p>}
+
+      {reportDraft && (
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="hierarchy-report-title"
+          className={`mb-3 rounded-lg border p-3 ${isDark ? "border-sky-400/30 bg-sky-500/10 text-slate-100" : "border-sky-300 bg-sky-50 text-gray-900"}`}
+          data-testid="hierarchy-glitch-report"
+        >
+          <h3 id="hierarchy-report-title" className="text-sm font-semibold">
+            Review glitch report
+          </h3>
+          <p className="mt-1 text-sm">
+            The report includes this item's permanent ID and complete hierarchy path.
+          </p>
+          <div className="mt-2 rounded-md border border-current/15 p-2 text-xs">
+            <p><strong>{reportDraft.nodeName}</strong> — {reportDraft.nodeType}</p>
+            <p>Permanent ID: <code>{reportDraft.nodeId}</code></p>
+            <ol className="mt-1 list-decimal pl-5">
+              {reportDraft.hierarchyPath.map((item) => (
+                <li key={item.id}>{item.label}: {item.name} <code>[{item.id}]</code></li>
+              ))}
+            </ol>
+          </div>
+          <label htmlFor="hierarchy-glitch-description" className="mt-3 block text-sm font-medium">
+            Describe what went wrong
+          </label>
+          <textarea
+            id="hierarchy-glitch-description"
+            value={reportDescription}
+            onChange={(event) => setReportDescription(event.target.value)}
+            rows={4}
+            className={`mt-1 w-full rounded-md border p-2 text-sm ${isDark ? "border-white/20 bg-slate-950/60 text-white" : "border-gray-300 bg-white text-gray-900"}`}
+            placeholder="What did you expect to happen, and what happened instead?"
+            data-testid="hierarchy-glitch-description"
+          />
+          <p className="mt-2 text-xs opacity-75">
+            Your email app will open with this report filled in. Review it and press Send there; nothing is sent automatically.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href={reportMailto}
+              className="rounded-md border border-sky-500/50 px-3 py-1.5 text-sm font-medium"
+              data-testid="hierarchy-glitch-email-link"
+            >
+              Open email to support
+            </a>
+            <button
+              type="button"
+              onClick={() => setReportDraft(null)}
+              className="rounded-md border border-current/20 px-3 py-1.5 text-sm"
+              data-testid="cancel-hierarchy-glitch-report"
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
 
       {pendingTrashNodeId && (
         <div
