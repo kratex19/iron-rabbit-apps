@@ -1,0 +1,188 @@
+import {
+  detachAssociationsForHierarchyTrash,
+  restoreAssociationsFromHierarchyTrash,
+} from "./hierarchyTrashAssociations";
+
+const workAssociation = {
+  hierarchy_node_id: "work",
+  approved_type: "M",
+  legacy_node_id: "legacy-work",
+  reviewed_path: ["Work"],
+  reviewed: true,
+};
+const projectAssociation = {
+  hierarchy_node_id: "projects",
+  approved_type: "SC",
+  legacy_node_id: "legacy-projects",
+  reviewed_path: ["Work", "Projects"],
+  reviewed: true,
+};
+const unrelatedAssociation = {
+  hierarchy_node_id: "personal",
+  approved_type: "M",
+  legacy_node_id: "legacy-personal",
+  reviewed_path: ["Personal"],
+  reviewed: true,
+};
+
+function makeAssociations() {
+  return {
+    version: 1,
+    by_note_id: {
+      "note-work": workAssociation,
+      "note-project": projectAssociation,
+      "note-personal": unrelatedAssociation,
+    },
+  };
+}
+
+function makeTrashEntry() {
+  return {
+    root_id: "work",
+    original_parent_id: null,
+    original_position: 0,
+    nodes: {
+      work: { id: "work", type: "M", children_ids: ["projects"] },
+      projects: { id: "projects", type: "SC", parent_id: "work", children_ids: [] },
+    },
+    trashed_at: "2026-12-01T12:00:00.000Z",
+  };
+}
+
+describe("reversible note associations for hierarchy Trash", () => {
+  test("detaches only associations targeting the trashed subtree", () => {
+    const result = detachAssociationsForHierarchyTrash(
+      makeAssociations(),
+      makeTrashEntry()
+    );
+
+    expect(result.removedNoteIds.sort()).toEqual(["note-project", "note-work"]);
+    expect(result.associations).toEqual({
+      version: 1,
+      by_note_id: { "note-personal": unrelatedAssociation },
+    });
+    expect(result.trashEntry.note_associations.by_note_id).toEqual({
+      "note-work": workAssociation,
+      "note-project": projectAssociation,
+    });
+  });
+
+  test("preserves exact association metadata for Undo", () => {
+    const result = detachAssociationsForHierarchyTrash(
+      makeAssociations(),
+      makeTrashEntry()
+    );
+
+    expect(result.trashEntry.note_associations).toEqual({
+      version: 1,
+      by_note_id: {
+        "note-work": workAssociation,
+        "note-project": projectAssociation,
+      },
+    });
+  });
+
+  test("restores the saved associations without changing unrelated links", () => {
+    const detached = detachAssociationsForHierarchyTrash(
+      makeAssociations(),
+      makeTrashEntry()
+    );
+    const restored = restoreAssociationsFromHierarchyTrash(
+      detached.associations,
+      detached.trashEntry
+    );
+
+    expect(restored.associations).toEqual(makeAssociations());
+    expect(restored.restoredNoteIds.sort()).toEqual(["note-project", "note-work"]);
+    expect(restored.conflicts).toEqual([]);
+  });
+
+  test("does not overwrite a current association when restoring", () => {
+    const detached = detachAssociationsForHierarchyTrash(
+      makeAssociations(),
+      makeTrashEntry()
+    );
+    const current = {
+      version: 1,
+      by_note_id: {
+        ...detached.associations.by_note_id,
+        "note-work": {
+          ...unrelatedAssociation,
+          hierarchy_node_id: "personal",
+        },
+      },
+    };
+
+    const restored = restoreAssociationsFromHierarchyTrash(
+      current,
+      detached.trashEntry
+    );
+
+    expect(restored.conflicts).toEqual(["note-work"]);
+    expect(restored.restoredNoteIds).toEqual(["note-project"]);
+    expect(restored.associations.by_note_id["note-work"]).toEqual({
+      ...unrelatedAssociation,
+      hierarchy_node_id: "personal",
+    });
+    expect(restored.associations.by_note_id["note-project"]).toEqual(projectAssociation);
+  });
+
+  test("supports special note IDs without prototype-key collisions", () => {
+    const associations = {
+      version: 1,
+      by_note_id: {},
+    };
+    Object.defineProperty(associations.by_note_id, "__proto__", {
+      value: workAssociation,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+
+    const detached = detachAssociationsForHierarchyTrash(
+      associations,
+      makeTrashEntry()
+    );
+    const restored = restoreAssociationsFromHierarchyTrash(
+      detached.associations,
+      detached.trashEntry
+    );
+
+    expect(Object.prototype.hasOwnProperty.call(
+      restored.associations.by_note_id,
+      "__proto__"
+    )).toBe(true);
+    expect(restored.associations.by_note_id["__proto__"]).toEqual(workAssociation);
+  });
+
+  test("does not mutate the association record or Trash entry", () => {
+    const associations = makeAssociations();
+    const trashEntry = makeTrashEntry();
+    const originalAssociations = JSON.parse(JSON.stringify(associations));
+    const originalTrashEntry = JSON.parse(JSON.stringify(trashEntry));
+
+    detachAssociationsForHierarchyTrash(associations, trashEntry);
+
+    expect(associations).toEqual(originalAssociations);
+    expect(trashEntry).toEqual(originalTrashEntry);
+  });
+
+  test("rejects malformed association records and missing Trash node maps", () => {
+    expect(() => detachAssociationsForHierarchyTrash(
+      { version: 2, by_note_id: {} },
+      makeTrashEntry()
+    )).toThrow("Note associations must be a version 1 by_note_id record.");
+
+    expect(() => detachAssociationsForHierarchyTrash(
+      makeAssociations(),
+      { root_id: "work" }
+    )).toThrow("A hierarchy Trash entry with nodes is required.");
+  });
+
+  test("rejects a missing or malformed association snapshot during restore", () => {
+    expect(() => restoreAssociationsFromHierarchyTrash(
+      makeAssociations(),
+      makeTrashEntry()
+    )).toThrow("Hierarchy Trash entry has no valid association snapshot.");
+  });
+});
