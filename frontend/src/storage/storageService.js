@@ -61,6 +61,26 @@ function notifyHierarchyDataChanged() {
   }
 }
 
+// Serialize hierarchy read-modify-write transactions. Each caller receives its
+// own result/error; a rejected operation must not poison the queue for later
+// hierarchy actions.
+let hierarchyMutationQueue = Promise.resolve();
+
+function runHierarchyMutation(operation) {
+  const result = hierarchyMutationQueue.then(operation);
+  hierarchyMutationQueue = result.catch(() => undefined);
+  return result;
+}
+
+async function persistHierarchyData(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Hierarchy data must be an object.");
+  }
+  await hierarchyStore.setItem("hierarchy_data", data);
+  notifyHierarchyDataChanged();
+  return data;
+}
+
 // ==================== STORAGE INTERFACE ====================
 // This is the abstract interface. Future cloud sync will implement this same API.
 
@@ -850,12 +870,7 @@ export const StorageService = {
   },
 
   async saveHierarchyData(data) {
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      throw new Error("Hierarchy data must be an object.");
-    }
-    await hierarchyStore.setItem("hierarchy_data", data);
-    notifyHierarchyDataChanged();
-    return data;
+    return runHierarchyMutation(() => persistHierarchyData(data));
   },
 
   /**
@@ -863,13 +878,15 @@ export const StorageService = {
    * hierarchy/Trash/association record with one storage write.
    */
   async trashSavedHierarchyNode(nodeId) {
-    const current = await this.getHierarchyData();
-    if (current == null) {
-      throw new Error("No saved hierarchy data is available to Trash.");
-    }
-    const result = trashHierarchyDataNode(current, nodeId);
-    await this.saveHierarchyData(result.hierarchyData);
-    return result;
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available to Trash.");
+      }
+      const result = trashHierarchyDataNode(current, nodeId);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
   },
 
   /**
@@ -877,26 +894,30 @@ export const StorageService = {
    * restored record with one storage write. Conflicts leave storage unchanged.
    */
   async restoreSavedHierarchyTrashEntry(trashIndex) {
-    const current = await this.getHierarchyData();
-    if (current == null) {
-      throw new Error("No saved hierarchy data is available to restore.");
-    }
-    const result = restoreHierarchyDataTrashEntry(current, trashIndex);
-    await this.saveHierarchyData(result.hierarchyData);
-    return result;
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available to restore.");
+      }
+      const result = restoreHierarchyDataTrashEntry(current, trashIndex);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
   },
 
   /**
    * Persist accordion state by permanent hierarchy node ID.
    */
   async setSavedHierarchyAccordionState(nodeId, isOpen) {
-    const current = await this.getHierarchyData();
-    if (current == null) {
-      throw new Error("No saved hierarchy data is available.");
-    }
-    const result = setHierarchyDataAccordionState(current, nodeId, isOpen);
-    await this.saveHierarchyData(result.hierarchyData);
-    return result;
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available.");
+      }
+      const result = setHierarchyDataAccordionState(current, nodeId, isOpen);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
   },
 
   /**
