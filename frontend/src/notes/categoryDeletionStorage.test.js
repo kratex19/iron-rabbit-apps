@@ -1,4 +1,4 @@
-import { moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
+import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
 
 describe("moveStoredNotesToUncategorized", () => {
   test("moves existing notes, captures only hierarchy fields, and cleans pins after note writes", async () => {
@@ -159,5 +159,112 @@ describe("restoreStoredNoteCategories", () => {
       storage: { getNote: jest.fn(), saveNote: jest.fn() },
       undoSnap: [],
     })).rejects.toThrow("Undo snapshot Map");
+  });
+});
+
+
+describe("applyStoredNoteLifecycle", () => {
+  test("captures lifecycle snapshots and pin cleanup after every note transition", async () => {
+    const events = [];
+    const storage = {
+      restoreLifecycle: jest.fn(async (id) => { events.push("restore:" + id); }),
+    };
+    const transitionNote = jest.fn(async (id) => {
+      events.push("transition:" + id);
+      return { archived_at: null, deleted_at: null };
+    });
+    const pinSnap = { pinned_subcategory_paths: [{ path: ["Home", "School"], index: 0 }] };
+    const cleanupPinnedRefs = jest.fn(async () => {
+      events.push("cleanup");
+      return pinSnap;
+    });
+
+    const result = await applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1", "note-2"],
+      transitionNote,
+      cleanupPinnedRefs,
+    });
+
+    expect(result.undoSnap.size).toBe(2);
+    expect(result.pinSnap).toBe(pinSnap);
+    expect(events).toEqual(["transition:note-1", "transition:note-2", "cleanup"]);
+    expect(storage.restoreLifecycle).not.toHaveBeenCalled();
+  });
+
+  test("rolls back earlier note transitions when a later transition fails", async () => {
+    const events = [];
+    const storage = {
+      restoreLifecycle: jest.fn(async (id) => { events.push("restore:" + id); }),
+    };
+    const transitionNote = jest.fn()
+      .mockResolvedValueOnce({ archived_at: null, deleted_at: null })
+      .mockRejectedValueOnce(new Error("second note failed"));
+    const cleanupPinnedRefs = jest.fn();
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1", "note-2"],
+      transitionNote,
+      cleanupPinnedRefs,
+    })).rejects.toThrow("second note failed");
+
+    expect(storage.restoreLifecycle).toHaveBeenCalledTimes(1);
+    expect(storage.restoreLifecycle).toHaveBeenCalledWith("note-1", {
+      archived_at: null,
+      deleted_at: null,
+    });
+    expect(cleanupPinnedRefs).not.toHaveBeenCalled();
+    expect(events).toEqual(["restore:note-1"]);
+  });
+
+  test("rolls back every changed note when pin cleanup fails", async () => {
+    const events = [];
+    const storage = {
+      restoreLifecycle: jest.fn(async (id) => { events.push("restore:" + id); }),
+    };
+    const transitionNote = jest.fn(async () => ({ archived_at: null, deleted_at: null }));
+    const cleanupPinnedRefs = jest.fn(async () => {
+      events.push("cleanup");
+      throw new Error("pin settings write failed");
+    });
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1", "note-2"],
+      transitionNote,
+      cleanupPinnedRefs,
+    })).rejects.toThrow("pin settings write failed");
+
+    expect(events).toEqual(["cleanup", "restore:note-2", "restore:note-1"]);
+  });
+
+  test("reports rollback failures without hiding the original failure", async () => {
+    const failure = new Error("transition failed");
+    const storage = {
+      restoreLifecycle: jest.fn(async () => { throw new Error("rollback failed"); }),
+    };
+    const transitionNote = jest.fn()
+      .mockResolvedValueOnce({ archived_at: null, deleted_at: null })
+      .mockRejectedValueOnce(failure);
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1", "note-2"],
+      transitionNote,
+    })).rejects.toBe(failure);
+
+    expect(failure.rollbackErrors).toHaveLength(1);
+    expect(failure.rollbackErrors[0].id).toBe("note-1");
+  });
+
+  test("rejects missing lifecycle adapters before changing notes", async () => {
+    const transitionNote = jest.fn();
+    await expect(applyStoredNoteLifecycle({
+      storage: {},
+      ids: ["note-1"],
+      transitionNote,
+    })).rejects.toThrow("lifecycle storage adapter");
+    expect(transitionNote).not.toHaveBeenCalled();
   });
 });
