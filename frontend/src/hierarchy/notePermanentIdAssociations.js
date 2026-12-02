@@ -129,6 +129,8 @@ export function validateNotePermanentIdAssociations(
     };
   }
 
+  const legacyOwnerByTargetId = new Map();
+
   Object.entries(associations.by_note_id).forEach(([noteId, association]) => {
     const prefix = `Association for note ${noteId}:`;
 
@@ -167,6 +169,18 @@ export function validateNotePermanentIdAssociations(
     if (!target) {
       errors.push(`${prefix} target hierarchy node does not exist.`);
     } else {
+      const targetId = association.hierarchy_node_id;
+      const legacyNodeId = association.legacy_node_id;
+      if (typeof legacyNodeId === "string" && legacyNodeId.trim()) {
+        const existingLegacyOwner = legacyOwnerByTargetId.get(targetId);
+        if (existingLegacyOwner && existingLegacyOwner !== legacyNodeId) {
+          errors.push(
+            `${prefix} target hierarchy node is already assigned to a different legacy category.`
+          );
+        } else {
+          legacyOwnerByTargetId.set(targetId, legacyNodeId);
+        }
+      }
       if (target.type !== association.approved_type) {
         errors.push(`${prefix} approved type does not match the target node.`);
       }
