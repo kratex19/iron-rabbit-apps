@@ -237,9 +237,6 @@ describe("SavedHierarchyTree", () => {
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[data-testid="hierarchy-pin-toggle-writing]'))
-      .toBeNull();
-
     const pinButton = container.querySelector('[data-testid="hierarchy-pin-toggle-writing"]');
     expect(pinButton).not.toBeNull();
     await act(async () => {
