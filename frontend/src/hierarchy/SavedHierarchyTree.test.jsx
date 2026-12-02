@@ -107,6 +107,72 @@ describe("SavedHierarchyTree", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
+  test("renders reviewed notes under their exact permanent IDs and keeps unresolved notes separate", async () => {
+    const record = makeRecord();
+    record.note_associations = {
+      version: 1,
+      by_note_id: {
+        "note-main": {
+          hierarchy_node_id: "main",
+          approved_type: T.MAIN,
+          legacy_node_id: "legacy-main",
+          reviewed_path: ["School Supplies"],
+          reviewed: true,
+        },
+        "note-writing": {
+          hierarchy_node_id: "writing",
+          approved_type: T.LEVEL,
+          legacy_node_id: "legacy-writing",
+          reviewed_path: ["School Supplies", "Writing"],
+          reviewed: true,
+        },
+        "note-stale": {
+          hierarchy_node_id: "writing",
+          approved_type: T.LEVEL,
+          legacy_node_id: "legacy-writing",
+          reviewed_path: ["School Supplies", "Writing"],
+          reviewed: true,
+        },
+      },
+    };
+    const notes = [
+      { id: "note-main", title: "Supply overview", category_path: ["School Supplies"] },
+      { id: "note-writing", title: "Writing tools", category_path: ["School Supplies", "Writing"] },
+      { id: "note-stale", title: "Old writing note", category_path: ["School Supplies", "Renamed Writing"] },
+      { id: "duplicate-id", title: "Duplicate one", category_path: ["School Supplies"] },
+      { id: "duplicate-id", title: "Duplicate two", category_path: ["School Supplies"] },
+    ];
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} notes={notes} />);
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-note-main-0"]')).toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-unresolved-notes"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-unresolved-notes"]').textContent)
+      .toContain("Old writing note");
+    expect(container.querySelector('[data-testid="hierarchy-unresolved-notes"]').textContent)
+      .toContain("Duplicate one");
+    expect(container.querySelector('[data-testid="hierarchy-unresolved-notes"]').textContent)
+      .toContain("Duplicate two");
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-row-main"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-note-main-0"]').textContent)
+      .toBe("Supply overview");
+    expect(container.querySelector('[data-testid="hierarchy-note-writing-0"]').textContent)
+      .toBe("Writing tools");
+    expect(container.querySelector('[data-testid="hierarchy-notes-main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-unresolved-notes"]').textContent)
+      .not.toContain("Writing tools");
+  });
+
   test("persists a Subcategory accordion click and reveals its own Levels", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
