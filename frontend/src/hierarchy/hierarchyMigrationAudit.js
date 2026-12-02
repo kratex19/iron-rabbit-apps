@@ -147,6 +147,7 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
       status: "MATCHED",
       archived: !!note?.archived_at,
       trashed: !!note?.deleted_at,
+      note_updated_at: note?.updated_at ?? null,
     };
   });
 
