@@ -24,6 +24,7 @@ import { buildPinnedHierarchyShortcuts } from "./pinnedHierarchyShortcuts";
  *   error: string|null,
  *   reload: Function,
  *   setAccordionOpen: Function,
+ *   setPinned: Function,
  *   trashNode: Function,
  *   restoreTrashEntry: Function,
  *   saveReviewedAssociations: Function
@@ -75,6 +76,16 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     }
 
     const result = await storage.setSavedHierarchyAccordionState(nodeId, isOpen);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
+  const setPinned = useCallback(async (nodeId, isPinned) => {
+    if (typeof storage.setSavedHierarchyPinnedState !== "function") {
+      throw new Error("Permanent-ID hierarchy pin storage is not available.");
+    }
+
+    const result = await storage.setSavedHierarchyPinnedState(nodeId, isPinned);
     await reload();
     return result;
   }, [storage, reload]);
@@ -150,6 +161,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     error,
     reload,
     setAccordionOpen,
+    setPinned,
     trashNode,
     restoreTrashEntry,
     saveReviewedAssociations,
