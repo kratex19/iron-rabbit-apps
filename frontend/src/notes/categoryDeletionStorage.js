@@ -118,6 +118,7 @@ export const applyStoredNoteLifecycle = async ({
   storage,
   ids,
   transitionNote,
+  transitionAction,
   cleanupPinnedRefs,
   path,
 }) => {
@@ -125,7 +126,13 @@ export const applyStoredNoteLifecycle = async ({
     !storage
     || typeof storage.restoreLifecycle !== "function"
     || typeof transitionNote !== "function"
-    || (path !== undefined && typeof storage.getNote !== "function")
+    || (
+      path !== undefined
+      && (
+        typeof storage.transitionNoteLifecycleIfCategoryMatches !== "function"
+        || (transitionAction !== "archive" && transitionAction !== "trash")
+      )
+    )
   ) {
     throw new TypeError("A lifecycle storage adapter and transition function are required");
   }
@@ -136,16 +143,12 @@ export const applyStoredNoteLifecycle = async ({
   const undoSnap = new Map();
   try {
     for (const id of Array.isArray(ids) ? ids : []) {
-      if (path !== undefined) {
-        const current = await storage.getNote(id);
-        if (
-          !current
-          || current.archived_at
-          || current.deleted_at
-          || !noteIsUnderCategoryPath(current, path)
-        ) continue;
-      }
-      const previous = await transitionNote(id);
+      // When a category scope is present, storage performs the membership
+      // check and lifecycle write atomically in one IndexedDB transaction.
+      // Do not split this into getNote() followed by a separate write.
+      const previous = path !== undefined
+        ? await storage.transitionNoteLifecycleIfCategoryMatches(id, path, transitionAction)
+        : await transitionNote(id);
       if (previous) undoSnap.set(id, previous);
     }
     const pinSnap = cleanupPinnedRefs ? await cleanupPinnedRefs() : null;
