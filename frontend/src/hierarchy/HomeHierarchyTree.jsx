@@ -164,8 +164,8 @@ export default function HomeHierarchyTree({
             },
             "Unassigned / Needs Review"
           ),
-          ...safeUnresolvedNotes.map(note => React.createElement(AccordionNoteItem, {
-            key: note.id,
+          ...safeUnresolvedNotes.map((note, index) => React.createElement(AccordionNoteItem, {
+            key: `${note.id}-${index}`,
             ...noteItemProps,
             note,
             isDark,
