@@ -9,6 +9,7 @@ import {
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
   moveHierarchyDataNode,
+  reassignNoteHierarchyDataNode,
   saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
 } from "./hierarchyDataTransactions";
@@ -212,6 +213,132 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       .toThrow(HierarchyDataTransactionError);
     expect(() => setHierarchyDataPinnedState(record, "writing", "yes"))
       .toThrow(HierarchyDataTransactionError);
+  });
+
+  test("reassigns one active note by permanent ID while preserving its legacy mapping", () => {
+    const record = makeRecord();
+    const note = {
+      id: "note-writing",
+      category_path: ["School Supplies", "Writing"],
+      category: "School Supplies",
+      subcategory: "Writing",
+      title: "Keep this note unchanged",
+    };
+    const originalRecord = JSON.parse(JSON.stringify(record));
+    const originalNote = JSON.parse(JSON.stringify(note));
+
+    const result = reassignNoteHierarchyDataNode(
+      record,
+      note,
+      "personal",
+      "writing"
+    );
+
+    expect(result).toMatchObject({
+      noteId: "note-writing",
+      previousNodeId: "writing",
+      nodeId: "personal",
+      targetPath: ["Personal"],
+      changed: true,
+    });
+    expect(result.hierarchyData.note_associations.by_note_id["note-writing"])
+      .toMatchObject({
+        hierarchy_node_id: "personal",
+        approved_type: T.MAIN,
+        legacy_node_id: "legacy-writing",
+        reviewed_path: ["School Supplies", "Writing"],
+        reviewed_target_path: ["Personal"],
+        reviewed: true,
+        manually_reassigned: true,
+      });
+    expect(validateSavedHierarchyDataRecord(result.hierarchyData).valid).toBe(true);
+    expect(note).toEqual(originalNote);
+    expect(record).toEqual(originalRecord);
+  });
+
+  test("rejects a stale expected source association and leaves the record unchanged", () => {
+    const record = makeRecord();
+    const note = {
+      id: "note-writing",
+      category_path: ["School Supplies", "Writing"],
+    };
+    const original = JSON.parse(JSON.stringify(record));
+
+    expect(() => reassignNoteHierarchyDataNode(
+      record,
+      note,
+      "personal",
+      "personal"
+    )).toThrow(expect.objectContaining({
+      code: "STALE_NOTE_HIERARCHY_ASSOCIATION",
+    }));
+    expect(record).toEqual(original);
+  });
+
+  test("rejects notes whose reviewed legacy path is no longer current", () => {
+    const record = makeRecord();
+    const changedNote = {
+      id: "note-writing",
+      category_path: ["School Supplies", "Renamed"],
+    };
+
+    expect(() => reassignNoteHierarchyDataNode(
+      record,
+      changedNote,
+      "personal",
+      "writing"
+    )).toThrow(expect.objectContaining({
+      code: "NOTE_HIERARCHY_ASSOCIATION_UNRESOLVED",
+    }));
+  });
+
+  test("rejects archived, trashed, and missing destination notes safely", () => {
+    const record = makeRecord();
+    const note = {
+      id: "note-writing",
+      category_path: ["School Supplies", "Writing"],
+    };
+
+    expect(() => reassignNoteHierarchyDataNode(
+      record,
+      { ...note, archived_at: "2026-12-01" },
+      "personal",
+      "writing"
+    )).toThrow(expect.objectContaining({ code: "NOTE_NOT_ACTIVE" }));
+    expect(() => reassignNoteHierarchyDataNode(
+      record,
+      { ...note, deleted_at: "2026-12-01" },
+      "personal",
+      "writing"
+    )).toThrow(expect.objectContaining({ code: "NOTE_NOT_ACTIVE" }));
+    expect(() => reassignNoteHierarchyDataNode(
+      record,
+      note,
+      "missing",
+      "writing"
+    )).toThrow(expect.objectContaining({
+      code: "TARGET_HIERARCHY_NODE_NOT_FOUND",
+    }));
+  });
+
+  test("returns an unchanged result when the note is already at the requested node", () => {
+    const record = makeRecord();
+    const note = {
+      id: "note-writing",
+      category_path: ["School Supplies", "Writing"],
+    };
+    const result = reassignNoteHierarchyDataNode(
+      record,
+      note,
+      "writing",
+      "writing"
+    );
+
+    expect(result.changed).toBe(false);
+    expect(result.hierarchyData).toBe(record);
+    expect(result.previousNodeId).toBe("writing");
+    expect(record.note_associations.by_note_id["note-writing"].manually_reassigned)
+      .toBeUndefined();
   });
 
   test("moves a permanent-ID subtree and refreshes only its reviewed target paths", async () => {
