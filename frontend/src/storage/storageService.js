@@ -167,6 +167,7 @@ async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
     let transaction;
     let settled = false;
     let validationError = null;
+    let saveResult = null;
     let settingsRecord;
     let hierarchyRecord;
     let settingsRead = false;
@@ -269,7 +270,7 @@ async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
 
         const result = saveReviewedNoteHierarchyAssociations(hierarchyRecord, proposal);
         transaction.objectStore("hierarchy").put(result.hierarchyData, "hierarchy_data");
-        transaction.__associationSaveResult = result;
+        saveResult = result;
       } catch (error) {
         abort(error);
       }
@@ -311,7 +312,7 @@ async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
         if (settled) return;
         settled = true;
         notifyHierarchyDataChanged();
-        resolve(transaction.__associationSaveResult);
+        resolve(saveResult);
       };
       transaction.onerror = () => fail(validationError || transaction.error);
       transaction.onabort = () => fail(validationError || transaction.error);
