@@ -517,12 +517,22 @@ export const updateSettingsAtomicallyInIndexedDb = ({
       const request = store.get(settingsKey);
       request.onsuccess = () => {
         const current = request.result || {};
-        updatedSettings = update(current);
-        if (!updatedSettings || typeof updatedSettings !== "object" || Array.isArray(updatedSettings)) {
-          transaction.abort();
-          return;
+        try {
+          updatedSettings = update(current);
+          if (!updatedSettings || typeof updatedSettings !== "object" || Array.isArray(updatedSettings)) {
+            throw new TypeError("The settings updater must return a complete settings record.");
+          }
+          if (updatedSettings !== current) {
+            store.put(updatedSettings, settingsKey);
+          }
+        } catch (error) {
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the updater/validation error.
+          }
+          fail(error);
         }
-        store.put(updatedSettings, settingsKey);
       };
       request.onerror = () => {
         try {
