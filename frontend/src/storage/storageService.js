@@ -379,12 +379,20 @@ export const StorageService = {
   },
 
   async saveSettings(settings) {
+    await settingsStore.ready();
+    // On IndexedDB, merge partial settings patches in the same transaction
+    // that reads the current record. This prevents concurrent components or
+    // tabs from overwriting unrelated settings with a stale snapshot.
+    if (settingsStore.driver() === settingsStore.INDEXEDDB && settingsStore._dbInfo?.db) {
+      return this.updateSettingsAtomically((current) => ({ ...current, ...settings }));
+    }
+
+    // Preserve the existing LocalStorage fallback for browsers where
+    // IndexedDB is unavailable; atomic transaction support is not exposed
+    // by that driver.
     const current = await this.getSettings();
     const updated = { ...current, ...settings };
     await settingsStore.setItem('app_settings', updated);
-    // Fire a global event so components living outside of NotesApp
-    // (e.g. GlobalFocusChip mounted at the App root, other routes)
-    // can react to setting changes without polling.
     try {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("ir:settings-changed", { detail: updated }));
