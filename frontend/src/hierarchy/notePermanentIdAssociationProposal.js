@@ -115,7 +115,9 @@ export function buildNotePermanentIdAssociationProposal({
       return { ...base, association_status: "LEGACY_NODE_PATH_MISMATCH" };
     }
 
-    const review = map[legacyId];
+    const review = Object.prototype.hasOwnProperty.call(map, legacyId)
+      ? map[legacyId]
+      : null;
     const targetId = review?.target_hierarchy_node_id;
     const approvedType = review?.approved_type;
     if (typeof targetId !== "string" || !targetId.trim() ||
