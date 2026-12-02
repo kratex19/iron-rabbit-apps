@@ -212,6 +212,53 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     })).resolves.toMatchObject({ hierarchyData: next });
   });
 
+  test("preserves pinned, favorite, icon, and appearance metadata across a move", () => {
+    const record = makeRecord();
+    record.hierarchy.nodes.writing.pinned = true;
+    record.hierarchy.nodes.writing.favorite = true;
+    record.hierarchy.nodes.writing.icon = "pencil";
+    record.hierarchy.nodes.writing.appearance = {
+      accent: "blue",
+      background: "gradient-a",
+    };
+    const original = JSON.parse(JSON.stringify(record));
+
+    const result = moveHierarchyDataNode(record, "writing", "personal", 0);
+    const moved = result.hierarchyData.hierarchy.nodes.writing;
+
+    expect(moved).toMatchObject({
+      id: "writing",
+      parent_id: "personal",
+      pinned: true,
+      favorite: true,
+      icon: "pencil",
+      appearance: {
+        accent: "blue",
+        background: "gradient-a",
+      },
+    });
+    expect(result.hierarchyData.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(record).toEqual(original);
+  });
+
+  test("reorders siblings by permanent ID without changing their parent", () => {
+    let record = makeRecord();
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Pens",
+      parentId: "main",
+      id: "pens",
+    });
+
+    const result = moveHierarchyDataNode(record, "pens", "main", 0);
+    expect(result.hierarchyData.hierarchy.nodes.main.children_ids)
+      .toEqual(["pens", "writing"]);
+    expect(result.hierarchyData.hierarchy.nodes.pens.parent_id).toBe("main");
+    expect(result.hierarchyData.hierarchy.nodes.writing.parent_id).toBe("main");
+    expect(result.position).toBe(0);
+    expect(record.hierarchy.nodes.main.children_ids).toEqual(["writing", "pens"]);
+  });
+
   test("moves nodes without creating note associations when none exist", () => {
     const record = makeRecord({ withAssociations: false });
     const result = moveHierarchyDataNode(record, "writing", "personal");
