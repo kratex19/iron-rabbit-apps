@@ -7,6 +7,7 @@ import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
+  setHierarchyDataPinnedState,
   saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
 } from "./hierarchyDataTransactions";
@@ -142,6 +143,26 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(() => setHierarchyDataAccordionState(record, "missing", true))
       .toThrow(HierarchyDataTransactionError);
     expect(() => setHierarchyDataAccordionState(record, "main", "open"))
+      .toThrow(HierarchyDataTransactionError);
+  });
+
+  test("pins and unpins hierarchy nodes by permanent ID without moving them", () => {
+    const record = makeRecord();
+    const originalParentIds = [...record.hierarchy.nodes.main.children_ids];
+
+    const pinned = setHierarchyDataPinnedState(record, "writing", true);
+    expect(pinned.hierarchyData.hierarchy.nodes.writing.pinned).toBe(true);
+    expect(pinned.nodeId).toBe("writing");
+    expect(pinned.pinned).toBe(true);
+    expect(pinned.hierarchyData.hierarchy.nodes.main.children_ids).toEqual(originalParentIds);
+    expect(record.hierarchy.nodes.writing.pinned).toBe(false);
+
+    const unpinned = setHierarchyDataPinnedState(pinned.hierarchyData, "writing", false);
+    expect(unpinned.hierarchyData.hierarchy.nodes.writing.pinned).toBe(false);
+    expect(unpinned.hierarchyData.hierarchy.nodes.main.children_ids).toEqual(originalParentIds);
+    expect(() => setHierarchyDataPinnedState(record, "missing", true))
+      .toThrow(HierarchyDataTransactionError);
+    expect(() => setHierarchyDataPinnedState(record, "writing", "yes"))
       .toThrow(HierarchyDataTransactionError);
   });
 
