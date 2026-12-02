@@ -1,5 +1,31 @@
 import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
 
+const makeAtomicCategoryMove = (records, onMove = () => {}) => jest.fn(async (id, path, updatedAt) => {
+  const note = records.get(id);
+  if (!note || note.archived_at || note.deleted_at) return null;
+  const currentPath = Array.isArray(note.category_path) && note.category_path.length
+    ? note.category_path
+    : [note.category, note.subcategory].filter(Boolean);
+  if (currentPath.length < path.length || !path.every((part, index) => currentPath[index] === part)) {
+    return null;
+  }
+  const previous = {
+    category: note.category || "",
+    subcategory: note.subcategory || "",
+    category_path: Array.isArray(note.category_path) ? note.category_path.slice() : [],
+  };
+  onMove(id);
+  records.set(id, {
+    ...note,
+    category: "",
+    subcategory: "",
+    category_path: [],
+    ...(updatedAt ? { updated_at: updatedAt } : {}),
+  });
+  return previous;
+});
+
+
 describe("moveStoredNotesToUncategorized", () => {
   test("moves existing notes, captures only hierarchy fields, and cleans pins after note writes", async () => {
     const first = {
@@ -23,10 +49,10 @@ describe("moveStoredNotesToUncategorized", () => {
     const storage = {
       getNote: jest.fn(async (id) => records.get(id) || null),
       saveNote: jest.fn(async (note) => {
-        events.push("save:" + note.id);
         records.set(note.id, note);
         return note;
       }),
+      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records, (id) => events.push("atomic:" + id)),
     };
     const pinSnap = { pinned_subcategory_paths: [{ path: ["Home", "School"], index: 0 }] };
     const cleanupPinnedRefs = jest.fn(async (path) => {
@@ -43,8 +69,9 @@ describe("moveStoredNotesToUncategorized", () => {
       updatedAt: "2026-12-01T12:00:00.000Z",
     });
 
-    expect(storage.getNote).toHaveBeenCalledTimes(3);
-    expect(storage.saveNote).toHaveBeenCalledTimes(2);
+    expect(storage.moveNoteToUncategorizedIfCategoryMatches).toHaveBeenCalledTimes(3);
+    expect(storage.getNote).not.toHaveBeenCalled();
+    expect(storage.saveNote).not.toHaveBeenCalled();
     expect(records.get("note-1")).toEqual({
       ...first,
       category: "",
@@ -66,7 +93,7 @@ describe("moveStoredNotesToUncategorized", () => {
       }],
     ]));
     expect(result.pinSnap).toBe(pinSnap);
-    expect(events).toEqual(["save:note-1", "save:note-2", "cleanup"]);
+    expect(events).toEqual(["atomic:note-1", "atomic:note-2", "cleanup"]);
   });
 
   test("does not clean pins until every note write succeeds", async () => {
@@ -77,7 +104,8 @@ describe("moveStoredNotesToUncategorized", () => {
         subcategory: "School",
         category_path: ["Home", "School"],
       })),
-      saveNote: jest.fn(async () => {
+      saveNote: jest.fn(),
+      moveNoteToUncategorizedIfCategoryMatches: jest.fn(async () => {
         throw new Error("storage write failed");
       }),
     };
@@ -102,9 +130,10 @@ describe("moveStoredNotesToUncategorized", () => {
     const records = new Map(Array.from(originals.entries()));
     const storage = {
       getNote: jest.fn(async (id) => records.get(id) || null),
-      saveNote: jest.fn(async (note) => {
-        if (note.id === "note-2" && note.category === "") throw new Error("second note write failed");
-        records.set(note.id, note);
+      saveNote: jest.fn(async (note) => { records.set(note.id, note); }),
+      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records),
+      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records, (id) => {
+        if (id === "note-2") throw new Error("second note write failed");
       }),
     };
     const cleanupPinnedRefs = jest.fn();
@@ -184,6 +213,7 @@ describe("moveStoredNotesToUncategorized", () => {
     const storage = {
       getNote: jest.fn(async (id) => records.get(id) || null),
       saveNote: jest.fn(async (note) => records.set(note.id, note)),
+      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records),
     };
     const cleanupPinnedRefs = jest.fn(async () => null);
 
