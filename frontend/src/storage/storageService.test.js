@@ -18,6 +18,40 @@ beforeEach(async () => {
   await StorageService.clearAllData();
 });
 
+describe("atomic category-scoped note lifecycle storage", () => {
+  test("transitions in IndexedDB or fails closed without changing fallback storage", async () => {
+    const note = {
+      id: "note-category-scope",
+      title: "Preserve note data",
+      content: "Preserve note content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      archived_at: null,
+      deleted_at: null,
+      ui_brightness: { text: 0.8, bg: 0.3 },
+    };
+    await StorageService.saveNote(note);
+
+    try {
+      await expect(StorageService.transitionNoteLifecycleIfCategoryMatches(
+        note.id,
+        ["Home", "School"],
+        "archive",
+      )).resolves.toEqual({ archived_at: null, deleted_at: null });
+
+      await expect(StorageService.getNote(note.id)).resolves.toMatchObject({
+        ...note,
+        archived_at: expect.any(String),
+        deleted_at: null,
+      });
+    } catch (error) {
+      expect(error).toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
+      await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
+    }
+  });
+});
+
 function makeValidHierarchyRecord(name, id) {
   let hierarchy = createEmptyHierarchy();
   hierarchy = addHierarchyNode(hierarchy, {
