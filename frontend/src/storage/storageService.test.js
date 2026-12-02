@@ -280,6 +280,46 @@ describe("ID-based hierarchy storage", () => {
       .rejects.toMatchObject({ code: "HIERARCHY_NODE_NOT_ACCORDION" });
   });
 
+  test("persists pin and unpin state by permanent ID and notifies hierarchy readers", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      const pinned = await StorageService.setSavedHierarchyPinnedState("writing", true);
+      expect(pinned).toMatchObject({ nodeId: "writing", pinned: true });
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      const unpinned = await StorageService.setSavedHierarchyPinnedState("writing", false);
+      expect(unpinned).toMatchObject({ nodeId: "writing", pinned: false });
+      expect(listener).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.writing.pinned).toBe(false);
+    expect(saved.hierarchy.nodes.main.children_ids).toEqual(["writing"]);
+    await expect(StorageService.setSavedHierarchyPinnedState("missing", true))
+      .rejects.toMatchObject({ code: "HIERARCHY_NODE_NOT_FOUND" });
+  });
+
   test("serializes simultaneous accordion updates without losing either change", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
