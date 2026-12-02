@@ -147,6 +147,53 @@ describe("SavedHierarchyTree", () => {
     expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
   });
 
+  test("Pinned shortcut expands its original ancestors without moving the node", async () => {
+    let record = makeRecord();
+    record.hierarchy.nodes.writing.pinned = true;
+    const storage = {
+      getHierarchyData: jest.fn(async () => record),
+      setSavedHierarchyAccordionState: jest.fn(async (nodeId, isOpen) => {
+        record = {
+          ...record,
+          hierarchy: {
+            ...record.hierarchy,
+            nodes: {
+              ...record.hierarchy.nodes,
+              [nodeId]: {
+                ...record.hierarchy.nodes[nodeId],
+                accordion_open: isOpen,
+              },
+            },
+          },
+        };
+        return { hierarchyData: record };
+      }),
+    };
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcuts"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="writing"]')).toBeNull();
+
+    await act(async () => {
+      container.querySelector('[data-testid="open-pinned-hierarchy-writing"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.setSavedHierarchyAccordionState)
+      .toHaveBeenCalledWith("main", true);
+    expect(container.querySelector('[data-hierarchy-node-id="writing"]')).not.toBeNull();
+    expect(record.hierarchy.nodes.main.children_ids).toEqual(["writing"]);
+    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcut-writing]'))
+      .not.toBeNull();
+  });
+
   test("persists a Main Category accordion click and renders the reloaded descendants", async () => {
     let record = makeRecord();
     const storage = {
