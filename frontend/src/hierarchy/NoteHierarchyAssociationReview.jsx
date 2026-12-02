@@ -77,6 +77,14 @@ export default function NoteHierarchyAssociationReview({
     }
   };
 
+  const proposedNoteIds = session.proposal.results
+    .filter(row => row.association_status === "PERMANENT_ID_LINK_PROPOSED")
+    .map(row => row.note_id);
+  const duplicateProposedNoteIds = proposedNoteIds.filter(
+    (noteId, index) => proposedNoteIds.indexOf(noteId) !== index
+  );
+  const hasDuplicateProposedNoteIds = duplicateProposedNoteIds.length > 0;
+
   const targetLabel = target => `${target.name} — ${target.type} [${target.id}]`;
 
   return (
@@ -189,6 +197,11 @@ export default function NoteHierarchyAssociationReview({
         </div>
       )}
 
+      {hasDuplicateProposedNoteIds && (
+        <p role="alert" className="mt-3 text-sm" data-testid="duplicate-proposed-note-ids">
+          Some notes have duplicate permanent note IDs. Resolve those duplicates before saving any reviewed links.
+        </p>
+      )}
       {error && <p role="alert" className="mt-3 text-sm">{error}</p>}
       {savedMessage && <p role="status" className="mt-3 text-sm">{savedMessage}</p>}
 
@@ -196,7 +209,7 @@ export default function NoteHierarchyAssociationReview({
         <button
           type="button"
           onClick={handleSave}
-          disabled={saving || !session.proposal.hierarchy_valid || session.proposal.proposed_link_count === 0}
+          disabled={saving || hasDuplicateProposedNoteIds || !session.proposal.hierarchy_valid || session.proposal.proposed_link_count === 0}
           className="rounded-md border border-current/20 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           data-testid="save-reviewed-note-associations"
         >
