@@ -1024,6 +1024,66 @@ describe("SavedHierarchyTree", () => {
     expect(storage.moveSavedHierarchyNode).not.toHaveBeenCalled();
   });
 
+  test("reloads and clears the move proposal when storage rejects a stale snapshot", async () => {
+    const initialRecord = makeRecord();
+    let currentRecord = initialRecord;
+    const staleMessage =
+      "The hierarchy changed before this move could be saved. Review the current hierarchy and try again.";
+    const storage = {
+      getHierarchyData: jest.fn(async () => currentRecord),
+      moveSavedHierarchyNode: jest.fn(async () => {
+        currentRecord = {
+          ...currentRecord,
+          hierarchy: {
+            ...currentRecord.hierarchy,
+            nodes: {
+              ...currentRecord.hierarchy.nodes,
+              writing: {
+                ...currentRecord.hierarchy.nodes.writing,
+                pinned: true,
+              },
+            },
+          },
+        };
+        const error = new Error(staleMessage);
+        error.code = "STALE_HIERARCHY_SNAPSHOT";
+        throw error;
+      }),
+    };
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-hierarchy-move-panel"]').click();
+    });
+    const source = container.querySelector('[data-testid="hierarchy-move-source"]');
+    await act(async () => {
+      source.value = "writing";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="confirm-hierarchy-move"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value)
+      .toBe("");
+    expect(container.querySelector('[data-testid="hierarchy-move-destination"]'))
+      .toBeNull();
+    expect(container.querySelector('[role="alert"]').textContent).toBe(staleMessage);
+    expect(currentRecord.hierarchy.nodes.writing.pinned).toBe(true);
+  });
+
   test("keeps the move proposal available and reports a failed save", async () => {
     const record = makeRecord();
     const storage = makeTransactionalStorage(record, {
