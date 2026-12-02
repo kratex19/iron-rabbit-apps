@@ -139,3 +139,30 @@ export const restoreNoteCategorySnapshot = (currentNote, snapshot, updatedAt) =>
   category_path: Array.isArray(snapshot?.category_path) ? snapshot.category_path.slice() : [],
   ...(updatedAt ? { updated_at: updatedAt } : {}),
 });
+
+
+/**
+ * Collect active note IDs at or below a category path.
+ *
+ * Archived and trashed notes remain stored with their original paths, but
+ * they are not candidates for an active Home-view category deletion action.
+ * Legacy notes without category_path continue to use category/subcategory.
+ */
+export const getActiveNoteIdsUnderCategoryPath = (notes, rawPath) => {
+  const path = (Array.isArray(rawPath) ? rawPath : [])
+    .map((segment) => String(segment || "").trim())
+    .filter(Boolean);
+  if (path.length === 0) return [];
+
+  const affectedIds = [];
+  for (const note of Array.isArray(notes) ? notes : []) {
+    if (!note || note.archived_at || note.deleted_at || !note.id) continue;
+
+    const notePath = Array.isArray(note.category_path) && note.category_path.length > 0
+      ? note.category_path
+      : [note.category, note.subcategory].filter(Boolean);
+
+    if (isCategoryPathUnder(notePath, path)) affectedIds.push(note.id);
+  }
+  return affectedIds;
+};
