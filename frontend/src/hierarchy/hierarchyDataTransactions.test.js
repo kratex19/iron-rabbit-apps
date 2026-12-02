@@ -369,6 +369,32 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(record.note_associations.by_note_id["note-personal"]).toBeDefined();
   });
 
+  test("refuses to save a new legacy category against a target already owned by another category", () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "new-legacy-note",
+        path: ["Different Legacy Category"],
+        legacy_node_id: "legacy-different",
+        proposed_hierarchy_node_id: "personal",
+        approved_type: T.MAIN,
+        reviewed_target_path: ["Personal"],
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    expect(() => saveReviewedNoteHierarchyAssociations(record, proposal))
+      .toThrow(HierarchyDataTransactionError);
+    expect(record).toEqual(original);
+  });
+
   test("does not erase existing associations when a proposal has no approved links", () => {
     const record = makeRecord();
     const originalAssociations = JSON.parse(JSON.stringify(record.note_associations));
