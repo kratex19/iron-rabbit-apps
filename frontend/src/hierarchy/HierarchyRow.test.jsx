@@ -172,6 +172,44 @@ describe("isolated hierarchy row", () => {
     expect(container.querySelector('[data-testid="hierarchy-row-sublevel-id"]').tagName).toBe("DIV");
   });
 
+  test("renders an accessible pin and unpin control using the permanent node ID", () => {
+    const onTogglePin = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "writing-id", type: "L", label: "L1", name: "Writing", pinned: false }}
+          onTogglePin={onTogglePin}
+        />
+      );
+    });
+
+    const row = container.querySelector('[data-testid="hierarchy-row-writing-id"]');
+    const pin = container.querySelector('[data-testid="hierarchy-pin-toggle-writing-id"]');
+    expect(pin).not.toBeNull();
+    expect(pin.getAttribute("aria-label")).toBe("Pin Writing");
+    expect(pin.getAttribute("aria-pressed")).toBe("false");
+    expect(row.contains(pin)).toBe(false);
+
+    act(() => pin.click());
+    expect(onTogglePin).toHaveBeenCalledWith("writing-id", true);
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "writing-id", type: "L", label: "L1", name: "Writing", pinned: true }}
+          onTogglePin={onTogglePin}
+        />
+      );
+    });
+
+    const unpin = container.querySelector('[data-testid="hierarchy-pin-toggle-writing-id"]');
+    expect(unpin.getAttribute("aria-label")).toBe("Unpin Writing");
+    expect(unpin.getAttribute("aria-pressed")).toBe("true");
+    act(() => unpin.click());
+    expect(onTogglePin).toHaveBeenNthCalledWith(2, "writing-id", false);
+  });
+
   test("returns no row for an unsupported hierarchy type", () => {
     act(() => {
       root.render(<HierarchyRow node={{ id: "bad", type: "UNKNOWN", name: "Invalid" }} />);
