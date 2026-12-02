@@ -359,19 +359,24 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
       category: "",
       subcategory: "",
       category_path: [],
-      updated_at: "content-edit-time",
+      updated_at: "move-time",
     };
     const records = new Map([[current.id, current]]);
     const { db, calls } = makeIndexedDb(records);
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    };
+    Object.defineProperty(snapshot, "_expectedUpdatedAt", {
+      value: "move-time",
+      enumerable: false,
+    });
 
     await expect(restoreNoteCategoryForUndoInIndexedDb({
       dbInfo: dbInfo(db),
       noteId: current.id,
-      snapshot: {
-        category: "Home",
-        subcategory: "School",
-        category_path: ["Home", "School", "Art"],
-      },
+      snapshot,
       updatedAt: () => "undo-time",
     })).resolves.toBe(true);
 
@@ -385,6 +390,38 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
       category_path: ["Home", "School", "Art"],
       updated_at: "undo-time",
     });
+  });
+
+  test("does not restore an old category over a note edited after the move", async () => {
+    const current = {
+      id: "note-edited-after-uncategorize",
+      title: "Newer title",
+      content: "Newer content",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "newer-edit-time",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    };
+    Object.defineProperty(snapshot, "_expectedUpdatedAt", {
+      value: "move-time",
+      enumerable: false,
+    });
+
+    await expect(restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      snapshot,
+    })).resolves.toBe(false);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get(current.id)).toEqual(current);
   });
 
   test("does not overwrite a note assigned to another category", async () => {
