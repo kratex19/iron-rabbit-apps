@@ -30,6 +30,31 @@ function makeHierarchyData() {
   };
 }
 
+function makeTwoRootHierarchyData() {
+  let hierarchy = createEmptyHierarchy();
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: "M",
+    name: "Work",
+    id: "permanent-work",
+  });
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: "M",
+    name: "Office",
+    id: "permanent-office",
+  });
+  return {
+    version: 1,
+    hierarchy,
+    trash: [],
+    note_associations: { version: 1, by_note_id: {} },
+  };
+}
+
+const twoCategoryLegacyTree = {
+  Work: { id: "legacy-work", children: {} },
+  Office: { id: "legacy-office", children: {} },
+};
+
 const legacyTree = {
   Work: {
     id: "legacy-work",
@@ -166,6 +191,51 @@ describe("NoteHierarchyAssociationReview", () => {
     expect(container.textContent).toContain("1 unresolved note(s) remain untouched");
     expect(container.textContent).toContain("2 proposed note(s) blocked by missing or duplicate IDs.");
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  test("blocks two legacy categories mapped to one target until the reviewer resolves the collision", async () => {
+    const onSave = jest.fn();
+    const notes = [
+      { id: "note-work", category_path: ["Work"] },
+      { id: "note-office", category_path: ["Office"] },
+    ];
+
+    await act(async () => {
+      root.render(
+        <NoteHierarchyAssociationReview
+          notes={notes}
+          legacyTree={twoCategoryLegacyTree}
+          hierarchyData={makeTwoRootHierarchyData()}
+          onSave={onSave}
+        />
+      );
+    });
+
+    await act(async () => {
+      changeSelect(container, "association-target-select-legacy-work", "permanent-work");
+      changeSelect(container, "association-type-select-legacy-work", "M");
+      changeSelect(container, "association-target-select-legacy-office", "permanent-work");
+      changeSelect(container, "association-type-select-legacy-office", "M");
+    });
+
+    expect(container.querySelector('[data-testid="association-review-status-legacy-work"]').textContent)
+      .toBe("Target is selected for more than one legacy category");
+    expect(container.querySelector('[data-testid="association-review-status-legacy-office"]').textContent)
+      .toBe("Target is selected for more than one legacy category");
+    expect(container.querySelector('[data-testid="save-reviewed-note-associations"]').disabled)
+      .toBe(true);
+    expect(onSave).not.toHaveBeenCalled();
+
+    await act(async () => {
+      changeSelect(container, "association-target-select-legacy-office", "permanent-office");
+    });
+
+    expect(container.querySelector('[data-testid="association-review-status-legacy-work"]').textContent)
+      .toBe("Ready to save");
+    expect(container.querySelector('[data-testid="association-review-status-legacy-office"]').textContent)
+      .toBe("Ready to save");
+    expect(container.querySelector('[data-testid="save-reviewed-note-associations"]').disabled)
+      .toBe(false);
   });
 
   test("does not offer saving when the permanent hierarchy is invalid", async () => {
