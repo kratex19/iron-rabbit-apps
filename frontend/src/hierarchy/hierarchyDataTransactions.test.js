@@ -7,6 +7,7 @@ import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
+  saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
 } from "./hierarchyDataTransactions";
 import { loadHierarchyRenderData } from "./hierarchyDataLoader";
@@ -279,4 +280,117 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(() => trashHierarchyDataNode({ version: 1 }, "missing"))
       .toThrow("Saved hierarchy record does not contain a valid hierarchy.");
   });
+
+  test("saves explicitly reviewed note associations while preserving existing links and record metadata", () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "new-note",
+        path: ["Personal"],
+        legacy_node_id: "legacy-personal",
+        proposed_hierarchy_node_id: "personal",
+        approved_type: T.MAIN,
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    const result = saveReviewedNoteHierarchyAssociations(record, proposal);
+
+    expect(result.savedNoteIds).toEqual(["new-note"]);
+    expect(result.associationCount).toBe(4);
+    expect(result.hierarchyData.note_associations.by_note_id["new-note"]).toEqual({
+      hierarchy_node_id: "personal",
+      approved_type: T.MAIN,
+      legacy_node_id: "legacy-personal",
+      reviewed_path: ["Personal"],
+      reviewed: true,
+    });
+    expect(result.hierarchyData.note_associations.by_note_id["note-writing"])
+      .toEqual(original.note_associations.by_note_id["note-writing"]);
+    expect(result.hierarchyData.retainedMetadata).toEqual(record.retainedMetadata);
+    expect(record).toEqual(original);
+    expect(proposal.storage_written).toBe(false);
+  });
+
+  test("rejects proposals that are not explicitly marked read-only and reviewed", () => {
+    const record = makeRecord();
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [],
+    };
+
+    expect(() => saveReviewedNoteHierarchyAssociations(record, {
+      ...proposal,
+      storage_written: true,
+    })).toMatchObject;
+    try {
+      saveReviewedNoteHierarchyAssociations(record, {
+        ...proposal,
+        storage_written: true,
+      });
+      throw new Error("Expected invalid proposal to be rejected.");
+    } catch (error) {
+      expect(error.code).toBe("INVALID_ASSOCIATION_REVIEW_PROPOSAL");
+    }
+  });
+
+  test("rejects reviewed associations that target a missing or mismatched node", () => {
+    const record = makeRecord();
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "bad-note",
+        path: ["Personal"],
+        legacy_node_id: "legacy-personal",
+        proposed_hierarchy_node_id: "missing-node",
+        approved_type: T.MAIN,
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    expect(() => saveReviewedNoteHierarchyAssociations(record, proposal))
+      .toThrow(HierarchyDataTransactionError);
+    expect(record.note_associations.by_note_id["note-personal"]).toBeDefined();
+  });
+
+  test("does not erase existing associations when a proposal has no approved links", () => {
+    const record = makeRecord();
+    const originalAssociations = JSON.parse(JSON.stringify(record.note_associations));
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "unresolved-note",
+        path: ["Unknown"],
+        association_status: "NOTE_PATH_UNRESOLVED",
+      }],
+    };
+
+    const result = saveReviewedNoteHierarchyAssociations(record, proposal);
+
+    expect(result.savedNoteIds).toEqual([]);
+    expect(result.hierarchyData.note_associations).toEqual(originalAssociations);
+  });
+
 });
