@@ -210,6 +210,41 @@ describe("isolated hierarchy row", () => {
     expect(onTogglePin).toHaveBeenNthCalledWith(2, "writing-id", false);
   });
 
+  test.each(["M", "SC", "L", "SL", "BR"])("provides pin, Trash, and glitch actions for every hierarchy type: %s", (type) => {
+    const nodeId = `node-${type}`;
+    const onTogglePin = jest.fn();
+    const onTrash = jest.fn();
+    const onReportGlitch = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: nodeId, type, label: type, name: `Example ${type}`, icon: "folder", pinned: false }}
+          onTogglePin={onTogglePin}
+          onTrash={onTrash}
+          onReportGlitch={onReportGlitch}
+        />
+      );
+    });
+
+    const pin = container.querySelector(`[data-testid="hierarchy-pin-toggle-${nodeId}"]`);
+    const trash = container.querySelector(`[data-testid="hierarchy-trash-${nodeId}"]`);
+    const report = container.querySelector(`[data-testid="hierarchy-report-glitch-${nodeId}"]`);
+    expect(pin).not.toBeNull();
+    expect(trash).not.toBeNull();
+    expect(report).not.toBeNull();
+
+    act(() => {
+      pin.click();
+      trash.click();
+      report.click();
+    });
+
+    expect(onTogglePin).toHaveBeenCalledWith(nodeId, true);
+    expect(onTrash).toHaveBeenCalledWith(nodeId);
+    expect(onReportGlitch).toHaveBeenCalledWith(nodeId);
+  });
+
   test("returns no row for an unsupported hierarchy type", () => {
     act(() => {
       root.render(<HierarchyRow node={{ id: "bad", type: "UNKNOWN", name: "Invalid" }} />);
