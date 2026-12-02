@@ -236,6 +236,23 @@ describe("isolated recursive hierarchy tree", () => {
     expect(onPinnedShortcutClick).toHaveBeenCalledWith("subcategory");
   });
 
+  test("forwards pin and unpin actions from recursively rendered rows", () => {
+    const onTogglePin = jest.fn();
+
+    act(() => {
+      root.render(
+        <HierarchyTree tree={makeTree(true, true)} onTogglePin={onTogglePin} />
+      );
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-pin-toggle-sublevel"]').click();
+    });
+
+    expect(onTogglePin).toHaveBeenCalledTimes(1);
+    expect(onTogglePin).toHaveBeenCalledWith("sublevel", true);
+  });
+
   test("renders an empty tree safely", () => {
     act(() => {
       root.render(<HierarchyTree tree={[]} />);
