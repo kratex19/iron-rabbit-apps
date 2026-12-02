@@ -417,24 +417,12 @@ export default function NotesApp() {
   // settings at action time, then persist only pin-related fields so a stale
   // React render cannot overwrite unrelated settings changed elsewhere.
   const cleanupPinnedRefsForPath = async (path) => {
-    const currentSettings = (await StorageService.getSettings()) || {};
-    const { patch, pinSnap } = removePinnedRefsForPath(currentSettings, path);
-    if (patch) {
-      const pinPatch = {};
-      [
-        "pinned_categories",
-        "category_order",
-        "sticky_categories",
-        "pinned_subcategory_paths",
-      ].forEach((field) => {
-        if (Object.prototype.hasOwnProperty.call(patch, field)) {
-          pinPatch[field] = patch[field];
-        }
-      });
-      if (Object.keys(pinPatch).length > 0) {
-        await StorageService.saveSettings(pinPatch);
-      }
-    }
+    let pinSnap = null;
+    await StorageService.updateSettingsAtomically((currentSettings) => {
+      const { patch, pinSnap: captured } = removePinnedRefsForPath(currentSettings, path);
+      pinSnap = captured;
+      return patch ? { ...currentSettings, ...patch } : currentSettings;
+    });
     return pinSnap;
   };
   // Open state for the three top-level pinned SECTION accordions
@@ -1398,12 +1386,11 @@ export default function NotesApp() {
     const pinSnap = recentAction.pinSnap;
     if (pinSnap) {
       try {
-        const current = (await StorageService.getSettings()) || {};
-        const patch = restorePinnedRefs(current, pinSnap);
-        if (Object.keys(patch).length > 0) {
-          await StorageService.saveSettings(patch);
-          setSettings((prev) => ({ ...(prev || {}), ...patch }));
-        }
+        const updated = await StorageService.updateSettingsAtomically((current) => ({
+          ...current,
+          ...restorePinnedRefs(current, pinSnap),
+        }));
+        setSettings(updated);
       } catch (err) {
         // Keep the Undo action available so a temporary settings-storage
         // failure can be retried. Note restoration is safe to repeat, and
