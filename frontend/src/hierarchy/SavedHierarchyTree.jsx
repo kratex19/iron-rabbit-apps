@@ -64,6 +64,7 @@ export default function SavedHierarchyTree({
     noteRenderData,
     loading,
     error,
+    reload,
     setAccordionOpen,
     setPinned,
     moveNode,
@@ -276,6 +277,13 @@ export default function SavedHierarchyTree({
       setMoveHierarchySnapshot("");
       setShowMovePanel(false);
     } catch (err) {
+      if (err?.code === "STALE_HIERARCHY_SNAPSHOT") {
+        setMovingNodeId("");
+        setMoveDestinationParentId("");
+        setMovePosition("");
+        setMoveHierarchySnapshot("");
+        await reload();
+      }
       setActionError(err?.message || String(err));
     } finally {
       setBusyAction(null);
@@ -288,6 +296,7 @@ export default function SavedHierarchyTree({
     currentHierarchySnapshot,
     busyAction,
     moveNode,
+    reload,
     movingNodeId,
   ]);
 
