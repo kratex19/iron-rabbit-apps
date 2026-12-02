@@ -220,7 +220,14 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
   });
 
   test("association conflicts abort the entire Undo without overwriting the current link", () => {
-    const trashed = trashHierarchyDataNode(makeRecord(), "writing");
+    const baseRecord = makeRecord();
+    baseRecord.hierarchy = addHierarchyNode(baseRecord.hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "personal",
+      id: "personal-writing",
+    });
+    const trashed = trashHierarchyDataNode(baseRecord, "writing");
     const recordWithNewLink = {
       ...trashed.hierarchyData,
       note_associations: {
@@ -228,11 +235,11 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
         by_note_id: {
           ...trashed.hierarchyData.note_associations.by_note_id,
           "note-writing": {
-            hierarchy_node_id: "main",
-            approved_type: T.MAIN,
+            hierarchy_node_id: "personal-writing",
+            approved_type: T.LEVEL,
             legacy_node_id: "legacy-personal-new",
-            reviewed_path: ["School Supplies"],
-            reviewed_target_path: ["School Supplies"],
+            reviewed_path: ["School Supplies", "Writing"],
+            reviewed_target_path: ["Personal", "Writing"],
             reviewed: true,
           },
         },
@@ -254,7 +261,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(recordWithNewLink.hierarchy.nodes.writing).toBeUndefined();
     expect(recordWithNewLink.trash).toHaveLength(1);
     expect(recordWithNewLink.note_associations.by_note_id["note-writing"].hierarchy_node_id)
-      .toBe("main");
+      .toBe("personal-writing");
   });
 
 
