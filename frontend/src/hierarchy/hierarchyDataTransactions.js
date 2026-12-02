@@ -11,6 +11,7 @@ import {
   restoreHierarchyNode,
   updateHierarchyNode,
   getHierarchyNode,
+  moveHierarchyNode,
 } from "./hierarchyModel";
 import {
   detachAssociationsForHierarchyTrash,
@@ -121,6 +122,123 @@ export function setHierarchyDataPinnedState(record, nodeId, isPinned) {
     hierarchyData: nextRecord,
     nodeId,
     pinned: isPinned,
+  };
+}
+
+/**
+ * Resolve a node's current display path from its permanent-ID ancestry.
+ * Returns null for a broken or cyclic ancestry rather than guessing a path.
+ */
+function getHierarchyNodePath(hierarchy, nodeId) {
+  const path = [];
+  const visited = new Set();
+  let cursor = hierarchy?.nodes?.[nodeId];
+
+  while (cursor) {
+    if (visited.has(cursor.id) ||
+        typeof cursor.name !== "string" ||
+        !cursor.name.trim()) {
+      return null;
+    }
+    visited.add(cursor.id);
+    path.unshift(cursor.name);
+
+    if (cursor.parent_id == null) break;
+    cursor = hierarchy.nodes[cursor.parent_id];
+  }
+
+  if (!cursor || cursor.parent_id != null) return null;
+  return path;
+}
+
+/**
+ * Move a complete permanent-ID subtree inside one saved-record transaction.
+ *
+ * Reviewed note links remain attached to the same permanent node IDs. When a
+ * move changes a linked node's hierarchy path, only reviewed_target_path is
+ * refreshed to reflect the user's explicit structural move; legacy
+ * reviewed_path and note category_path values are never changed.
+ */
+export function moveHierarchyDataNode(record, nodeId, newParentId, position) {
+  validateHierarchyDataRecord(record);
+
+  const movingNode = getHierarchyNode(record.hierarchy, nodeId);
+  if (!movingNode) {
+    throw new HierarchyDataTransactionError(
+      "The hierarchy item to move does not exist.",
+      "HIERARCHY_NODE_NOT_FOUND"
+    );
+  }
+
+  const nextHierarchy = moveHierarchyNode(
+    record.hierarchy,
+    nodeId,
+    newParentId ?? null,
+    position
+  );
+
+  let nextAssociations = record.note_associations;
+  if (record.note_associations) {
+    const byNoteId = {};
+    Object.entries(record.note_associations.by_note_id).forEach(
+      ([noteId, association]) => {
+        const nextPath = getHierarchyNodePath(
+          nextHierarchy,
+          association.hierarchy_node_id
+        );
+        if (!nextPath) {
+          throw new HierarchyDataTransactionError(
+            "A reviewed note association no longer has a verifiable hierarchy path after the move.",
+            "MOVED_ASSOCIATION_PATH_INVALID",
+            { noteId, hierarchyNodeId: association.hierarchy_node_id }
+          );
+        }
+
+        const previousTargetPath =
+          association.reviewed_target_path ?? association.reviewed_path;
+        const pathChanged =
+          !Array.isArray(previousTargetPath) ||
+          previousTargetPath.length !== nextPath.length ||
+          !nextPath.every((segment, index) =>
+            segment === previousTargetPath[index]
+          );
+
+        Object.defineProperty(byNoteId, noteId, {
+          value: pathChanged
+            ? { ...association, reviewed_target_path: nextPath }
+            : association,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    );
+
+    nextAssociations = {
+      ...record.note_associations,
+      by_note_id: byNoteId,
+    };
+  }
+
+  const nextRecord = {
+    ...record,
+    hierarchy: nextHierarchy,
+    ...(nextAssociations !== undefined
+      ? { note_associations: nextAssociations }
+      : {}),
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  const parentId = nextHierarchy.nodes[nodeId].parent_id;
+  const siblings = parentId == null
+    ? nextHierarchy.root_ids
+    : nextHierarchy.nodes[parentId].children_ids;
+
+  return {
+    hierarchyData: nextRecord,
+    nodeId,
+    parentId,
+    position: siblings.indexOf(nodeId),
   };
 }
 
