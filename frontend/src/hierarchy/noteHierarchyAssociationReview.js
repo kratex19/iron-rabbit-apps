@@ -10,6 +10,27 @@ import { buildLegacyHierarchyMigrationAudit } from "./hierarchyMigrationAudit";
 import { buildLegacyHierarchyMappingProposal } from "./hierarchyMigrationMapping";
 import { buildNotePermanentIdAssociationProposal } from "./notePermanentIdAssociationProposal";
 
+function getHierarchyNodePath(hierarchyState, nodeId) {
+  const nodes = hierarchyState?.nodes;
+  if (!nodes || typeof nodes !== "object" || Array.isArray(nodes)) return null;
+
+  const path = [];
+  const visited = new Set();
+  let cursor = nodes[nodeId];
+
+  while (cursor) {
+    if (typeof cursor.id !== "string" || visited.has(cursor.id)) return null;
+    if (typeof cursor.name !== "string" || !cursor.name.trim()) return null;
+    visited.add(cursor.id);
+    path.unshift(cursor.name);
+
+    if (cursor.parent_id == null) return path;
+    cursor = nodes[cursor.parent_id];
+  }
+
+  return null;
+}
+
 function collectHierarchyTargets(hierarchyState) {
   const nodes = hierarchyState?.nodes;
   if (!nodes || typeof nodes !== "object" || Array.isArray(nodes)) return [];
@@ -23,14 +44,20 @@ function collectHierarchyTargets(hierarchyState) {
       node.name.trim() &&
       typeof node.type === "string"
     )
-    .map(node => ({
-      id: node.id,
-      name: node.name,
-      type: node.type,
-      parent_id: node.parent_id ?? null,
-    }))
+    .map(node => {
+      const path = getHierarchyNodePath(hierarchyState, node.id);
+      return path ? {
+        id: node.id,
+        name: node.name,
+        type: node.type,
+        parent_id: node.parent_id ?? null,
+        path,
+      } : null;
+    })
+    .filter(Boolean)
     .sort((left, right) =>
-      left.name.localeCompare(right.name) || left.id.localeCompare(right.id)
+      left.path.join(" / ").localeCompare(right.path.join(" / ")) ||
+      left.id.localeCompare(right.id)
     );
 }
 
