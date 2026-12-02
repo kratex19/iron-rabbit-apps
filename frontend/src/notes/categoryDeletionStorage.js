@@ -179,6 +179,7 @@ export const applyStoredNoteLifecycle = async ({
       path !== undefined
       && (
         typeof storage.transitionNoteLifecycleIfCategoryMatches !== "function"
+        || typeof storage.restoreNoteLifecycleIfUnchanged !== "function"
         || (transitionAction !== "archive" && transitionAction !== "trash")
       )
     )
