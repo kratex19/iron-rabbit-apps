@@ -526,12 +526,14 @@ export const updateSettingsAtomicallyInIndexedDb = ({
           // an in-place change and returned the same object reference.
           store.put(updatedSettings, settingsKey);
         } catch (error) {
+          // Settle with the original updater error before abort can synchronously
+          // emit onabort in a test adapter or browser implementation.
+          fail(error);
           try {
             transaction.abort();
           } catch {
             // Preserve the updater/validation error.
           }
-          fail(error);
         }
       };
       request.onerror = () => {
