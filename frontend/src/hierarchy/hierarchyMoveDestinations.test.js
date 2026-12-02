@@ -78,6 +78,26 @@ describe("permanent-ID hierarchy move destinations", () => {
     });
   });
 
+  test("distinguishes identically named destinations by their full hierarchy paths", () => {
+    let state = makeHierarchy();
+    state = add(state, T.MAIN, "Office Supplies", null, "office");
+    state = add(state, T.SUBCATEGORY, "Writing", "office", "office-writing");
+
+    const destinations = getHierarchyMoveDestinations(state, "level");
+    const schoolWriting = destinations.find(item => item.parentId === "sc");
+    const officeWriting = destinations.find(item => item.parentId === "office-writing");
+
+    expect(schoolWriting.parentName).toBe("Writing");
+    expect(officeWriting.parentName).toBe("Writing");
+    expect(schoolWriting.parentPath).toBe(
+      "M — School Supplies / SC — Writing"
+    );
+    expect(officeWriting.parentPath).toBe(
+      "M — Office Supplies / SC — Writing"
+    );
+    expect(schoolWriting.parentPath).not.toBe(officeWriting.parentPath);
+  });
+
   test("offers before-sibling and end positions without including the moving item", () => {
     const state = makeHierarchy();
     const destination = getHierarchyMoveDestinations(state, "level")
