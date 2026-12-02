@@ -122,6 +122,8 @@ describe("moveStoredNotesToUncategorized", () => {
         category_path: ["Home", "School", "Music"],
       }],
     ]));
+    expect(result.undoSnap.get("note-1")._expectedUpdatedAt).toBe("2026-12-01T12:00:00.000Z");
+    expect(result.undoSnap.get("note-2")._expectedUpdatedAt).toBe("2026-12-01T12:00:00.000Z");
     expect(result.pinSnap).toBe(pinSnap);
     expect(events).toEqual(["atomic:note-1", "atomic:note-2", "cleanup"]);
   });
