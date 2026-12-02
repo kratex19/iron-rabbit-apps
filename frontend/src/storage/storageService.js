@@ -991,9 +991,11 @@ export const StorageService = {
         (typeof expectedHierarchySnapshot !== "string" ||
           JSON.stringify(current.hierarchy) !== expectedHierarchySnapshot)
       ) {
-        throw new Error(
+        const staleSnapshotError = new Error(
           "The hierarchy changed before this move could be saved. Review the current hierarchy and try again."
         );
+        staleSnapshotError.code = "STALE_HIERARCHY_SNAPSHOT";
+        throw staleSnapshotError;
       }
       const result = moveHierarchyDataNode(
         current,
