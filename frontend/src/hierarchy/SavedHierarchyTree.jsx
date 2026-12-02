@@ -56,6 +56,13 @@ export default function SavedHierarchyTree({
   notes = [],
   isDark = true,
   onReportGlitch = null,
+  onEdit = () => {},
+  onDelete = () => {},
+  onShare = () => {},
+  onFullScreen = () => {},
+  onToggleNotePin = null,
+  highlightNoteId = null,
+  onClearHighlight = null,
 }) {
   const {
     renderTree,
@@ -579,6 +586,13 @@ export default function SavedHierarchyTree({
         onTrash={handleRequestTrash}
         onReportGlitch={handleReportGlitch}
         notesByHierarchyNodeId={noteRenderData.by_hierarchy_node_id}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onShare={onShare}
+        onFullScreen={onFullScreen}
+        onToggleNotePin={onToggleNotePin}
+        highlightNoteId={highlightNoteId}
+        onClearHighlight={onClearHighlight}
         pinnedShortcuts={pinnedShortcuts}
         onPinnedShortcutClick={handlePinnedShortcutClick}
       />
