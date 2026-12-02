@@ -163,9 +163,6 @@ describe("moveStoredNotesToUncategorized", () => {
       path: [],
     })).rejects.toThrow("pin-cleanup function");
   });
-});
-
-
 
   test("skips notes that moved outside the target path before Uncategorized is applied", async () => {
     const movedElsewhere = {
@@ -204,6 +201,7 @@ describe("moveStoredNotesToUncategorized", () => {
     expect(result.undoSnap.has("note-stays")).toBe(true);
     expect(cleanupPinnedRefs).toHaveBeenCalledWith(["Home", "School"]);
   });
+});
 
 describe("restoreStoredNoteCategories", () => {
   test("restores hierarchy while preserving current note content and unrelated edits", async () => {
