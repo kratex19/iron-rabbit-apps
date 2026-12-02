@@ -217,6 +217,55 @@ describe("atomic permanent-ID note reassignment transaction", () => {
     expect(context.notify).not.toHaveBeenCalled();
   });
 
+
+  test.each([
+    ["archived", { archived_at: "2026-12-01T00:00:00.000Z" }],
+    ["deleted", { deleted_at: "2026-12-01T00:00:00.000Z" }],
+  ])("aborts without writing when the current note is %s", async (_state, stateFields) => {
+    const context = startTransaction();
+    const { note, hierarchyData } = makeRecords();
+
+    context.succeed("notes", "note-a", { ...note, ...stateFields });
+    context.succeed("hierarchy", "hierarchy_data", hierarchyData);
+
+    await expect(context.promise).rejects.toMatchObject({
+      code: "NOTE_NOT_ACTIVE",
+      noteId: "note-a",
+    });
+    expect(context.transaction.abort).toHaveBeenCalledTimes(1);
+    expect(context.writes).toHaveLength(0);
+    expect(context.notify).not.toHaveBeenCalled();
+  });
+
+  test("aborts without writing when the note or saved hierarchy record is missing", async () => {
+    const missingNote = startTransaction();
+    const { hierarchyData } = makeRecords();
+
+    missingNote.succeed("notes", "note-a", undefined);
+    missingNote.succeed("hierarchy", "hierarchy_data", hierarchyData);
+
+    await expect(missingNote.promise).rejects.toMatchObject({
+      code: "NOTE_NOT_FOUND",
+      noteId: "note-a",
+    });
+    expect(missingNote.transaction.abort).toHaveBeenCalledTimes(1);
+    expect(missingNote.writes).toHaveLength(0);
+    expect(missingNote.notify).not.toHaveBeenCalled();
+
+    const missingHierarchy = startTransaction();
+    const { note } = makeRecords();
+
+    missingHierarchy.succeed("notes", "note-a", note);
+    missingHierarchy.succeed("hierarchy", "hierarchy_data", undefined);
+
+    await expect(missingHierarchy.promise).rejects.toMatchObject({
+      code: "HIERARCHY_DATA_NOT_FOUND",
+    });
+    expect(missingHierarchy.transaction.abort).toHaveBeenCalledTimes(1);
+    expect(missingHierarchy.writes).toHaveLength(0);
+    expect(missingHierarchy.notify).not.toHaveBeenCalled();
+  });
+
   test("does not write or notify when the note is already assigned to the target", async () => {
     const context = startTransaction({
       targetNodeId: "node-work",
