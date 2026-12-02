@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import StorageService from "../storage/storageService";
 import { loadHierarchyRenderData } from "./hierarchyDataLoader";
 import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
+import { buildPinnedHierarchyShortcuts } from "./pinnedHierarchyShortcuts";
 
 /**
  * Loads the saved ID-based hierarchy into isolated React state.
@@ -15,6 +16,7 @@ import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
  * @returns {{
  *   hierarchyData: object|null,
  *   renderTree: object[],
+ *   pinnedShortcuts: object[],
  *   trash: object[],
  *   noteAssociations: object|null,
  *   noteRenderData: object,
@@ -107,6 +109,11 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
+  const pinnedShortcuts = useMemo(
+    () => buildPinnedHierarchyShortcuts(renderTree),
+    [renderTree]
+  );
+
   const noteRenderData = useMemo(
     () => buildNoteHierarchyRenderData(notes, hierarchyData),
     [notes, hierarchyData]
@@ -135,6 +142,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
   return {
     hierarchyData,
     renderTree,
+    pinnedShortcuts,
     trash,
     noteAssociations,
     noteRenderData,
