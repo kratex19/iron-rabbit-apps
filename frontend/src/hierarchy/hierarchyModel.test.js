@@ -1529,6 +1529,10 @@ describe("Iron Rabbit hierarchy model — moving Levels from Branches into Level
     expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
     expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
     expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+    // Level labels must follow the new ancestry after reparenting.
+    expect(getHierarchyDisplayLabel(next, "destination-level")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "moving-level")).toBe("L2");
+    expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L3");
     expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
     expect(validateHierarchy(next).valid).toBe(true);
     expect(JSON.stringify(state)).toBe(originalSnapshot);
@@ -1557,6 +1561,9 @@ describe("Iron Rabbit hierarchy model — moving Levels from Branches into Main 
     expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
     expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
     expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+    // Moving directly under a Main Category restarts the Level chain at L1.
+    expect(getHierarchyDisplayLabel(next, "moving-level")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L2");
     expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
     expect(validateHierarchy(next).valid).toBe(true);
     expect(JSON.stringify(state)).toBe(originalSnapshot);
