@@ -176,6 +176,66 @@ describe("isolated recursive hierarchy tree", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  test("renders pinned shortcuts separately with their original hierarchy path", () => {
+    const pinnedShortcuts = [
+      {
+        nodeId: "subcategory",
+        type: "SC",
+        name: "Pencils",
+        label: "SC",
+        path: [
+          { id: "main", type: "M", name: "School Supplies", label: "M" },
+          { id: "level", type: "L", name: "Writing", label: "L1" },
+          { id: "subcategory", type: "SC", name: "Pencils", label: "SC" },
+        ],
+      },
+    ];
+
+    act(() => {
+      root.render(
+        <HierarchyTree tree={makeTree()} pinnedShortcuts={pinnedShortcuts} />
+      );
+    });
+
+    const section = container.querySelector('[data-testid="pinned-hierarchy-shortcuts"]');
+    expect(section).not.toBeNull();
+    expect(section.textContent).toContain("Pencils");
+    expect(section.textContent).toContain("M / L1 / SC");
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcut-subcategory"]'))
+      .not.toBeNull();
+  });
+
+  test("opens a pinned shortcut through its permanent node ID callback", () => {
+    const onPinnedShortcutClick = jest.fn();
+    const pinnedShortcuts = [
+      {
+        nodeId: "subcategory",
+        type: "SC",
+        name: "Pencils",
+        label: "SC",
+        path: [{ id: "main", type: "M", label: "M" }, { id: "subcategory", type: "SC", label: "SC" }],
+      },
+    ];
+
+    act(() => {
+      root.render(
+        <HierarchyTree
+          tree={makeTree()}
+          pinnedShortcuts={pinnedShortcuts}
+          onPinnedShortcutClick={onPinnedShortcutClick}
+        />
+      );
+    });
+
+    act(() => {
+      container.querySelector('[data-testid="open-pinned-hierarchy-subcategory"]').click();
+    });
+
+    expect(onPinnedShortcutClick).toHaveBeenCalledTimes(1);
+    expect(onPinnedShortcutClick).toHaveBeenCalledWith("subcategory");
+  });
+
   test("renders an empty tree safely", () => {
     act(() => {
       root.render(<HierarchyTree tree={[]} />);
