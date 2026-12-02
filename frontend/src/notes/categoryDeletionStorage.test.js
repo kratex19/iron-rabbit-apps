@@ -15,14 +15,43 @@ const makeAtomicCategoryMove = (records, onMove = () => {}) => jest.fn(async (id
     category_path: Array.isArray(note.category_path) ? note.category_path.slice() : [],
   };
   onMove(id);
+  const operationTimestamp = updatedAt || "operation-time";
+  Object.defineProperty(previous, "_rollbackTimestamp", {
+    value: {
+      hadUpdatedAt: Object.prototype.hasOwnProperty.call(note, "updated_at"),
+      updatedAt: note.updated_at,
+    },
+    enumerable: false,
+  });
   records.set(id, {
     ...note,
     category: "",
     subcategory: "",
     category_path: [],
-    ...(updatedAt ? { updated_at: updatedAt } : {}),
+    updated_at: operationTimestamp,
   });
   return previous;
+});
+
+const makeAtomicCategoryRollback = (records) => jest.fn(async (id, snapshot, rollbackTimestamp, expectedUpdatedAt) => {
+  const current = records.get(id);
+  if (
+    !current
+    || current.category
+    || current.subcategory
+    || (Array.isArray(current.category_path) && current.category_path.length)
+    || current.updated_at !== (expectedUpdatedAt || "operation-time")
+  ) return false;
+  const restored = {
+    ...current,
+    category: snapshot.category || "",
+    subcategory: snapshot.subcategory || "",
+    category_path: snapshot.category_path.slice(),
+  };
+  if (rollbackTimestamp?.hadUpdatedAt) restored.updated_at = rollbackTimestamp.updatedAt;
+  else delete restored.updated_at;
+  records.set(id, restored);
+  return true;
 });
 
 
@@ -53,6 +82,7 @@ describe("moveStoredNotesToUncategorized", () => {
         return note;
       }),
       moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records, (id) => events.push("atomic:" + id)),
+      restoreNoteCategoryIfUnchanged: makeAtomicCategoryRollback(records),
     };
     const pinSnap = { pinned_subcategory_paths: [{ path: ["Home", "School"], index: 0 }] };
     const cleanupPinnedRefs = jest.fn(async (path) => {
@@ -108,6 +138,7 @@ describe("moveStoredNotesToUncategorized", () => {
       moveNoteToUncategorizedIfCategoryMatches: jest.fn(async () => {
         throw new Error("storage write failed");
       }),
+      restoreNoteCategoryIfUnchanged: jest.fn(),
     };
     const cleanupPinnedRefs = jest.fn();
 
@@ -134,6 +165,7 @@ describe("moveStoredNotesToUncategorized", () => {
       moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records, (id) => {
         if (id === "note-2") throw new Error("second note write failed");
       }),
+      restoreNoteCategoryIfUnchanged: makeAtomicCategoryRollback(records),
     };
     const cleanupPinnedRefs = jest.fn();
 
@@ -163,6 +195,7 @@ describe("moveStoredNotesToUncategorized", () => {
       getNote: jest.fn(async (id) => records.get(id) || null),
       saveNote: jest.fn(async (note) => { records.set(note.id, note); }),
       moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records),
+      restoreNoteCategoryIfUnchanged: makeAtomicCategoryRollback(records),
     };
     const cleanupPinnedRefs = jest.fn(async () => {
       throw new Error("pin settings write failed");
