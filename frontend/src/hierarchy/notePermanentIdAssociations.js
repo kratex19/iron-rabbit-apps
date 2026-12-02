@@ -56,6 +56,7 @@ export function buildNotePermanentIdAssociations(proposal) {
     const approvedType = row.approved_type;
     const legacyNodeId = row.legacy_node_id;
     const path = row.path;
+    const reviewedTargetPath = row.reviewed_target_path;
 
     if (typeof noteId !== "string" || !noteId.trim()) {
       throw new Error("A reviewed association requires a note ID.");
@@ -77,12 +78,18 @@ export function buildNotePermanentIdAssociations(proposal) {
       throw new Error("A reviewed association requires its verified legacy path.");
     }
 
+    if (!Array.isArray(reviewedTargetPath) || reviewedTargetPath.length === 0 ||
+        !reviewedTargetPath.every(segment => typeof segment === "string" && segment.trim())) {
+      throw new Error("A reviewed association requires its verified permanent target path.");
+    }
+
     Object.defineProperty(byNoteId, noteId, {
       value: {
         hierarchy_node_id: hierarchyNodeId,
         approved_type: approvedType,
         legacy_node_id: legacyNodeId,
         reviewed_path: [...path],
+        reviewed_target_path: [...reviewedTargetPath],
         reviewed: true,
       },
       enumerable: true,
@@ -168,15 +175,19 @@ export function validateNotePermanentIdAssociations(
         hierarchyState,
         association.hierarchy_node_id
       );
+      // Older saved associations predate the separate target-path field.
+      // Their reviewed_path remains the compatibility fallback; new records
+      // always keep the legacy note path and permanent target path distinct.
+      const reviewedTargetPath = association.reviewed_target_path ?? association.reviewed_path;
       if (
-        currentTargetPath &&
-        Array.isArray(association.reviewed_path) &&
-        (currentTargetPath.length !== association.reviewed_path.length ||
-          !currentTargetPath.every((segment, index) =>
-            segment === association.reviewed_path[index]
-          ))
+        !Array.isArray(reviewedTargetPath) ||
+        !currentTargetPath ||
+        currentTargetPath.length !== reviewedTargetPath.length ||
+        !currentTargetPath.every((segment, index) =>
+          segment === reviewedTargetPath[index]
+        )
       ) {
-        errors.push(`${prefix} reviewed path does not match the current hierarchy path.`);
+        errors.push(`${prefix} reviewed target path does not match the current hierarchy path.`);
       } else if (!currentTargetPath) {
         errors.push(`${prefix} target hierarchy path cannot be verified.`);
       }
@@ -188,8 +199,8 @@ export function validateNotePermanentIdAssociations(
 
 /**
  * Resolve a note's reviewed hierarchy association without modifying the note.
- * A changed legacy category_path or hierarchy path invalidates the old
- * association until it is reviewed again.
+ * A changed legacy category_path or permanent target hierarchy path invalidates
+ * the old association until it is reviewed again.
  *
  * @returns {object|null} The reviewed association, or null when it is unsafe.
  */
