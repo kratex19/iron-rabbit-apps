@@ -45,6 +45,7 @@ function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlit
           {children.map(child => renderNode(child, {
             isDark,
             onToggle,
+            onTogglePin,
             onTrash,
             onReportGlitch,
             notesByHierarchyNodeId,
@@ -76,7 +77,7 @@ function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlit
 }
 
 /**
- * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTrash?: Function, onReportGlitch?: Function, notesByHierarchyNodeId?: Object<string, Array<object>>}} props
+ * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTogglePin?: Function, onTrash?: Function, onReportGlitch?: Function, notesByHierarchyNodeId?: Object<string, Array<object>>, pinnedShortcuts?: Array<object>, onPinnedShortcutClick?: Function}} props
  * @returns {JSX.Element}
  */
 export default function HierarchyTree({
