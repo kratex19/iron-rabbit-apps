@@ -349,22 +349,36 @@ describe("applyStoredNoteLifecycle", () => {
       }],
     ]);
     const storage = {
-      getNote: jest.fn(async (id) => records.get(id) || null),
+      transitionNoteLifecycleIfCategoryMatches: jest.fn(async (id, path, action) => {
+        const current = records.get(id);
+        const matches = current
+          && path.every((segment, index) => current.category_path[index] === segment);
+        if (!matches || current.archived_at || current.deleted_at) return null;
+        expect(action).toBe("trash");
+        return { archived_at: null, deleted_at: null };
+      }),
       restoreLifecycle: jest.fn(),
     };
-    const transitionNote = jest.fn(async (id) => ({ archived_at: null, deleted_at: null }));
+    const transitionNote = jest.fn();
     const cleanupPinnedRefs = jest.fn(async () => null);
 
     const result = await applyStoredNoteLifecycle({
       storage,
       ids: ["note-moved", "note-stays"],
       path: ["Home", "School"],
+      transitionAction: "trash",
       transitionNote,
       cleanupPinnedRefs,
     });
 
-    expect(transitionNote).toHaveBeenCalledTimes(1);
-    expect(transitionNote).toHaveBeenCalledWith("note-stays");
+    expect(storage.transitionNoteLifecycleIfCategoryMatches).toHaveBeenCalledTimes(2);
+    expect(storage.transitionNoteLifecycleIfCategoryMatches).toHaveBeenNthCalledWith(
+      1, "note-moved", ["Home", "School"], "trash"
+    );
+    expect(storage.transitionNoteLifecycleIfCategoryMatches).toHaveBeenNthCalledWith(
+      2, "note-stays", ["Home", "School"], "trash"
+    );
+    expect(transitionNote).not.toHaveBeenCalled();
     expect(result.undoSnap.has("note-moved")).toBe(false);
     expect(result.undoSnap.has("note-stays")).toBe(true);
     expect(cleanupPinnedRefs).toHaveBeenCalledTimes(1);
@@ -469,6 +483,18 @@ describe("applyStoredNoteLifecycle", () => {
     await expect(applyStoredNoteLifecycle({
       storage: {},
       ids: ["note-1"],
+      transitionNote,
+    })).rejects.toThrow("lifecycle storage adapter");
+    expect(transitionNote).not.toHaveBeenCalled();
+  });
+
+  test("requires the atomic storage operation when a category path is supplied", async () => {
+    const transitionNote = jest.fn();
+    await expect(applyStoredNoteLifecycle({
+      storage: { restoreLifecycle: jest.fn() },
+      ids: ["note-1"],
+      path: ["Home"],
+      transitionAction: "archive",
       transitionNote,
     })).rejects.toThrow("lifecycle storage adapter");
     expect(transitionNote).not.toHaveBeenCalled();
