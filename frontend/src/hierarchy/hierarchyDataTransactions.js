@@ -89,6 +89,42 @@ export function setHierarchyDataAccordionState(record, nodeId, isOpen) {
 }
 
 /**
+ * Persist the pinned state for one permanent-ID hierarchy node.
+ * Pinning is metadata only: it never moves or duplicates the hierarchy node.
+ */
+export function setHierarchyDataPinnedState(record, nodeId, isPinned) {
+  validateHierarchyDataRecord(record);
+
+  const node = getHierarchyNode(record.hierarchy, nodeId);
+  if (!node) {
+    throw new HierarchyDataTransactionError(
+      "The hierarchy item to pin does not exist.",
+      "HIERARCHY_NODE_NOT_FOUND"
+    );
+  }
+  if (typeof isPinned !== "boolean") {
+    throw new HierarchyDataTransactionError(
+      "Pinned state must be true or false.",
+      "INVALID_PINNED_STATE"
+    );
+  }
+
+  const nextRecord = {
+    ...record,
+    hierarchy: updateHierarchyNode(record.hierarchy, nodeId, {
+      pinned: isPinned,
+    }),
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  return {
+    hierarchyData: nextRecord,
+    nodeId,
+    pinned: isPinned,
+  };
+}
+
+/**
  * Trash a permanent-ID subtree and detach its reviewed note associations.
  * All changes are returned together as one complete saved hierarchy record.
  */
