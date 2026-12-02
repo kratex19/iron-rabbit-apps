@@ -369,7 +369,7 @@ export default function SavedHierarchyTree({
                     key={destination.parentId === null ? "__root__" : destination.parentId}
                     value={destination.parentId === null ? "__root__" : destination.parentId}
                   >
-                    {destination.parentLabel} — {destination.parentName}
+                    {destination.parentPath || `${destination.parentLabel} — ${destination.parentName}`}
                   </option>
                 ))}
               </select>
