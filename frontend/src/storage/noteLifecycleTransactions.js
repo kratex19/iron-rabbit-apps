@@ -324,6 +324,9 @@ export const restoreNoteCategoryForUndoInIndexedDb = ({
   if (!snapshot || !Array.isArray(snapshot.category_path) || snapshot.category_path.length === 0) {
     return Promise.reject(new TypeError("A valid category Undo snapshot is required."));
   }
+  if (typeof snapshot._expectedUpdatedAt !== "string" || snapshot._expectedUpdatedAt.length === 0) {
+    return Promise.reject(new TypeError("A category Undo snapshot must include its expected move timestamp."));
+  }
 
   return new Promise((resolve, reject) => {
     let transaction;
@@ -356,6 +359,10 @@ export const restoreNoteCategoryForUndoInIndexedDb = ({
         }
 
         if (currentPath.length > 0 || note.category || note.subcategory) return;
+        // The note must still be in the exact Uncategorized state created by
+        // this move. A later content edit also changes updated_at, so an old
+        // Undo cannot overwrite a newer user action.
+        if (note.updated_at !== snapshot._expectedUpdatedAt) return;
 
         const timestamp = updatedAt();
         store.put({
