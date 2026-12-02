@@ -481,3 +481,70 @@ export const restoreNoteLifecycleIfUnchangedInIndexedDb = ({
     }
   });
 };
+
+
+/**
+ * Apply a settings transformation inside one IndexedDB read/write transaction.
+ * The updater receives the latest stored settings and must return the complete
+ * replacement record. This prevents concurrent settings patches from
+ * overwriting unrelated fields.
+ */
+export const updateSettingsAtomicallyInIndexedDb = ({
+  dbInfo,
+  settingsKey = "app_settings",
+  update,
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB settings store is required."));
+  }
+  if (typeof update !== "function") {
+    return Promise.reject(new TypeError("A settings update function is required."));
+  }
+
+  return new Promise((resolve, reject) => {
+    let transaction;
+    let updatedSettings;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The settings transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.get(settingsKey);
+      request.onsuccess = () => {
+        const current = request.result || {};
+        updatedSettings = update(current);
+        if (!updatedSettings || typeof updatedSettings !== "object" || Array.isArray(updatedSettings)) {
+          transaction.abort();
+          return;
+        }
+        store.put(updatedSettings, settingsKey);
+      };
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(updatedSettings);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error || new Error("Settings update was aborted."));
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction error.
+      }
+      fail(error);
+    }
+  });
+};
