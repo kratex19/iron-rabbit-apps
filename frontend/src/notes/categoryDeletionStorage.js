@@ -34,8 +34,13 @@ export const moveStoredNotesToUncategorized = async ({
   cleanupPinnedRefs,
   updatedAt = new Date().toISOString(),
 }) => {
-  if (!storage || typeof storage.getNote !== "function" || typeof storage.saveNote !== "function") {
-    throw new TypeError("A storage adapter with getNote and saveNote is required");
+  if (
+    !storage
+    || typeof storage.getNote !== "function"
+    || typeof storage.saveNote !== "function"
+    || (path !== undefined && typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function")
+  ) {
+    throw new TypeError("A storage adapter with category move support is required");
   }
   if (typeof cleanupPinnedRefs !== "function") {
     throw new TypeError("A pin-cleanup function is required");
@@ -45,6 +50,15 @@ export const moveStoredNotesToUncategorized = async ({
   const rollbackTimestamps = new Map();
   try {
     for (const id of Array.isArray(ids) ? ids : []) {
+      // With a category scope, storage checks current membership and clears
+      // category fields atomically. Do not split this into getNote/saveNote.
+      if (path !== undefined) {
+        const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(id, path, updatedAt);
+        if (!previous) continue;
+        undoSnap.set(id, previous);
+        continue;
+      }
+
       const previous = await storage.getNote(id);
       if (!previous || !noteIsUnderCategoryPath(previous, path)) continue;
 
