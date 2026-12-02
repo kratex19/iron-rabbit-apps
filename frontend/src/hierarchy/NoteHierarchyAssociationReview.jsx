@@ -77,13 +77,29 @@ export default function NoteHierarchyAssociationReview({
     }
   };
 
-  const proposedNoteIds = session.proposal.results
-    .filter(row => row.association_status === "PERMANENT_ID_LINK_PROPOSED")
-    .map(row => row.note_id);
-  const duplicateProposedNoteIds = proposedNoteIds.filter(
-    (noteId, index) => proposedNoteIds.indexOf(noteId) !== index
+  const proposedRows = session.proposal.results.filter(
+    row => row.association_status === "PERMANENT_ID_LINK_PROPOSED"
   );
-  const hasDuplicateProposedNoteIds = duplicateProposedNoteIds.length > 0;
+  const proposedIdCounts = proposedRows.reduce((counts, row) => {
+    const noteId = row.note_id;
+    if (typeof noteId === "string" && noteId.trim()) {
+      counts[noteId] = (counts[noteId] || 0) + 1;
+    }
+    return counts;
+  }, {});
+  const duplicateProposedNoteIds = Object.keys(proposedIdCounts)
+    .filter(noteId => proposedIdCounts[noteId] > 1);
+  const duplicateProposedNoteCount = duplicateProposedNoteIds.reduce(
+    (count, noteId) => count + proposedIdCounts[noteId],
+    0
+  );
+  const missingProposedNoteIdCount = proposedRows.filter(
+    row => typeof row.note_id !== "string" || !row.note_id.trim()
+  ).length;
+  const hasUnsafeProposedNoteIds =
+    duplicateProposedNoteIds.length > 0 || missingProposedNoteIdCount > 0;
+  const blockedProposedNoteCount =
+    duplicateProposedNoteCount + missingProposedNoteIdCount;
 
   const targetLabel = target => `${target.name} — ${target.type} [${target.id}]`;
 
@@ -197,9 +213,9 @@ export default function NoteHierarchyAssociationReview({
         </div>
       )}
 
-      {hasDuplicateProposedNoteIds && (
+      {hasUnsafeProposedNoteIds && (
         <p role="alert" className="mt-3 text-sm" data-testid="duplicate-proposed-note-ids">
-          Some notes have duplicate permanent note IDs. Resolve those duplicates before saving any reviewed links.
+          Some proposed notes have missing or duplicate permanent IDs. Resolve those records before saving any reviewed links.
         </p>
       )}
       {error && <p role="alert" className="mt-3 text-sm">{error}</p>}
@@ -209,14 +225,14 @@ export default function NoteHierarchyAssociationReview({
         <button
           type="button"
           onClick={handleSave}
-          disabled={saving || hasDuplicateProposedNoteIds || !session.proposal.hierarchy_valid || session.proposal.proposed_link_count === 0}
+          disabled={saving || hasUnsafeProposedNoteIds || !session.proposal.hierarchy_valid || session.proposal.proposed_link_count === 0}
           className="rounded-md border border-current/20 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           data-testid="save-reviewed-note-associations"
         >
           {saving ? "Saving…" : `Save ${session.proposal.proposed_link_count} reviewed link(s)`}
         </button>
         <span className="text-xs opacity-70">
-          {session.proposal.unresolved_count} unresolved note(s) remain untouched.
+          {session.proposal.unresolved_count} unresolved note(s) remain untouched. {blockedProposedNoteCount > 0 ? `${blockedProposedNoteCount} proposed note(s) blocked by missing or duplicate IDs.` : ""}
         </span>
       </div>
     </section>
