@@ -77,6 +77,45 @@ function makeRecord({ withAssociations = true } = {}) {
 }
 
 describe("atomic permanent-ID hierarchy data transactions", () => {
+
+  test("Trash and Undo keep legacy note paths separate from renamed permanent targets", () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Career",
+      id: "career",
+    });
+    const association = {
+      hierarchy_node_id: "career",
+      approved_type: T.MAIN,
+      legacy_node_id: "legacy-work",
+      reviewed_path: ["Work"],
+      reviewed_target_path: ["Career"],
+      reviewed: true,
+    };
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: { "legacy-work-note": association },
+      },
+    };
+
+    const trashed = trashHierarchyDataNode(record, "career");
+    expect(trashed.trashEntry.note_associations.by_note_id["legacy-work-note"])
+      .toEqual(association);
+    expect(trashed.hierarchyData.note_associations.by_note_id).toEqual({});
+
+    const restored = restoreHierarchyDataTrashEntry(trashed.hierarchyData, 0);
+    expect(restored.hierarchyData.note_associations.by_note_id["legacy-work-note"])
+      .toEqual(association);
+    expect(restored.hierarchyData.trash).toEqual([]);
+    expect(restored.hierarchyData.hierarchy.nodes.career.name).toBe("Career");
+    expect(restored.restoredNoteIds).toEqual(["legacy-work-note"]);
+  });
+
   test("updates accordion state by permanent ID only for Main Categories and Subcategories", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
