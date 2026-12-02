@@ -166,6 +166,45 @@ describe("moveStoredNotesToUncategorized", () => {
 });
 
 
+
+  test("skips notes that moved outside the target path before Uncategorized is applied", async () => {
+    const movedElsewhere = {
+      id: "note-moved",
+      category: "Work",
+      subcategory: "Office",
+      category_path: ["Work", "Office"],
+    };
+    const stillUnderTarget = {
+      id: "note-stays",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    };
+    const records = new Map([
+      [movedElsewhere.id, movedElsewhere],
+      [stillUnderTarget.id, stillUnderTarget],
+    ]);
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      saveNote: jest.fn(async (note) => records.set(note.id, note)),
+    };
+    const cleanupPinnedRefs = jest.fn(async () => null);
+
+    const result = await moveStoredNotesToUncategorized({
+      storage,
+      ids: ["note-moved", "note-stays"],
+      path: ["Home", "School"],
+      cleanupPinnedRefs,
+      updatedAt: "2026-12-02T12:00:00.000Z",
+    });
+
+    expect(records.get("note-moved")).toEqual(movedElsewhere);
+    expect(records.get("note-stays").category_path).toEqual([]);
+    expect(result.undoSnap.has("note-moved")).toBe(false);
+    expect(result.undoSnap.has("note-stays")).toBe(true);
+    expect(cleanupPinnedRefs).toHaveBeenCalledWith(["Home", "School"]);
+  });
+
 describe("restoreStoredNoteCategories", () => {
   test("restores hierarchy while preserving current note content and unrelated edits", async () => {
     const records = new Map([["note-1", {
@@ -295,6 +334,44 @@ describe("restoreStoredNoteCategories", () => {
 
 
 describe("applyStoredNoteLifecycle", () => {
+
+  test("revalidates category membership before Archive or Trash transitions", async () => {
+    const records = new Map([
+      ["note-moved", {
+        id: "note-moved",
+        category: "Work",
+        subcategory: "Office",
+        category_path: ["Work", "Office"],
+      }],
+      ["note-stays", {
+        id: "note-stays",
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School", "Art"],
+      }],
+    ]);
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      restoreLifecycle: jest.fn(),
+    };
+    const transitionNote = jest.fn(async (id) => ({ archived_at: null, deleted_at: null }));
+    const cleanupPinnedRefs = jest.fn(async () => null);
+
+    const result = await applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-moved", "note-stays"],
+      path: ["Home", "School"],
+      transitionNote,
+      cleanupPinnedRefs,
+    });
+
+    expect(transitionNote).toHaveBeenCalledTimes(1);
+    expect(transitionNote).toHaveBeenCalledWith("note-stays");
+    expect(result.undoSnap.has("note-moved")).toBe(false);
+    expect(result.undoSnap.has("note-stays")).toBe(true);
+    expect(cleanupPinnedRefs).toHaveBeenCalledTimes(1);
+  });
+
   test("captures lifecycle snapshots and pin cleanup after every note transition", async () => {
     const events = [];
     const storage = {
