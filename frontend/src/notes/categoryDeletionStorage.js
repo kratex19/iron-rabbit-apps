@@ -5,6 +5,12 @@
  * The caller supplies the storage adapter and pin-cleanup operation; this
  * module does not own UI state, notifications, or navigation.
  */
+import {
+  captureNoteCategorySnapshot,
+  moveNoteToUncategorized,
+  restoreNoteCategorySnapshot,
+} from "./categoryDeletionHelpers";
+
 const normalizeCategoryPath = (path) =>
   (Array.isArray(path) ? path : [])
     .map((segment) => String(segment || "").trim())
@@ -20,12 +26,6 @@ const noteIsUnderCategoryPath = (note, targetPath) => {
   return current.length >= target.length
     && target.every((segment, index) => current[index] === segment);
 };
-
-import {
-  captureNoteCategorySnapshot,
-  moveNoteToUncategorized,
-  restoreNoteCategorySnapshot,
-} from "./categoryDeletionHelpers";
 
 export const moveStoredNotesToUncategorized = async ({
   storage,
