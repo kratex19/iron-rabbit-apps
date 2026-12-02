@@ -57,6 +57,7 @@ describe("read-only permanent note ID association proposal", () => {
           path: ["Work"],
           legacy_node_id: "legacy-work",
           status: "MATCHED",
+          note_updated_at: "2026-12-02T12:00:00.000Z",
         },
         {
           note_id: "project-note",
@@ -89,6 +90,7 @@ describe("read-only permanent note ID association proposal", () => {
       ["Work"],
       ["Work", "Projects"],
     ]);
+    expect(report.results[0].note_updated_at).toBe("2026-12-02T12:00:00.000Z");
     expect(report.results.every(item =>
       item.association_status === "PERMANENT_ID_LINK_PROPOSED"
     )).toBe(true);
