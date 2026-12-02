@@ -142,14 +142,14 @@ describe("permanent-ID hierarchy move destinations", () => {
   });
 
   test("offers before-sibling and end positions without including the moving item", () => {
-    const state = makeHierarchy();
+    let state = makeHierarchy();
+    state = add(state, T.LEVEL, "Math", "sc", "math");
     const destination = getHierarchyMoveDestinations(state, "level")
       .find(item => item.parentId === "sc");
 
     expect(destination.positionOptions).toEqual([
-      { position: 0, label: "Before SL1 — Lead Types" },
-      { position: 1, label: "Before BR — Special Projects" },
-      { position: 2, label: "At end" },
+      { position: 0, label: "Before L1 — Math" },
+      { position: 1, label: "At end" },
     ]);
     expect(destination.positionOptions.some(option =>
       option.label.includes("Pencils")
