@@ -104,7 +104,10 @@ export function buildNoteHierarchyAssociationReview({
       legacy_status: node.status,
       note_count: node.note_count,
       review_required: node.status !== "CONFIDENT_M",
-      reviewer_selection: reviewedNodeIdMap?.[node.legacy_node_id] ?? null,
+      reviewer_selection: reviewedNodeIdMap &&
+        Object.prototype.hasOwnProperty.call(reviewedNodeIdMap, node.legacy_node_id)
+        ? reviewedNodeIdMap[node.legacy_node_id]
+        : null,
       available_targets: hierarchyTargets,
     }));
 
