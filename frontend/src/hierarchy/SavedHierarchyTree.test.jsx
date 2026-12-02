@@ -108,7 +108,7 @@ describe("SavedHierarchyTree", () => {
   });
 
   test("renders reviewed notes under their exact permanent IDs and keeps unresolved notes separate", async () => {
-    const record = makeRecord();
+    let record = makeRecord();
     record.note_associations = {
       version: 1,
       by_note_id: {
@@ -142,7 +142,25 @@ describe("SavedHierarchyTree", () => {
       { id: "duplicate-id", title: "Duplicate one", category_path: ["School Supplies"] },
       { id: "duplicate-id", title: "Duplicate two", category_path: ["School Supplies"] },
     ];
-    const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };
+    const storage = {
+      getHierarchyData: jest.fn(async () => record),
+      setSavedHierarchyAccordionState: jest.fn(async (nodeId, isOpen) => {
+        record = {
+          ...record,
+          hierarchy: {
+            ...record.hierarchy,
+            nodes: {
+              ...record.hierarchy.nodes,
+              [nodeId]: {
+                ...record.hierarchy.nodes[nodeId],
+                accordion_open: isOpen,
+              },
+            },
+          },
+        };
+        return { hierarchyData: record };
+      }),
+    };
 
     await act(async () => {
       root.render(<SavedHierarchyTree storage={storage} notes={notes} />);
