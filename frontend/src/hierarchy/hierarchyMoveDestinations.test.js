@@ -66,13 +66,6 @@ describe("permanent-ID hierarchy move destinations", () => {
       childCount: 0,
       appendPosition: 0,
       isCurrentParent: true,
-    });
-    expect(current).toMatchObject({
-      parentName: "School Supplies",
-      parentType: T.MAIN,
-      childCount: 0,
-      appendPosition: 0,
-      isCurrentParent: true,
       positionOptions: [{ position: 0, label: "At end" }],
     });
     expect(other).toMatchObject({
