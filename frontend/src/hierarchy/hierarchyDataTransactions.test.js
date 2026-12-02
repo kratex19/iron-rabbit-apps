@@ -118,6 +118,53 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(restored.restoredNoteIds).toEqual(["legacy-work-note"]);
   });
 
+  test("Undo refreshes trashed note target paths when the original parent moved", () => {
+    let record = makeRecord();
+
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Projects",
+      parentId: "personal",
+      id: "projects",
+    });
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.SUBLEVEL,
+      name: "Nested",
+      parentId: "projects",
+      id: "nested",
+    });
+
+    const trashed = trashHierarchyDataNode(record, "writing");
+    const movedParent = moveHierarchyDataNode(
+      trashed.hierarchyData,
+      "main",
+      "nested",
+      0
+    );
+
+    const restored = restoreHierarchyDataTrashEntry(
+      movedParent.hierarchyData,
+      0
+    );
+    const association =
+      restored.hierarchyData.note_associations.by_note_id["note-writing"];
+
+    expect(restored.hierarchyData.hierarchy.nodes.writing.parent_id).toBe("main");
+    expect(restored.hierarchyData.hierarchy.nodes.main.parent_id).toBe("nested");
+    expect(association).toMatchObject({
+      hierarchy_node_id: "writing",
+      reviewed_path: ["School Supplies", "Writing"],
+      reviewed_target_path: [
+        "Personal",
+        "Projects",
+        "Nested",
+        "School Supplies",
+        "Writing",
+      ],
+    });
+    expect(restored.hierarchyData.trash).toEqual([]);
+  });
+
   test("updates accordion state by permanent ID only for Main Categories and Subcategories", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
