@@ -49,6 +49,8 @@ export default function SavedHierarchyTree({
     setAccordionOpen,
     trashNode,
     restoreTrashEntry,
+    saveReviewedAssociations,
+    hierarchyData,
   } = useSavedHierarchyRenderData(storage, notes);
   const [actionError, setActionError] = useState(null);
   const [pendingTrashNodeId, setPendingTrashNodeId] = useState(null);
