@@ -32,6 +32,7 @@ function makeTransactionalStorage(initialRecord, overrides = {}) {
       return result;
     }),
     getRecord: () => record,
+    setRecord: nextRecord => { record = nextRecord; },
     ...overrides,
   };
 }
@@ -994,7 +995,20 @@ describe("SavedHierarchyTree", () => {
     expect(container.querySelector('[data-testid="hierarchy-move-destination"]'))
       .not.toBeNull();
 
-    storage.getRecord().hierarchy.nodes.writing.pinned = true;
+    const currentRecord = storage.getRecord();
+    storage.setRecord({
+      ...currentRecord,
+      hierarchy: {
+        ...currentRecord.hierarchy,
+        nodes: {
+          ...currentRecord.hierarchy.nodes,
+          writing: {
+            ...currentRecord.hierarchy.nodes.writing,
+            pinned: true,
+          },
+        },
+      },
+    });
     await act(async () => {
       window.dispatchEvent(new Event("ir:hierarchy-data-changed"));
       await Promise.resolve();
