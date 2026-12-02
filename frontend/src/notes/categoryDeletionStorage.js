@@ -55,7 +55,14 @@ export const moveStoredNotesToUncategorized = async ({
       if (path !== undefined) {
         const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(id, path, updatedAt);
         if (!previous) continue;
-        undoSnap.set(id, previous);
+        undoSnap.set(id, {
+          category: previous.category || "",
+          subcategory: previous.subcategory || "",
+          category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
+        });
+        if (previous._rollbackTimestamp) {
+          rollbackTimestamps.set(id, previous._rollbackTimestamp);
+        }
         continue;
       }
 
