@@ -12,7 +12,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
 } from "./hierarchyDataTransactions";
-import { loadHierarchyRenderData } from "./hierarchyDataLoader";
+import { loadHierarchyRenderData, validateSavedHierarchyDataRecord } from "./hierarchyDataLoader";
 
 function makeRecord({ withAssociations = true } = {}) {
   let hierarchy = createEmptyHierarchy();
@@ -716,6 +716,69 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
 
     expect(result.savedNoteIds).toEqual([]);
     expect(result.hierarchyData.note_associations).toEqual(originalAssociations);
+  });
+
+
+  test("supports repeated Trash and Undo cycles without duplicating permanent IDs", () => {
+    const firstTrash = trashHierarchyDataNode(makeRecord(), "writing");
+    expect(validateSavedHierarchyDataRecord(firstTrash.hierarchyData).valid).toBe(true);
+
+    const firstUndo = restoreHierarchyDataTrashEntry(firstTrash.hierarchyData, 0);
+    expect(firstUndo.hierarchyData.hierarchy.nodes.writing.id).toBe("writing");
+    expect(firstUndo.hierarchyData.trash).toEqual([]);
+
+    const secondTrash = trashHierarchyDataNode(firstUndo.hierarchyData, "writing");
+    expect(secondTrash.hierarchyData.trash).toHaveLength(1);
+    expect(Object.keys(secondTrash.hierarchyData.trash[0].nodes).sort())
+      .toEqual(["pencils", "writing"]);
+    expect(validateSavedHierarchyDataRecord(secondTrash.hierarchyData).valid)
+      .toBe(true);
+
+    const secondUndo = restoreHierarchyDataTrashEntry(secondTrash.hierarchyData, 0);
+    expect(secondUndo.hierarchyData.hierarchy.nodes.writing.id).toBe("writing");
+    expect(secondUndo.hierarchyData.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(secondUndo.hierarchyData.trash).toEqual([]);
+    expect(validateSavedHierarchyDataRecord(secondUndo.hierarchyData).valid)
+      .toBe(true);
+  });
+
+  test("rejects an active node reusing an ID still held by a Trash entry", () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "writing");
+    const reusedHierarchy = addHierarchyNode(trashed.hierarchyData.hierarchy, {
+      type: T.LEVEL,
+      name: "Replacement",
+      parentId: "main",
+      id: "writing",
+    });
+    const conflictingRecord = {
+      ...trashed.hierarchyData,
+      hierarchy: reusedHierarchy,
+    };
+
+    expect(validateSavedHierarchyDataRecord(conflictingRecord).valid).toBe(false);
+    expect(() => trashHierarchyDataNode(conflictingRecord, "personal"))
+      .toThrow(HierarchyDataTransactionError);
+    expect(conflictingRecord.hierarchy.nodes.writing.name).toBe("Replacement");
+    expect(conflictingRecord.trash).toHaveLength(1);
+  });
+
+  test("rejects overlapping permanent IDs across separate Trash entries", () => {
+    const trashed = trashHierarchyDataNode(makeRecord(), "writing");
+    const overlappingRecord = {
+      ...trashed.hierarchyData,
+      trash: [
+        ...trashed.hierarchyData.trash,
+        {
+          ...trashed.hierarchyData.trash[0],
+          trashed_at: "2026-12-02T00:00:00.000Z",
+        },
+      ],
+    };
+
+    expect(validateSavedHierarchyDataRecord(overlappingRecord).valid).toBe(false);
+    expect(() => restoreHierarchyDataTrashEntry(overlappingRecord, 0))
+      .toThrow(HierarchyDataTransactionError);
+    expect(overlappingRecord.trash).toHaveLength(2);
   });
 
 });
