@@ -46,6 +46,7 @@ function renderNode(node, { isDark, onToggle, onTrash, onReportGlitch, notesByHi
             onToggle,
             onTrash,
             onReportGlitch,
+            notesByHierarchyNodeId,
           }))}
         </ul>
       )}
