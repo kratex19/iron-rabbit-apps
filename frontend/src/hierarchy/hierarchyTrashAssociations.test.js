@@ -185,4 +185,42 @@ describe("reversible note associations for hierarchy Trash", () => {
       makeTrashEntry()
     )).toThrow("Hierarchy Trash entry has no valid association snapshot.");
   });
+
+  test("preserves distinct legacy and permanent target paths through Trash and Undo", () => {
+    const careerAssociation = {
+      hierarchy_node_id: "career",
+      approved_type: "M",
+      legacy_node_id: "legacy-work",
+      reviewed_path: ["Work"],
+      reviewed_target_path: ["Career"],
+      reviewed: true,
+    };
+    const associations = {
+      version: 1,
+      by_note_id: { "note-work": careerAssociation },
+    };
+    const trashEntry = {
+      root_id: "career",
+      original_parent_id: null,
+      original_position: 0,
+      nodes: {
+        career: { id: "career", type: "M", name: "Career", children_ids: [] },
+      },
+      trashed_at: "2026-12-02T12:00:00.000Z",
+    };
+
+    const detached = detachAssociationsForHierarchyTrash(associations, trashEntry);
+    expect(detached.trashEntry.note_associations.by_note_id["note-work"])
+      .toEqual(careerAssociation);
+    expect(detached.associations.by_note_id).toEqual({});
+
+    const restored = restoreAssociationsFromHierarchyTrash(
+      detached.associations,
+      detached.trashEntry
+    );
+    expect(restored.associations.by_note_id["note-work"]).toEqual(careerAssociation);
+    expect(restored.restoredNoteIds).toEqual(["note-work"]);
+    expect(restored.conflicts).toEqual([]);
+  });
+
 });
