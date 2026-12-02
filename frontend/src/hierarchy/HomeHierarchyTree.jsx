@@ -46,7 +46,7 @@ function HomeHierarchyNode({
       data-testid={`home-hierarchy-node-${node.id}`}
       data-hierarchy-node-id={node.id}
       data-hierarchy-node-type={node.type}
-      style={{ marginInlineStart: node.depth > 0 ? `${node.depth}rem` : undefined }}
+      style={{ marginInlineStart: node.depth > 0 ? "1rem" : undefined }}
     >
       <HierarchyRow
         node={{ ...node, accordion_open: isOpen }}
