@@ -601,9 +601,8 @@ export const StorageService = {
       await notesStore.clear();
       await templatesStore.clear();
       await filesStore.clear();
-      // Older backups have no hierarchy_data field; leave any newer hierarchy
-      // untouched rather than silently replacing it with an empty tree.
-      if (hasHierarchyData) await hierarchyStore.clear();
+      // Do not clear the hierarchy here. A validated incoming record replaces
+      // it below in one write, so an interrupted restore cannot erase the local tree.
     }
 
     // Restore attachments (base64 → Blob)
