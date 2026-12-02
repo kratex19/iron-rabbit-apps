@@ -101,7 +101,7 @@ export default function NoteHierarchyAssociationReview({
   const blockedProposedNoteCount =
     duplicateProposedNoteCount + missingProposedNoteIdCount;
 
-  const targetLabel = target => `${target.name} — ${target.type} [${target.id}]`;
+  const targetLabel = target => `${(target.path || [target.name]).join(" / ")} — ${target.type} [${target.id}]`;
 
   return (
     <section
