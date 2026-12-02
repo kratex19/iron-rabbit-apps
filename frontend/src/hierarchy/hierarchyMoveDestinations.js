@@ -36,8 +36,18 @@ export function getHierarchyMoveDestinations(state, nodeId) {
       const parent = parentId == null
         ? null
         : getHierarchyNode(state, parentId);
-      const destinationChildrenCount = children.length -
-        (movingNode.parent_id === parentId ? 1 : 0);
+      const destinationSiblings = children.filter(child =>
+        child.id !== nodeId
+      );
+      const positionOptions = destinationSiblings.map((sibling, index) => ({
+        position: index,
+        label: `Before ${getHierarchyDisplayLabel(state, sibling.id)} — ${sibling.name}`,
+      }));
+      positionOptions.push({
+        position: destinationSiblings.length,
+        label: "At end",
+      });
+      const destinationChildrenCount = destinationSiblings.length;
 
       destinations.push({
         parentId,
@@ -48,6 +58,7 @@ export function getHierarchyMoveDestinations(state, nodeId) {
           : "Top level",
         childCount: destinationChildrenCount,
         appendPosition: destinationChildrenCount,
+        positionOptions,
         isCurrentParent: movingNode.parent_id === parentId,
       });
     } catch {
