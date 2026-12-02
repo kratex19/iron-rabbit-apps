@@ -329,6 +329,39 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(incoming);
   });
 
+  test("rejects an invalid replacement hierarchy before clearing the existing saved hierarchy", async () => {
+    let existingHierarchy = createEmptyHierarchy();
+    existingHierarchy = addHierarchyNode(existingHierarchy, {
+      type: T.MAIN,
+      name: "Protected Local Category",
+      id: "protected-local",
+    });
+    const existing = {
+      version: 1,
+      hierarchy: existingHierarchy,
+      trash: [],
+    };
+    await StorageService.saveHierarchyData(existing);
+
+    const invalidIncoming = {
+      ...existing,
+      hierarchy: null,
+      trash: [null],
+    };
+
+    await expect(StorageService.importAllData({
+      app: "Iron Rabbit",
+      data: {
+        notes: [],
+        templates: [],
+        files: {},
+        hierarchy_data: invalidIncoming,
+      },
+    }, "replace")).rejects.toThrow(/invalid hierarchy/i);
+
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(existing);
+  });
+
   test("backup and replace restore preserve reviewed note associations", async () => {
     const record = {
       version: 1,
