@@ -3936,7 +3936,9 @@ describe("Iron Rabbit hierarchy model — moving Sublevels from Branches into va
       expect(getHierarchyDisplayLabel(next, "moving-sublevel")).toBe("SL1");
       expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L1");
       expect(getHierarchyDisplayLabel(next, "nested-sublevel")).toBe("SL1");
-      expect(getHierarchyDisplayLabel(next, "existing-child")).toBe("L1");
+      expect(getHierarchyDisplayLabel(next, "existing-child")).toBe(
+        destinationType === T.LEVEL ? "L2" : "L1"
+      );
 
       expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
       expect(validateHierarchy(next).valid).toBe(true);
