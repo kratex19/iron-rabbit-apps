@@ -138,7 +138,13 @@ export function restoreAssociationsFromHierarchyTrash(
         return;
       }
       Object.defineProperty(restored, noteId, {
-        value: { ...association, reviewed_path: [...association.reviewed_path] },
+        value: {
+          ...association,
+          reviewed_path: [...association.reviewed_path],
+          ...(Array.isArray(association.reviewed_target_path)
+            ? { reviewed_target_path: [...association.reviewed_target_path] }
+            : {}),
+        },
         enumerable: true,
         configurable: true,
         writable: true,
