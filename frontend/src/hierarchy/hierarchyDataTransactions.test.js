@@ -331,10 +331,6 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       results: [],
     };
 
-    expect(() => saveReviewedNoteHierarchyAssociations(record, {
-      ...proposal,
-      storage_written: true,
-    })).toMatchObject;
     try {
       saveReviewedNoteHierarchyAssociations(record, {
         ...proposal,
