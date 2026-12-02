@@ -4065,3 +4065,27 @@ describe("Iron Rabbit hierarchy model — moving Sublevels from Levels into hier
     });
   });
 });
+
+
+describe("Iron Rabbit hierarchy model — pinned subtree movement", () => {
+  test("moving a pinned Subcategory preserves its ID, pin state, and descendants", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Source", null, "source");
+    state = add(state, T.MAIN, "Destination", null, "destination");
+    state = add(state, T.SUBCATEGORY, "Pinned SC", "source", "pinned-sc");
+    state = add(state, T.LEVEL, "Nested Level", "pinned-sc", "nested-level");
+    state = updateHierarchyNode(state, "pinned-sc", { pinned: true });
+
+    const moved = moveHierarchyNode(state, "pinned-sc", "destination", 0);
+
+    expect(moved.nodes["pinned-sc"].id).toBe("pinned-sc");
+    expect(moved.nodes["pinned-sc"].pinned).toBe(true);
+    expect(moved.nodes["pinned-sc"].parent_id).toBe("destination");
+    expect(moved.nodes["pinned-sc"].children_ids).toEqual(["nested-level"]);
+    expect(moved.nodes["nested-level"].parent_id).toBe("pinned-sc");
+    expect(moved.nodes["nested-level"].id).toBe("nested-level");
+    expect(state.nodes["pinned-sc"].parent_id).toBe("source");
+    expect(state.nodes["pinned-sc"].pinned).toBe(true);
+    expect(validateHierarchy(moved).valid).toBe(true);
+  });
+});
