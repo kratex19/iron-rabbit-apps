@@ -901,7 +901,7 @@ describe("SavedHierarchyTree", () => {
 
     expect(storage.moveSavedHierarchyNode).not.toHaveBeenCalled();
     expect(storage.getRecord().hierarchy.nodes.writing.parent_id).toBe(originalParentId);
-    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value).toBe("");
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]')).toBeNull();
     expect(container.querySelector('[data-testid="hierarchy-move-panel"]')).toBeNull();
   });
 
@@ -1190,7 +1190,8 @@ describe("SavedHierarchyTree", () => {
       JSON.stringify(record.hierarchy)
     );
     expect(storage.getRecord().hierarchy.nodes.writing.parent_id).toBe("personal");
-    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value).toBe("");
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]')).toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-move-panel"]')).toBeNull();
   });
 
 
