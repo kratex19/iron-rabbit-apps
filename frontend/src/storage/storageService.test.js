@@ -55,6 +55,26 @@ describe("atomic category-scoped note lifecycle storage", () => {
     }
   });
 
+  test("atomic category Undo fails closed on the configured fallback driver", async () => {
+    const note = {
+      id: "note-undo-fallback",
+      title: "Do not change this note",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "after-move",
+    };
+    await StorageService.saveNote(note);
+
+    await expect(StorageService.restoreNoteCategoryForUndo(
+      note.id,
+      { category: "Home", subcategory: "School", category_path: ["Home", "School"] },
+      "undo-time",
+    )).rejects.toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
+
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
+  });
+
   test("conditional category rollback fails closed on the configured fallback driver", async () => {
     const note = {
       id: "note-rollback-fallback",
