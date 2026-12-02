@@ -975,11 +975,25 @@ export const StorageService = {
    * Move a permanent-ID hierarchy subtree and persist the complete record.
    * The transaction preserves node IDs and reviewed note associations.
    */
-  async moveSavedHierarchyNode(nodeId, newParentId, position) {
+  async moveSavedHierarchyNode(
+    nodeId,
+    newParentId,
+    position,
+    expectedHierarchySnapshot
+  ) {
     return runHierarchyMutation(async () => {
       const current = await this.getHierarchyData();
       if (current == null) {
         throw new Error("No saved hierarchy data is available.");
+      }
+      if (
+        expectedHierarchySnapshot !== undefined &&
+        (typeof expectedHierarchySnapshot !== "string" ||
+          JSON.stringify(current.hierarchy) !== expectedHierarchySnapshot)
+      ) {
+        throw new Error(
+          "The hierarchy changed before this move could be saved. Review the current hierarchy and try again."
+        );
       }
       const result = moveHierarchyDataNode(
         current,
