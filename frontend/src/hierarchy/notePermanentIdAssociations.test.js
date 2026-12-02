@@ -35,6 +35,7 @@ const proposal = {
       legacy_node_id: "legacy-work",
       proposed_hierarchy_node_id: "permanent-work",
       approved_type: "M",
+      reviewed_target_path: ["Work"],
       association_status: "PERMANENT_ID_LINK_PROPOSED",
     },
     {
@@ -43,6 +44,7 @@ const proposal = {
       legacy_node_id: "legacy-projects",
       proposed_hierarchy_node_id: "permanent-projects",
       approved_type: "SC",
+      reviewed_target_path: ["Work", "Projects"],
       association_status: "PERMANENT_ID_LINK_PROPOSED",
     },
     {
@@ -88,6 +90,7 @@ describe("reviewed note permanent-ID association record", () => {
           approved_type: "M",
           legacy_node_id: "legacy-work",
           reviewed_path: ["Work"],
+          reviewed_target_path: ["Work"],
           reviewed: true,
         },
         "note-projects": {
@@ -95,6 +98,7 @@ describe("reviewed note permanent-ID association record", () => {
           approved_type: "SC",
           legacy_node_id: "legacy-projects",
           reviewed_path: ["Work", "Projects"],
+          reviewed_target_path: ["Work", "Projects"],
           reviewed: true,
         },
       },
@@ -225,6 +229,7 @@ describe("reviewed note permanent-ID association record", () => {
           approved_type: "M",
           legacy_node_id: "legacy-work",
           reviewed_path: ["Work"],
+          reviewed_target_path: ["Work"],
           reviewed: true,
         },
       },
@@ -269,6 +274,37 @@ describe("reviewed note permanent-ID association record", () => {
     expect(notes).toEqual(originalNotes);
   });
 
+  test("allows a legacy note path to map to a differently named permanent target", () => {
+    const hierarchy = createEmptyHierarchy();
+    const renamedHierarchy = addHierarchyNode(hierarchy, {
+      type: "M",
+      name: "Career",
+      id: "permanent-career",
+    });
+    const mappedProposal = {
+      results: [{
+        note_id: "legacy-work-note",
+        path: ["Work"],
+        legacy_node_id: "legacy-work",
+        proposed_hierarchy_node_id: "permanent-career",
+        approved_type: "M",
+        reviewed_target_path: ["Career"],
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+    const record = buildNotePermanentIdAssociations(mappedProposal);
+    const note = { id: "legacy-work-note", category_path: ["Work"] };
+
+    expect(validateNotePermanentIdAssociations(record, renamedHierarchy))
+      .toEqual({ valid: true, errors: [] });
+    expect(getReviewedNoteHierarchyAssociation(note, record, renamedHierarchy))
+      .toBe(record.by_note_id["legacy-work-note"]);
+    expect(record.by_note_id["legacy-work-note"]).toMatchObject({
+      reviewed_path: ["Work"],
+      reviewed_target_path: ["Career"],
+    });
+  });
+
   test("does not resolve an association after a note's legacy path changes", () => {
     const hierarchy = makeHierarchy();
     const record = buildNotePermanentIdAssociations(proposal);
@@ -308,7 +344,7 @@ describe("reviewed note permanent-ID association record", () => {
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContain(
-      "Association for note note-work: reviewed path does not match the current hierarchy path."
+      "Association for note note-work: reviewed target path does not match or cannot be verified against the current hierarchy path."
     );
     expect(getReviewedNoteHierarchyAssociation(
       { id: "note-work", category_path: ["Work"] },
