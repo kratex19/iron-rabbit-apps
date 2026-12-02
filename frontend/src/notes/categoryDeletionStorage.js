@@ -30,7 +30,7 @@ export const moveStoredNotesToUncategorized = async ({
   try {
     for (const id of Array.isArray(ids) ? ids : []) {
       const previous = await storage.getNote(id);
-      if (!previous) continue;
+      if (!previous || !noteIsUnderCategoryPath(previous, path)) continue;
 
       undoSnap.set(id, captureNoteCategorySnapshot(previous));
       rollbackTimestamps.set(id, {
@@ -103,11 +103,13 @@ export const applyStoredNoteLifecycle = async ({
   ids,
   transitionNote,
   cleanupPinnedRefs,
+  path,
 }) => {
   if (
     !storage
     || typeof storage.restoreLifecycle !== "function"
     || typeof transitionNote !== "function"
+    || (path !== undefined && typeof storage.getNote !== "function")
   ) {
     throw new TypeError("A lifecycle storage adapter and transition function are required");
   }
@@ -118,6 +120,15 @@ export const applyStoredNoteLifecycle = async ({
   const undoSnap = new Map();
   try {
     for (const id of Array.isArray(ids) ? ids : []) {
+      if (path !== undefined) {
+        const current = await storage.getNote(id);
+        if (
+          !current
+          || current.archived_at
+          || current.deleted_at
+          || !noteIsUnderCategoryPath(current, path)
+        ) continue;
+      }
       const previous = await transitionNote(id);
       if (previous) undoSnap.set(id, previous);
     }
