@@ -9,6 +9,7 @@ import {
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
 } from '../hierarchy/hierarchyDataTransactions';
+import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -581,6 +582,17 @@ export const StorageService = {
     const { notes = [], settings, templates = [], files = {}, preset_title_overrides } = backupData.data;
     const hasHierarchyData = Object.prototype.hasOwnProperty.call(backupData.data, "hierarchy_data");
     let hierarchyDataChanged = false;
+
+    // Validate a supplied hierarchy before any replace-mode clearing or other
+    // import writes. A malformed hierarchy must never destroy a valid local one.
+    if (hasHierarchyData) {
+      const hierarchyValidation = validateSavedHierarchyDataRecord(
+        backupData.data.hierarchy_data
+      );
+      if (!hierarchyValidation.valid) {
+        throw new Error(hierarchyValidation.error || "Backup contains an invalid hierarchy.");
+      }
+    }
 
     // Replace mode wipes existing data; merge mode preserves and overwrites by id.
     if (mode === "replace") {
