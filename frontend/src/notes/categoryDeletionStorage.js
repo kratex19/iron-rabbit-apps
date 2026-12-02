@@ -130,8 +130,14 @@ export const restoreStoredNoteCategories = async ({
   undoSnap,
   updatedAt = new Date().toISOString(),
 }) => {
-  if (!storage || typeof storage.getNote !== "function" || typeof storage.saveNote !== "function") {
-    throw new TypeError("A storage adapter with getNote and saveNote is required");
+  if (
+    !storage
+    || (
+      typeof storage.restoreNoteCategoryForUndo !== "function"
+      && (typeof storage.getNote !== "function" || typeof storage.saveNote !== "function")
+    )
+  ) {
+    throw new TypeError("A storage adapter with category Undo support is required");
   }
   if (!(undoSnap instanceof Map)) {
     throw new TypeError("A category Undo snapshot Map is required");
@@ -139,6 +145,11 @@ export const restoreStoredNoteCategories = async ({
 
   let restoredCount = 0;
   for (const [id, snapshot] of undoSnap.entries()) {
+    if (typeof storage.restoreNoteCategoryForUndo === "function") {
+      const restored = await storage.restoreNoteCategoryForUndo(id, snapshot, updatedAt);
+      if (restored) restoredCount += 1;
+      continue;
+    }
     const current = await storage.getNote(id);
     if (!current) continue;
     await storage.saveNote(restoreNoteCategorySnapshot(current, snapshot, updatedAt));
