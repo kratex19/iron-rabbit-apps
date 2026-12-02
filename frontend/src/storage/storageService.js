@@ -9,6 +9,7 @@ import {
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
+  moveHierarchyDataNode,
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
@@ -965,6 +966,27 @@ export const StorageService = {
         throw new Error("No saved hierarchy data is available.");
       }
       const result = setHierarchyDataPinnedState(current, nodeId, isPinned);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
+  },
+
+  /**
+   * Move a permanent-ID hierarchy subtree and persist the complete record.
+   * The transaction preserves node IDs and reviewed note associations.
+   */
+  async moveSavedHierarchyNode(nodeId, newParentId, position) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available.");
+      }
+      const result = moveHierarchyDataNode(
+        current,
+        nodeId,
+        newParentId,
+        position
+      );
       await persistHierarchyData(result.hierarchyData);
       return result;
     });
