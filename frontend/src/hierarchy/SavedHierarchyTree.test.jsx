@@ -904,6 +904,7 @@ describe("SavedHierarchyTree", () => {
 
     const destination = container.querySelector('[data-testid="hierarchy-move-destination"]');
     expect(destination).not.toBeNull();
+    expect(destination.value).toBe("main");
     const availableDestinationIds = Array.from(destination.options).map(option => option.value);
     expect(availableDestinationIds).toContain("personal");
     expect(availableDestinationIds).not.toContain("writing");
