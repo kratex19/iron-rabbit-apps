@@ -157,6 +157,12 @@ export function validateNotePermanentIdAssociations(
     if (!ALLOWED_TYPES.has(association.approved_type)) {
       errors.push(`${prefix} approved hierarchy type is invalid.`);
     }
+    if (
+      Object.prototype.hasOwnProperty.call(association, "manually_reassigned") &&
+      typeof association.manually_reassigned !== "boolean"
+    ) {
+      errors.push(`${prefix} manual reassignment marker must be true or false.`);
+    }
     if (!Array.isArray(association.reviewed_path) ||
         association.reviewed_path.length === 0 ||
         !association.reviewed_path.every(segment =>
@@ -171,7 +177,14 @@ export function validateNotePermanentIdAssociations(
     } else {
       const targetId = association.hierarchy_node_id;
       const legacyNodeId = association.legacy_node_id;
-      if (typeof legacyNodeId === "string" && legacyNodeId.trim()) {
+      // A manual permanent-ID reassignment is an explicit user decision.
+      // Preserve its original legacy mapping for audit, but do not treat that
+      // historical source ID as an exclusive owner of the new target.
+      if (
+        typeof legacyNodeId === "string" &&
+        legacyNodeId.trim() &&
+        association.manually_reassigned !== true
+      ) {
         const existingLegacyOwner = legacyOwnerByTargetId.get(targetId);
         if (existingLegacyOwner && existingLegacyOwner !== legacyNodeId) {
           errors.push(
