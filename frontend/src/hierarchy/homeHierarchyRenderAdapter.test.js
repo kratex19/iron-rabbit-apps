@@ -5,6 +5,7 @@ import {
 } from "./hierarchyModel";
 import { buildHierarchyRenderTree } from "./hierarchyTreeView";
 import { buildHomeHierarchyRenderData } from "./homeHierarchyRenderAdapter";
+import { trashHierarchyDataNode } from "./hierarchyDataTransactions";
 
 function makeFixture() {
   let hierarchy = createEmptyHierarchy();
@@ -169,6 +170,30 @@ describe("read-only Home hierarchy render adapter", () => {
     expect(result.tree[0].notes).toEqual([]);
     expect(result.unresolved_notes).toEqual([stale, unreviewed]);
     expect(result.resolved_note_ids).toEqual([]);
+  });
+
+  test("keeps notes from a trashed hierarchy subtree unresolved and available", () => {
+    const { hierarchyData } = makeFixture();
+    const note = {
+      id: "note-project",
+      category_path: ["Work", "Projects"],
+      title: "Keep this note available",
+    };
+
+    const trashed = trashHierarchyDataNode(hierarchyData, "id-projects");
+    const renderTree = buildHierarchyRenderTree(trashed.hierarchyData.hierarchy);
+    const result = buildHomeHierarchyRenderData(
+      renderTree,
+      [note],
+      trashed.hierarchyData
+    );
+
+    expect(trashed.removedNoteIds).toEqual(["note-project"]);
+    expect(result.tree[0].notes).toEqual([]);
+    expect(result.unresolved_notes).toEqual([note]);
+    expect(result.unresolved_notes[0]).toBe(note);
+    expect(note.category_path).toEqual(["Work", "Projects"]);
+    expect(note.title).toBe("Keep this note available");
   });
 
   test("does not mutate the render tree, notes, or hierarchy data", () => {
