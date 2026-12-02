@@ -1,4 +1,5 @@
 import {
+  moveNoteToUncategorizedInIndexedDb,
   noteIsUnderCategoryPath,
   transitionNoteLifecycleInIndexedDb,
 } from "./noteLifecycleTransactions";
@@ -180,5 +181,94 @@ describe("transitionNoteLifecycleInIndexedDb", () => {
       targetPath: ["Home"],
       action: "trash",
     })).rejects.toThrow("IndexedDB unavailable");
+  });
+});
+
+
+describe("moveNoteToUncategorizedInIndexedDb", () => {
+  const dbInfo = (db) => ({ db, storeName: "notes" });
+
+  test("atomically moves a matching note and returns its category snapshot", async () => {
+    const original = {
+      id: "note-uncategorize",
+      title: "Preserve title",
+      content: "Preserve content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      updated_at: "2026-11-01T00:00:00.000Z",
+      ui_brightness: { text: 0.7, bg: 0.4 },
+    };
+    const records = new Map([["note-uncategorize", original]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(moveNoteToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: "note-uncategorize",
+      targetPath: ["Home", "School"],
+      updatedAt: () => "2026-12-02T12:00:00.000Z",
+    })).resolves.toEqual({
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    });
+
+    expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[1].transaction).toBe(calls[2].transaction);
+    expect(records.get("note-uncategorize")).toMatchObject({
+      ...original,
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "2026-12-02T12:00:00.000Z",
+    });
+    expect(original.category_path).toEqual(["Home", "School", "Art"]);
+    expect(original.ui_brightness).toEqual({ text: 0.7, bg: 0.4 });
+  });
+
+  test("skips notes moved outside the target category", async () => {
+    const records = new Map([["note-moved", {
+      id: "note-moved",
+      category_path: ["Work", "Office"],
+    }]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(moveNoteToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: "note-moved",
+      targetPath: ["Home", "School"],
+    })).resolves.toBeNull();
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get("note-moved").category_path).toEqual(["Work", "Office"]);
+  });
+
+  test("skips missing, archived, and trashed notes", async () => {
+    const records = new Map([
+      ["archived", { id: "archived", category_path: ["Home"], archived_at: "earlier" }],
+      ["trashed", { id: "trashed", category_path: ["Home"], deleted_at: "earlier" }],
+    ]);
+    const { db, calls } = makeIndexedDb(records);
+
+    for (const noteId of ["missing", "archived", "trashed"]) {
+      await expect(moveNoteToUncategorizedInIndexedDb({
+        dbInfo: dbInfo(db),
+        noteId,
+        targetPath: ["Home"],
+      })).resolves.toBeNull();
+    }
+
+    expect(calls.filter((call) => call.type === "put")).toHaveLength(0);
+  });
+
+  test("rejects an empty target path before opening IndexedDB", async () => {
+    const { db } = makeIndexedDb(new Map());
+    await expect(moveNoteToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: "note-1",
+      targetPath: [],
+    })).rejects.toThrow("non-empty category path");
+    expect(db.transaction).not.toHaveBeenCalled();
   });
 });
