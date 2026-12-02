@@ -190,7 +190,7 @@ describe("SavedHierarchyTree", () => {
       .toHaveBeenCalledWith("main", true);
     expect(container.querySelector('[data-hierarchy-node-id="writing"]')).not.toBeNull();
     expect(record.hierarchy.nodes.main.children_ids).toEqual(["writing"]);
-    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcut-writing]'))
+    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcut-writing"]'))
       .not.toBeNull();
   });
 
