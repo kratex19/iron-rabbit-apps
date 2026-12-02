@@ -42,6 +42,7 @@ export default function SavedHierarchyTree({
 }) {
   const {
     renderTree,
+    pinnedShortcuts,
     trash,
     noteRenderData,
     loading,
@@ -92,6 +93,27 @@ export default function SavedHierarchyTree({
       setActionError(err?.message || String(err));
     }
   }, [renderTree, setAccordionOpen]);
+
+  const handlePinnedShortcutClick = useCallback(async (nodeId) => {
+    const shortcut = pinnedShortcuts.find(item => item?.nodeId === nodeId);
+    if (!shortcut || !Array.isArray(shortcut.path)) return;
+
+    setActionError(null);
+    try {
+      for (const pathItem of shortcut.path) {
+        const node = findNode(renderTree, pathItem?.id);
+        if (
+          node &&
+          (node.type === "M" || node.type === "SC") &&
+          node.accordion_open !== true
+        ) {
+          await setAccordionOpen(node.id, true);
+        }
+      }
+    } catch (err) {
+      setActionError(err?.message || String(err));
+    }
+  }, [pinnedShortcuts, renderTree, setAccordionOpen]);
 
   const handleReportGlitch = useCallback((nodeId) => {
     const hierarchyPath = findNodePath(renderTree, nodeId);
@@ -292,6 +314,8 @@ export default function SavedHierarchyTree({
         onTrash={handleRequestTrash}
         onReportGlitch={handleReportGlitch}
         notesByHierarchyNodeId={noteRenderData.by_hierarchy_node_id}
+        pinnedShortcuts={pinnedShortcuts}
+        onPinnedShortcutClick={handlePinnedShortcutClick}
       />
 
       {noteRenderData.unresolved_notes.length > 0 && (
