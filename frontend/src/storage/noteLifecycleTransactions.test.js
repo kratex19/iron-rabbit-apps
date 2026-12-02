@@ -1,6 +1,7 @@
 import {
   moveNoteToUncategorizedInIndexedDb,
   noteIsUnderCategoryPath,
+  restoreNoteCategoryIfUnchangedInIndexedDb,
   transitionNoteLifecycleInIndexedDb,
 } from "./noteLifecycleTransactions";
 
@@ -270,5 +271,73 @@ describe("moveNoteToUncategorizedInIndexedDb", () => {
       targetPath: [],
     })).rejects.toThrow("non-empty category path");
     expect(db.transaction).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("restoreNoteCategoryIfUnchangedInIndexedDb", () => {
+  const dbInfo = (db) => ({ db, storeName: "notes" });
+
+  test("atomically restores category only while the operation timestamp still matches", async () => {
+    const current = {
+      id: "note-rollback",
+      title: "A newer title must survive",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "operation-time",
+      content: "Current content",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(restoreNoteCategoryIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      snapshot: {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School", "Art"],
+      },
+      expectedUpdatedAt: "operation-time",
+      originalUpdatedAt: "before-operation",
+      hadOriginalUpdatedAt: true,
+    })).resolves.toBe(true);
+
+    expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(records.get(current.id)).toMatchObject({
+      title: "A newer title must survive",
+      content: "Current content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      updated_at: "before-operation",
+    });
+  });
+
+  test("does not overwrite a note edited or recategorized after the move", async () => {
+    const changed = {
+      id: "note-changed",
+      title: "Newer edit",
+      category: "Work",
+      subcategory: "Office",
+      category_path: ["Work", "Office"],
+      updated_at: "newer-time",
+    };
+    const records = new Map([[changed.id, changed]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(restoreNoteCategoryIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: changed.id,
+      snapshot: { category: "Home", subcategory: "School", category_path: ["Home", "School"] },
+      expectedUpdatedAt: "operation-time",
+      originalUpdatedAt: "before-operation",
+      hadOriginalUpdatedAt: true,
+    })).resolves.toBe(false);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get(changed.id)).toEqual(changed);
   });
 });
