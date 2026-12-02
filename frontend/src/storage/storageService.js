@@ -13,7 +13,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
-import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
+import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -121,6 +121,22 @@ export const StorageService = {
       noteId,
       targetPath,
       action,
+    });
+  },
+
+  async restoreNoteLifecycleIfUnchanged(noteId, previous) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category-scoped lifecycle Undo requires IndexedDB. The note was not changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      noteId,
+      previous,
     });
   },
 
