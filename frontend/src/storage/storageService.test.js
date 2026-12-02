@@ -19,6 +19,42 @@ beforeEach(async () => {
 });
 
 describe("atomic category-scoped note lifecycle storage", () => {
+  test("moves to Uncategorized atomically or fails closed without changing fallback storage", async () => {
+    const note = {
+      id: "note-uncategorize-scope",
+      title: "Preserve note data",
+      content: "Preserve note content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      ui_brightness: { text: 0.6, bg: 0.2 },
+    };
+    await StorageService.saveNote(note);
+
+    try {
+      await expect(StorageService.moveNoteToUncategorizedIfCategoryMatches(
+        note.id,
+        ["Home", "School"],
+        "2026-12-02T12:00:00.000Z",
+      )).resolves.toEqual({
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School", "Art"],
+      });
+
+      await expect(StorageService.getNote(note.id)).resolves.toMatchObject({
+        ...note,
+        category: "",
+        subcategory: "",
+        category_path: [],
+        updated_at: "2026-12-02T12:00:00.000Z",
+      });
+    } catch (error) {
+      expect(error).toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
+      await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
+    }
+  });
+
   test("transitions in IndexedDB or fails closed without changing fallback storage", async () => {
     const note = {
       id: "note-category-scope",
