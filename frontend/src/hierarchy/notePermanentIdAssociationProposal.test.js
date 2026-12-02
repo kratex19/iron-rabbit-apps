@@ -85,9 +85,46 @@ describe("read-only permanent note ID association proposal", () => {
       "permanent-work",
       "permanent-projects",
     ]);
+    expect(report.results.map(item => item.reviewed_target_path)).toEqual([
+      ["Work"],
+      ["Work", "Projects"],
+    ]);
     expect(report.results.every(item =>
       item.association_status === "PERMANENT_ID_LINK_PROPOSED"
     )).toBe(true);
+  });
+
+  test("records the permanent target path independently when its name differs from the legacy path", () => {
+    const hierarchyState = addHierarchyNode(createEmptyHierarchy(), {
+      type: "M",
+      name: "Career",
+      id: "permanent-career",
+    });
+    const report = buildNotePermanentIdAssociationProposal({
+      audit: {
+        results: [{
+          note_id: "legacy-work-note",
+          path: ["Work"],
+          legacy_node_id: "legacy-work",
+          status: "MATCHED",
+        }],
+      },
+      legacyMapping,
+      hierarchyState,
+      reviewedNodeIdMap: {
+        "legacy-work": {
+          target_hierarchy_node_id: "permanent-career",
+          approved_type: "M",
+        },
+      },
+    });
+
+    expect(report.results[0]).toMatchObject({
+      path: ["Work"],
+      reviewed_target_path: ["Career"],
+      proposed_hierarchy_node_id: "permanent-career",
+      association_status: "PERMANENT_ID_LINK_PROPOSED",
+    });
   });
 
   test("requires explicit review and rejects nonexistent targets", () => {
