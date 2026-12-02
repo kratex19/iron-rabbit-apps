@@ -94,6 +94,33 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("exposes pinned hierarchy shortcuts by permanent ID without moving nodes", async () => {
+    const record = makeRecord();
+    record.hierarchy.nodes.main.pinned = true;
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.SUBCATEGORY,
+      name: "Writing",
+      parentId: "main",
+      id: "subcategory",
+    });
+    record.hierarchy.nodes.subcategory.pinned = true;
+    const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mounted.getCurrent().pinnedShortcuts.map(item => item.nodeId))
+      .toEqual(["main", "subcategory"]);
+    expect(mounted.getCurrent().pinnedShortcuts[1].path.map(item => item.id))
+      .toEqual(["main", "subcategory"]);
+    expect(mounted.getCurrent().renderTree[0].children[0].id).toBe("subcategory");
+    expect(record.hierarchy.nodes.main.children_ids).toEqual(["subcategory"]);
+
+    mounted.unmount();
+  });
+
   test("groups reviewed notes by permanent ID and recalculates when notes change", async () => {
     const record = makeRecord();
     const note = {
