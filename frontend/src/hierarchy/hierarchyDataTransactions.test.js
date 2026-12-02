@@ -311,6 +311,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       approved_type: T.MAIN,
       legacy_node_id: "legacy-personal",
       reviewed_path: ["Personal"],
+      reviewed_target_path: ["Personal"],
       reviewed: true,
     });
     expect(result.hierarchyData.note_associations.by_note_id["note-writing"])
