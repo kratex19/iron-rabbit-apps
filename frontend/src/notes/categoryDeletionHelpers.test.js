@@ -5,6 +5,7 @@ import {
   captureNoteCategorySnapshot,
   moveNoteToUncategorized,
   restoreNoteCategorySnapshot,
+  getActiveNoteIdsUnderCategoryPath,
 } from "./categoryDeletionHelpers";
 
 describe("isCategoryPathUnder", () => {
@@ -198,5 +199,58 @@ describe("note category snapshot, move, and Undo", () => {
       subcategory: "School",
       category_path: [],
     });
+  });
+});
+
+
+describe("getActiveNoteIdsUnderCategoryPath", () => {
+  test("returns active notes at the target path and all descendant levels", () => {
+    const notes = [
+      { id: "root", category_path: ["Home"] },
+      { id: "child", category_path: ["Home", "School"] },
+      { id: "deep", category_path: ["Home", "School", "Art", "Painting"] },
+      { id: "sibling", category_path: ["Home", "Office"] },
+      { id: "other-root", category_path: ["Work", "School"] },
+    ];
+
+    expect(getActiveNoteIdsUnderCategoryPath(notes, ["Home", "School"])).toEqual([
+      "child",
+      "deep",
+    ]);
+  });
+
+  test("excludes archived and trashed notes from active deletion candidates", () => {
+    const notes = [
+      { id: "active", category_path: ["Home", "School"] },
+      { id: "archived", category_path: ["Home", "School"], archived_at: "2026-12-01" },
+      { id: "trashed", category_path: ["Home", "School"], deleted_at: "2026-12-01" },
+      { id: "both", category_path: ["Home", "School"], archived_at: "x", deleted_at: "y" },
+    ];
+
+    expect(getActiveNoteIdsUnderCategoryPath(notes, ["Home", "School"])).toEqual(["active"]);
+  });
+
+  test("supports legacy category fields and ignores malformed or unidentified notes", () => {
+    const notes = [
+      { id: "legacy", category: "Home", subcategory: "School" },
+      { id: "legacy-descendant", category: "Home", subcategory: "School / Art" },
+      { category: "Home", subcategory: "School" },
+      null,
+    ];
+
+    expect(getActiveNoteIdsUnderCategoryPath(notes, ["Home"])).toEqual([
+      "legacy",
+      "legacy-descendant",
+    ]);
+  });
+
+  test("normalizes the requested path and returns no candidates for an empty path", () => {
+    expect(getActiveNoteIdsUnderCategoryPath([
+      { id: "active", category_path: ["Home", "School"] },
+    ], [" Home ", " School "])).toEqual(["active"]);
+    expect(getActiveNoteIdsUnderCategoryPath([
+      { id: "active", category_path: ["Home"] },
+    ], [])).toEqual([]);
+    expect(getActiveNoteIdsUnderCategoryPath(null, ["Home"])).toEqual([]);
   });
 });
