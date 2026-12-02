@@ -239,7 +239,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       throw new Error("Expected stale reviewed path validation to fail.");
     } catch (error) {
       expect(error.code).toBe("NOTE_ASSOCIATION_RESTORE_INVALID");
-      expect(error.errors.join(" ")).toContain("reviewed path does not match");
+      expect(error.errors.join(" ")).toContain("reviewed target path does not match");
     }
 
     expect(changedRecord.hierarchy.nodes.writing).toBeUndefined();
