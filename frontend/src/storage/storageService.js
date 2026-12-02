@@ -403,6 +403,9 @@ export const StorageService = {
 
   async updateSettingsAtomically(update) {
     await settingsStore.ready();
+    // Ensure the normal application defaults exist before applying a partial
+    // atomic patch. The transaction below then merges against that full record.
+    await this.getSettings();
     if (settingsStore.driver() !== settingsStore.INDEXEDDB || !settingsStore._dbInfo?.db) {
       const error = new Error(
         "Atomic settings updates require IndexedDB. Settings were not changed."
