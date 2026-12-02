@@ -294,7 +294,7 @@ describe("isolated recursive hierarchy tree", () => {
     await act(async () => {
       container.querySelector('[data-testid="accordion-fullscreen-note-1"]').click();
       container.querySelector('[data-testid="accordion-edit-note-1"]').click();
-      container.querySelectorAll('[data-testid="accordion-note-note-1"] button')[3].click();
+      container.querySelectorAll('[data-testid="accordion-note-note-1"] button')[4].click();
       container.querySelector('[data-testid="note-delete-note-1"]').click();
       container.querySelector('[data-testid="toggle-pin-note-1"]').click();
     });
