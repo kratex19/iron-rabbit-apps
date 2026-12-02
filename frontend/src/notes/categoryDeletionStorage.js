@@ -206,7 +206,11 @@ export const applyStoredNoteLifecycle = async ({
     const rollbackErrors = [];
     for (const [id, previous] of Array.from(undoSnap.entries()).reverse()) {
       try {
-        await storage.restoreLifecycle(id, previous);
+        if (path !== undefined && previous?._expectedLifecycle) {
+          await storage.restoreNoteLifecycleIfUnchanged(id, previous);
+        } else {
+          await storage.restoreLifecycle(id, previous);
+        }
       } catch (rollbackError) {
         rollbackErrors.push({ id, error: rollbackError });
       }
