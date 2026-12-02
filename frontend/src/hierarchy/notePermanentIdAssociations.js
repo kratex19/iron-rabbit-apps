@@ -187,9 +187,7 @@ export function validateNotePermanentIdAssociations(
           segment === reviewedTargetPath[index]
         )
       ) {
-        errors.push(`${prefix} reviewed target path does not match the current hierarchy path.`);
-      } else if (!currentTargetPath) {
-        errors.push(`${prefix} target hierarchy path cannot be verified.`);
+        errors.push(`${prefix} reviewed target path does not match or cannot be verified against the current hierarchy path.`);
       }
     }
   });
