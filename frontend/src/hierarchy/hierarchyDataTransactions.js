@@ -16,7 +16,10 @@ import {
   detachAssociationsForHierarchyTrash,
   restoreAssociationsFromHierarchyTrash,
 } from "./hierarchyTrashAssociations";
-import { validateNotePermanentIdAssociations } from "./notePermanentIdAssociations";
+import {
+  buildNotePermanentIdAssociations,
+  validateNotePermanentIdAssociations,
+} from "./notePermanentIdAssociations";
 import { validateSavedHierarchyDataRecord } from "./hierarchyDataLoader";
 
 const EMPTY_ASSOCIATIONS = Object.freeze({
@@ -218,7 +221,6 @@ export function saveReviewedNoteHierarchyAssociations(record, proposal) {
     );
   }
 
-  const { buildNotePermanentIdAssociations } = requireAssociationBuilder();
   let approved;
   try {
     approved = buildNotePermanentIdAssociations(proposal);
