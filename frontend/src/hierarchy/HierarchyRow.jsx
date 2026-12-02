@@ -60,13 +60,14 @@ function resolveLucideIcon(iconName) {
 }
 
 /**
- * @param {{node: object, isDark?: boolean, onToggle?: Function, onTrash?: Function, onReportGlitch?: Function}} props
+ * @param {{node: object, isDark?: boolean, onToggle?: Function, onTogglePin?: Function, onTrash?: Function, onReportGlitch?: Function}} props
  * @returns {JSX.Element|null}
  */
 export default function HierarchyRow({
   node,
   isDark = true,
   onToggle = null,
+  onTogglePin = null,
   onTrash = null,
   onReportGlitch = null,
 }) {
@@ -119,9 +120,11 @@ export default function HierarchyRow({
   const className = `flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
   const canTrash = typeof onTrash === "function";
   const canReportGlitch = typeof onReportGlitch === "function";
+  const canTogglePin = typeof onTogglePin === "function";
   const TrashIcon = LucideIcons.Trash2 || LucideIcons.Trash;
   const BugIcon = LucideIcons.Bug;
-  const hasActions = canTrash || canReportGlitch;
+  const PinIcon = LucideIcons.Pin || LucideIcons.Star;
+  const hasActions = canTrash || canReportGlitch || canTogglePin;
   const rowClassName = hasActions ? className.replace("w-full", "min-w-0 flex-1") : className;
   const actionButtonClass = `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`;
 
@@ -146,6 +149,19 @@ export default function HierarchyRow({
   return (
     <div className="flex min-w-0 items-center gap-1" data-testid={`hierarchy-row-actions-${node.id}`}>
       {rowControl}
+      {canTogglePin && (
+        <button
+          type="button"
+          className={actionButtonClass}
+          onClick={() => onTogglePin(node.id, node.pinned !== true)}
+          aria-label={node.pinned === true ? `Unpin ${node.name}` : `Pin ${node.name}`}
+          title={node.pinned === true ? `Unpin ${node.name}` : `Pin ${node.name}`}
+          aria-pressed={node.pinned === true}
+          data-testid={`hierarchy-pin-toggle-${node.id}`}
+        >
+          {PinIcon ? <PinIcon className="h-4 w-4" aria-hidden="true" /> : "★"}
+        </button>
+      )}
       {canReportGlitch && (
         <button
           type="button"
