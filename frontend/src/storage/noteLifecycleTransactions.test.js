@@ -94,13 +94,15 @@ describe("transitionNoteLifecycleInIndexedDb", () => {
     const records = new Map([["note-1", original]]);
     const { db, calls } = makeIndexedDb(records);
 
-    await expect(transitionNoteLifecycleInIndexedDb({
+    const transitionSnapshot = await transitionNoteLifecycleInIndexedDb({
       dbInfo: dbInfo(db),
       noteId: "note-1",
       targetPath: ["Home", "School"],
       action,
       now: fixedNow,
-    })).resolves.toEqual({ archived_at: null, deleted_at: null });
+    });
+    expect(transitionSnapshot).toEqual({ archived_at: null, deleted_at: null });
+    expect(transitionSnapshot._expectedLifecycle).toEqual(lifecycle);
 
     expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
