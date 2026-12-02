@@ -1,0 +1,116 @@
+/**
+ * Atomic category-scoped lifecycle updates for LocalForage's IndexedDB store.
+ *
+ * The category membership check and lifecycle write must run in the same
+ * read/write transaction. LocalForage's public API does not expose a
+ * transaction callback, so the caller supplies its initialized IndexedDB
+ * connection and object-store name. Values in LocalForage's IndexedDB driver
+ * are stored as structured-clone values under their keys.
+ */
+
+const normalizeCategoryPath = (path) =>
+  (Array.isArray(path) ? path : [])
+    .map((segment) => String(segment || "").trim())
+    .filter(Boolean);
+
+export const noteIsUnderCategoryPath = (note, targetPath) => {
+  const target = normalizeCategoryPath(targetPath);
+  if (target.length === 0) return false;
+
+  const modernPath = normalizeCategoryPath(note?.category_path);
+  const currentPath = modernPath.length > 0
+    ? modernPath
+    : normalizeCategoryPath([note?.category, note?.subcategory]);
+
+  return currentPath.length >= target.length
+    && target.every((segment, index) => currentPath[index] === segment);
+};
+
+/**
+ * Atomically check a note's current category/lifecycle state and transition it.
+ *
+ * Returns the previous lifecycle timestamps when the note was changed, or
+ * null when it is missing, already archived/trashed, or outside targetPath.
+ */
+export const transitionNoteLifecycleInIndexedDb = ({
+  dbInfo,
+  noteId,
+  targetPath,
+  action,
+  now = () => new Date().toISOString(),
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (noteId === null || noteId === undefined || noteId === "") {
+    return Promise.reject(new TypeError("A note ID is required."));
+  }
+  if (!Array.isArray(targetPath) || normalizeCategoryPath(targetPath).length === 0) {
+    return Promise.reject(new TypeError("A non-empty category path is required."));
+  }
+  if (action !== "archive" && action !== "trash") {
+    return Promise.reject(new TypeError("Lifecycle action must be archive or trash."));
+  }
+
+  return new Promise((resolve, reject) => {
+    let transaction;
+    let previous = null;
+    let settled = false;
+
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The note lifecycle transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.get(noteId);
+
+      request.onsuccess = () => {
+        const note = request.result;
+        if (
+          !note
+          || note.archived_at
+          || note.deleted_at
+          || !noteIsUnderCategoryPath(note, targetPath)
+        ) return;
+
+        const timestamp = now();
+        previous = {
+          archived_at: note.archived_at || null,
+          deleted_at: note.deleted_at || null,
+        };
+        const updated = action === "archive"
+          ? { ...note, archived_at: timestamp, deleted_at: null, updated_at: timestamp }
+          : { ...note, deleted_at: timestamp, archived_at: null, updated_at: timestamp };
+
+        store.put(updated, noteId);
+      };
+
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(previous);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error);
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction creation/operation error.
+      }
+      fail(error);
+    }
+  });
+};
