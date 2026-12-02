@@ -401,6 +401,64 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("saves reviewed note associations through storage and reloads the updated record", async () => {
+    const initialRecord = makeRecord();
+    const updatedRecord = {
+      ...initialRecord,
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-1": initialRecord.note_associations.by_note_id["note-1"],
+          "note-2": {
+            hierarchy_node_id: "main",
+            approved_type: T.MAIN,
+            legacy_node_id: "legacy-main",
+            reviewed_path: ["School Supplies"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{ note_id: "note-2", association_status: "PERMANENT_ID_LINK_PROPOSED" }],
+    };
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(updatedRecord),
+      saveReviewedNoteHierarchyAssociations: jest.fn().mockResolvedValue({
+        hierarchyData: updatedRecord,
+        savedNoteIds: ["note-2"],
+        associationCount: 2,
+      }),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().saveReviewedAssociations(proposal);
+    });
+
+    expect(storage.saveReviewedNoteHierarchyAssociations).toHaveBeenCalledTimes(1);
+    expect(storage.saveReviewedNoteHierarchyAssociations).toHaveBeenCalledWith(proposal);
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result.savedNoteIds).toEqual(["note-2"]);
+    expect(mounted.getCurrent().noteAssociations).toEqual(updatedRecord.note_associations);
+    expect(mounted.getCurrent().error).toBe(null);
+
+    mounted.unmount();
+  });
+
   test("does not reload or change hook state when permanent-ID Trash or Undo fails", async () => {
     const record = makeRecord();
     const storage = {
