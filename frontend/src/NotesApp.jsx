@@ -74,6 +74,7 @@ import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStored
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
+import { buildHomeHierarchyRenderData } from "./hierarchy/homeHierarchyRenderAdapter";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
 import { KIOSK_MODE_KEY } from "./notes/RestaurantsGaloreDashboardModal";
@@ -2219,6 +2220,27 @@ export default function NotesApp() {
     });
     return result;
   }, [notes, searchQuery, filterBy, sortBy, activeTag, autoLock.panic, autoLock.safeCategory, activePathFilter, settings?.custom_sort_rules]);
+
+  // Prepare the ID-based hierarchy's Home data boundary from the exact same
+  // filtered note collection used by the legacy Home renderer. Archived and
+  // Trashed views are deliberately excluded from this Home-only projection.
+  // This is data preparation only: the existing renderer remains active.
+  const homeHierarchyRenderData = useMemo(() => {
+    const eligibleHomeNotes = filterBy === "archived" || filterBy === "trash"
+      ? []
+      : processedNotes;
+    return buildHomeHierarchyRenderData(
+      savedHierarchyRenderData.renderTree,
+      eligibleHomeNotes,
+      savedHierarchyRenderData.hierarchyData
+    );
+  }, [
+    savedHierarchyRenderData.renderTree,
+    savedHierarchyRenderData.hierarchyData,
+    processedNotes,
+    filterBy,
+  ]);
+  void homeHierarchyRenderData;
 
   const { grouped, uncategorized } = useMemo(() => {
     const map = new Map();
