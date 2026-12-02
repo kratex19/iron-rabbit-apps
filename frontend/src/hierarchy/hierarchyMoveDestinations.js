@@ -1,0 +1,58 @@
+import {
+  getHierarchyChildren,
+  getHierarchyDisplayLabel,
+  getHierarchyNode,
+  moveHierarchyNode,
+} from "./hierarchyModel";
+
+/**
+ * Build safe parent choices for the Move interface.
+ *
+ * The model's move operation is the authority for parent-type, ancestry,
+ * and cycle validation. Each candidate is tested against that operation;
+ * this helper does not maintain a second copy of the hierarchy rules.
+ *
+ * Returned positions append to the destination's current children. The UI
+ * may offer other positions later, but must still submit through moveNode.
+ */
+export function getHierarchyMoveDestinations(state, nodeId) {
+  const movingNode = getHierarchyNode(state, nodeId);
+  if (!movingNode || !state || !state.nodes ||
+      typeof state.nodes !== "object" || Array.isArray(state.nodes)) {
+    return [];
+  }
+
+  const candidateParentIds = [null, ...Object.keys(state.nodes)];
+  const destinations = [];
+
+  for (const parentId of candidateParentIds) {
+    try {
+      // Reuse the complete model validation without mutating the source state.
+      moveHierarchyNode(state, nodeId, parentId, 0);
+
+      const children = getHierarchyChildren(state, parentId);
+      const parent = parentId == null
+        ? null
+        : getHierarchyNode(state, parentId);
+
+      destinations.push({
+        parentId,
+        parentName: parent ? parent.name : "Top level",
+        parentType: parent ? parent.type : null,
+        parentLabel: parent
+          ? getHierarchyDisplayLabel(state, parentId)
+          : "Top level",
+        childCount: children.length,
+        appendPosition: children.length,
+        isCurrentParent: movingNode.parent_id === parentId,
+      });
+    } catch {
+      // Invalid types, self/descendant destinations, and malformed ancestry
+      // are intentionally omitted rather than offered as selectable targets.
+    }
+  }
+
+  return destinations;
+}
+
+export default getHierarchyMoveDestinations;
