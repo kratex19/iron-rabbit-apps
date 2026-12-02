@@ -163,7 +163,8 @@ describe("NoteHierarchyAssociationReview", () => {
     expect(container.querySelector('[data-testid="duplicate-proposed-note-ids"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="save-reviewed-note-associations"]').disabled)
       .toBe(true);
-    expect(container.textContent).toContain("3 unresolved note(s) remain untouched");
+    expect(container.textContent).toContain("1 unresolved note(s) remain untouched");
+    expect(container.textContent).toContain("2 proposed note(s) blocked by missing or duplicate IDs.");
     expect(onSave).not.toHaveBeenCalled();
   });
 
