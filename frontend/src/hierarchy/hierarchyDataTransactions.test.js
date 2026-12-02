@@ -518,7 +518,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
   });
 
 
-  test("refuses Undo when a renamed ancestor makes the saved reviewed path stale", () => {
+  test("refreshes reviewed target paths when an ancestor is renamed before Undo", () => {
     const trashed = trashHierarchyDataNode(makeRecord(), "writing");
     const changedRecord = {
       ...trashed.hierarchyData,
@@ -534,16 +534,19 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       },
     };
 
-    try {
-      restoreHierarchyDataTrashEntry(changedRecord, 0);
-      throw new Error("Expected stale reviewed path validation to fail.");
-    } catch (error) {
-      expect(error.code).toBe("NOTE_ASSOCIATION_RESTORE_INVALID");
-      expect(error.errors.join(" ")).toContain("reviewed target path does not match");
-    }
+    const restored = restoreHierarchyDataTrashEntry(changedRecord, 0);
+    const associations = restored.hierarchyData.note_associations.by_note_id;
 
-    expect(changedRecord.hierarchy.nodes.writing).toBeUndefined();
-    expect(changedRecord.trash).toHaveLength(1);
+    expect(restored.hierarchyData.hierarchy.nodes.writing).toBeDefined();
+    expect(restored.hierarchyData.trash).toHaveLength(0);
+    expect(associations["note-writing"]).toMatchObject({
+      reviewed_path: ["School Supplies", "Writing"],
+      reviewed_target_path: ["School Materials", "Writing"],
+    });
+    expect(associations["note-pencils"]).toMatchObject({
+      reviewed_path: ["School Supplies", "Writing", "Pencils"],
+      reviewed_target_path: ["School Materials", "Writing", "Pencils"],
+    });
   });
 
   test("restores legacy Trash entries without association snapshots", () => {
