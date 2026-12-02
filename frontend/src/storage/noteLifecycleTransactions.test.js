@@ -548,7 +548,7 @@ describe("updateSettingsAtomicallyInIndexedDb", () => {
     await expect(updateSettingsAtomicallyInIndexedDb({
       dbInfo: { db, storeName: "settings" },
       update: () => null,
-    })).rejects.toThrow("aborted");
+    })).rejects.toThrow("complete settings record");
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(records.get("app_settings")).toEqual({ theme: "dark" });
