@@ -19,6 +19,7 @@ import {
 } from "./hierarchyTrashAssociations";
 import {
   buildNotePermanentIdAssociations,
+  getReviewedNoteHierarchyAssociation,
   validateNotePermanentIdAssociations,
 } from "./notePermanentIdAssociations";
 import { validateSavedHierarchyDataRecord } from "./hierarchyDataLoader";
@@ -86,6 +87,134 @@ export function setHierarchyDataAccordionState(record, nodeId, isOpen) {
     hierarchyData: nextRecord,
     nodeId,
     accordion_open: isOpen,
+  };
+}
+
+/**
+ * Reassign one reviewed note to a different permanent-ID hierarchy node.
+ *
+ * The note's legacy category fields and the association's original
+ * reviewed_path / legacy_node_id remain unchanged. Only the explicit
+ * permanent target changes. This keeps migration provenance intact while
+ * allowing the user to organize notes independently of legacy category names.
+ */
+export function reassignNoteHierarchyDataNode(
+  record,
+  note,
+  targetNodeId,
+  expectedCurrentNodeId
+) {
+  validateHierarchyDataRecord(record);
+
+  if (!note || typeof note.id !== "string" || !note.id.trim()) {
+    throw new HierarchyDataTransactionError(
+      "A valid note ID is required for hierarchy reassignment.",
+      "INVALID_NOTE_ID"
+    );
+  }
+  if (note.archived_at || note.deleted_at) {
+    throw new HierarchyDataTransactionError(
+      "Only active notes can be reassigned in the Home hierarchy.",
+      "NOTE_NOT_ACTIVE",
+      { noteId: note.id }
+    );
+  }
+  if (typeof targetNodeId !== "string" || !targetNodeId.trim()) {
+    throw new HierarchyDataTransactionError(
+      "A permanent target hierarchy node ID is required.",
+      "INVALID_TARGET_HIERARCHY_NODE_ID"
+    );
+  }
+  if (
+    typeof expectedCurrentNodeId !== "string" ||
+    !expectedCurrentNodeId.trim()
+  ) {
+    throw new HierarchyDataTransactionError(
+      "The expected current hierarchy node ID is required.",
+      "INVALID_EXPECTED_HIERARCHY_NODE_ID"
+    );
+  }
+
+  const association = getReviewedNoteHierarchyAssociation(
+    note,
+    record.note_associations,
+    record.hierarchy
+  );
+  if (!association) {
+    throw new HierarchyDataTransactionError(
+      "The note does not have a current, reviewed permanent-ID association.",
+      "NOTE_HIERARCHY_ASSOCIATION_UNRESOLVED",
+      { noteId: note.id }
+    );
+  }
+  if (association.hierarchy_node_id !== expectedCurrentNodeId) {
+    throw new HierarchyDataTransactionError(
+      "The note's hierarchy association changed before reassignment. Refresh and try again.",
+      "STALE_NOTE_HIERARCHY_ASSOCIATION",
+      {
+        noteId: note.id,
+        expectedCurrentNodeId,
+        actualCurrentNodeId: association.hierarchy_node_id,
+      }
+    );
+  }
+
+  const targetNode = getHierarchyNode(record.hierarchy, targetNodeId);
+  if (!targetNode) {
+    throw new HierarchyDataTransactionError(
+      "The destination hierarchy node does not exist.",
+      "TARGET_HIERARCHY_NODE_NOT_FOUND",
+      { noteId: note.id, targetNodeId }
+    );
+  }
+
+  if (targetNodeId === association.hierarchy_node_id) {
+    return {
+      hierarchyData: record,
+      noteId: note.id,
+      previousNodeId: association.hierarchy_node_id,
+      nodeId: targetNodeId,
+      targetPath: getHierarchyNodePath(record.hierarchy, targetNodeId),
+      changed: false,
+    };
+  }
+
+  const targetPath = getHierarchyNodePath(record.hierarchy, targetNodeId);
+  if (!targetPath) {
+    throw new HierarchyDataTransactionError(
+      "The destination hierarchy path cannot be verified.",
+      "TARGET_HIERARCHY_PATH_INVALID",
+      { noteId: note.id, targetNodeId }
+    );
+  }
+
+  const nextAssociation = {
+    ...association,
+    hierarchy_node_id: targetNodeId,
+    approved_type: targetNode.type,
+    reviewed_target_path: targetPath,
+    manually_reassigned: true,
+  };
+  const nextAssociations = {
+    ...record.note_associations,
+    by_note_id: {
+      ...record.note_associations.by_note_id,
+      [note.id]: nextAssociation,
+    },
+  };
+  const nextRecord = {
+    ...record,
+    note_associations: nextAssociations,
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  return {
+    hierarchyData: nextRecord,
+    noteId: note.id,
+    previousNodeId: association.hierarchy_node_id,
+    nodeId: targetNodeId,
+    targetPath,
+    changed: true,
   };
 }
 
