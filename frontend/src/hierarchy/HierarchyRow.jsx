@@ -48,6 +48,14 @@ export function getHierarchyTypeStyle(type) {
   return TYPE_STYLES[type] || null;
 }
 
+const TYPE_DEFAULT_ICONS = Object.freeze({
+  M: "folder",
+  SC: "folder-open",
+  L: "layers",
+  SL: "list",
+  BR: "git-branch",
+});
+
 function resolveLucideIcon(iconName) {
   if (typeof iconName !== "string" || !iconName.trim()) return null;
 
@@ -74,7 +82,7 @@ export default function HierarchyRow({
   if (!node || !TYPE_STYLES[node.type]) return null;
 
   const typeStyle = TYPE_STYLES[node.type];
-  const ItemIcon = resolveLucideIcon(node.icon);
+  const ItemIcon = resolveLucideIcon(node.icon) || resolveLucideIcon(TYPE_DEFAULT_ICONS[node.type]);
   const isAccordion = node.type === "M" || node.type === "SC";
   const canToggle = isAccordion && typeof onToggle === "function";
   const isOpen = node.accordion_open === true;
