@@ -1358,6 +1358,9 @@ describe("Iron Rabbit hierarchy model — moving Levels between Branches", () =>
     expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
     expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
     expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+    // A Level moved beneath a Branch starts a fresh L1 sequence.
+    expect(getHierarchyDisplayLabel(next, "moving-level")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L2");
     expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
     expect(validateHierarchy(next).valid).toBe(true);
     expect(JSON.stringify(state)).toBe(originalSnapshot);
