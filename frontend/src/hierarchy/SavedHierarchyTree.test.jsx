@@ -194,6 +194,77 @@ describe("SavedHierarchyTree", () => {
       .not.toBeNull();
   });
 
+  test("pin and unpin controls update the permanent-ID Pinned shortcuts section", async () => {
+    let record = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn(async () => record),
+      setSavedHierarchyAccordionState: jest.fn(async (nodeId, isOpen) => {
+        record = {
+          ...record,
+          hierarchy: {
+            ...record.hierarchy,
+            nodes: {
+              ...record.hierarchy.nodes,
+              [nodeId]: { ...record.hierarchy.nodes[nodeId], accordion_open: isOpen },
+            },
+          },
+        };
+        return { hierarchyData: record };
+      }),
+      setSavedHierarchyPinnedState: jest.fn(async (nodeId, isPinned) => {
+        record = {
+          ...record,
+          hierarchy: {
+            ...record.hierarchy,
+            nodes: {
+              ...record.hierarchy.nodes,
+              [nodeId]: { ...record.hierarchy.nodes[nodeId], pinned: isPinned },
+            },
+          },
+        };
+        return { hierarchyData: record };
+      }),
+    };
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-row-main"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-pin-toggle-writing]'))
+      .toBeNull();
+
+    const pinButton = container.querySelector('[data-testid="hierarchy-pin-toggle-writing"]');
+    expect(pinButton).not.toBeNull();
+    await act(async () => {
+      pinButton.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.setSavedHierarchyPinnedState).toHaveBeenCalledWith("writing", true);
+    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcut-writing"]'))
+      .not.toBeNull();
+
+    const unpinButton = container.querySelector('[data-testid="hierarchy-pin-toggle-writing"]');
+    await act(async () => {
+      unpinButton.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.setSavedHierarchyPinnedState).toHaveBeenLastCalledWith("writing", false);
+    expect(container.querySelector('[data-testid="pinned-hierarchy-shortcut-writing"]'))
+      .toBeNull();
+    expect(record.hierarchy.nodes.main.children_ids).toEqual(["writing"]);
+  });
+
   test("persists a Main Category accordion click and renders the reloaded descendants", async () => {
     let record = makeRecord();
     const storage = {
