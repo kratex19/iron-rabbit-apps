@@ -5,6 +5,24 @@ import {
   moveHierarchyNode,
 } from "./hierarchyModel";
 
+function getHierarchyParentPath(state, nodeId) {
+  const segments = [];
+  const visited = new Set();
+  let cursor = nodeId == null ? null : getHierarchyNode(state, nodeId);
+
+  while (cursor) {
+    if (visited.has(cursor.id)) return null;
+    visited.add(cursor.id);
+    segments.unshift(`${getHierarchyDisplayLabel(state, cursor.id)} — ${cursor.name}`);
+    cursor = cursor.parent_id == null
+      ? null
+      : getHierarchyNode(state, cursor.parent_id);
+    if (segments.length > Object.keys(state.nodes).length) return null;
+  }
+
+  return segments.join(" / ");
+}
+
 /**
  * Build safe parent choices for the Move interface.
  *
@@ -56,6 +74,9 @@ export function getHierarchyMoveDestinations(state, nodeId) {
         parentType: parent ? parent.type : null,
         parentLabel: parent
           ? getHierarchyDisplayLabel(state, parentId)
+          : "Top level",
+        parentPath: parent
+          ? getHierarchyParentPath(state, parentId)
           : "Top level",
         childCount: destinationChildrenCount,
         appendPosition: destinationChildrenCount,
