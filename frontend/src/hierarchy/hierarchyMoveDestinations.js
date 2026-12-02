@@ -12,8 +12,9 @@ import {
  * and cycle validation. Each candidate is tested against that operation;
  * this helper does not maintain a second copy of the hierarchy rules.
  *
- * Returned positions append to the destination's current children. The UI
- * may offer other positions later, but must still submit through moveNode.
+ * Each valid destination includes insertion positions calculated after
+ * removing the moving item from its current sibling list. The UI must still
+ * submit the chosen position through moveNode for final model validation.
  */
 export function getHierarchyMoveDestinations(state, nodeId) {
   if (!state || !state.nodes ||
