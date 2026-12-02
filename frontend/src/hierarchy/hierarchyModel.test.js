@@ -3714,6 +3714,13 @@ describe("Iron Rabbit hierarchy model — moving Levels from Levels into hierarc
       expect(next.nodes["nested-level"].parent_id).toBe("moving-level");
       expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
       expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+
+      // Moving beneath either container restarts the Sublevel's own label chain.
+      expect(getHierarchyDisplayLabel(next, "moving-sublevel")).toBe("SL1");
+      expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L1");
+      expect(getHierarchyDisplayLabel(next, "nested-sublevel")).toBe("SL1");
+      expect(getHierarchyDisplayLabel(next, "existing-child")).toBe("L1");
+
       expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
       expect(validateHierarchy(next).valid).toBe(true);
       expect(JSON.stringify(state)).toBe(originalSnapshot);
@@ -3987,6 +3994,15 @@ describe("Iron Rabbit hierarchy model — moving Sublevels from Sublevels into o
       expect(next.nodes["nested-level"].parent_id).toBe("moving-sublevel");
       expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
       expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+
+      // The moved Sublevel and its descendants retain independent labels.
+      expect(getHierarchyDisplayLabel(next, "moving-sublevel")).toBe("SL1");
+      expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L1");
+      expect(getHierarchyDisplayLabel(next, "nested-sublevel")).toBe("SL1");
+      expect(getHierarchyDisplayLabel(next, "existing-child")).toBe(
+        destinationType === T.LEVEL ? "L2" : "L1"
+      );
+
       expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
       expect(validateHierarchy(next).valid).toBe(true);
       expect(JSON.stringify(state)).toBe(originalSnapshot);
