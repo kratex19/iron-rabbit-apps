@@ -320,6 +320,92 @@ describe("ID-based hierarchy storage", () => {
       .rejects.toMatchObject({ code: "HIERARCHY_NODE_NOT_FOUND" });
   });
 
+  test("persists permanent-ID subtree moves and refreshes reviewed target paths", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Pencils",
+      parentId: "writing",
+      id: "pencils",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "writing",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-writing",
+            reviewed_path: ["School Supplies", "Writing"],
+            reviewed: true,
+          },
+          "note-pencils": {
+            hierarchy_node_id: "pencils",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-pencils",
+            reviewed_path: ["School Supplies", "Writing", "Pencils"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      const result = await StorageService.moveSavedHierarchyNode(
+        "writing",
+        "personal",
+        0
+      );
+      expect(result).toMatchObject({
+        nodeId: "writing",
+        parentId: "personal",
+        position: 0,
+      });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.writing.parent_id).toBe("personal");
+    expect(saved.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(saved.hierarchy.nodes.main.children_ids).toEqual([]);
+    expect(saved.hierarchy.nodes.personal.children_ids).toEqual(["writing"]);
+    expect(saved.note_associations.by_note_id["note-writing"].reviewed_path)
+      .toEqual(["School Supplies", "Writing"]);
+    expect(saved.note_associations.by_note_id["note-writing"].reviewed_target_path)
+      .toEqual(["Personal", "Writing"]);
+    expect(saved.note_associations.by_note_id["note-pencils"].reviewed_target_path)
+      .toEqual(["Personal", "Writing", "Pencils"]);
+
+    const beforeInvalidMove = saved;
+    await expect(StorageService.moveSavedHierarchyNode("writing", "pencils"))
+      .rejects.toMatchObject({ code: "HIERARCHY_CYCLE" });
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(beforeInvalidMove);
+  });
+
   test("serializes simultaneous accordion updates without losing either change", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
