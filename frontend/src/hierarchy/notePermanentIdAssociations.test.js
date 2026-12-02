@@ -64,6 +64,7 @@ describe("reviewed note permanent-ID association record", () => {
         legacy_node_id: "legacy-work",
         proposed_hierarchy_node_id: "permanent-work",
         approved_type: "M",
+        reviewed_target_path: ["Work"],
         association_status: "PERMANENT_ID_LINK_PROPOSED",
       }],
     };
