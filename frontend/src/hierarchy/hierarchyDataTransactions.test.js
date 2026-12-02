@@ -297,6 +297,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
         legacy_node_id: "legacy-personal",
         proposed_hierarchy_node_id: "personal",
         approved_type: T.MAIN,
+        reviewed_target_path: ["Personal"],
         association_status: "PERMANENT_ID_LINK_PROPOSED",
       }],
     };
@@ -357,6 +358,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
         legacy_node_id: "legacy-personal",
         proposed_hierarchy_node_id: "missing-node",
         approved_type: T.MAIN,
+        reviewed_target_path: ["Personal"],
         association_status: "PERMANENT_ID_LINK_PROPOSED",
       }],
     };
