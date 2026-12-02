@@ -888,6 +888,12 @@ describe("SavedHierarchyTree", () => {
       await Promise.resolve();
     });
 
+    const moveToggle = container.querySelector('[data-testid="toggle-hierarchy-move-panel"]');
+    expect(moveToggle).not.toBeNull();
+    await act(async () => {
+      moveToggle.click();
+    });
+
     const source = container.querySelector('[data-testid="hierarchy-move-source"]');
     expect(source).not.toBeNull();
 
