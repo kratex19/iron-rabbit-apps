@@ -208,7 +208,7 @@ export default function SavedHierarchyTree({
     const destinations = nodeId && hierarchyData?.hierarchy
       ? getHierarchyMoveDestinations(hierarchyData.hierarchy, nodeId)
       : [];
-    const preferred = destinations.find(item => !item.isCurrentParent) || destinations[0];
+    const preferred = destinations.find(item => item.isCurrentParent) || destinations[0];
     setMoveDestinationParentId(
       preferred
         ? (preferred.parentId === null ? "__root__" : preferred.parentId)
