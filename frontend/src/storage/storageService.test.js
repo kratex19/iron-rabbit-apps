@@ -55,6 +55,22 @@ describe("atomic category-scoped note lifecycle storage", () => {
     }
   });
 
+  test("atomic settings updates fail closed on the configured fallback driver", async () => {
+    const original = {
+      theme: "dark",
+      pinned_categories: ["Home"],
+      custom_packs: ["Camping"],
+    };
+    await StorageService.saveSettings(original);
+
+    await expect(StorageService.updateSettingsAtomically((current) => ({
+      ...current,
+      pinned_categories: [],
+    }))).rejects.toMatchObject({ code: "ATOMIC_SETTINGS_UNAVAILABLE" });
+
+    await expect(StorageService.getSettings()).resolves.toMatchObject(original);
+  });
+
   test("atomic lifecycle Undo fails closed on the configured fallback driver", async () => {
     const note = {
       id: "note-lifecycle-undo-fallback",
