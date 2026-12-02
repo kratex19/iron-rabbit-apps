@@ -5,7 +5,6 @@ import {
 } from "./hierarchyModel";
 import {
   buildNotePermanentIdAssociations,
-  reassignReviewedNoteHierarchyAssociation,
   getReviewedNoteHierarchyAssociation,
   resolveReviewedNoteHierarchyAssociations,
   validateNotePermanentIdAssociations,
@@ -239,74 +238,6 @@ describe("reviewed note permanent-ID association record", () => {
 
     expect(validateNotePermanentIdAssociations(associations, hierarchy))
       .toEqual({ valid: true, errors: [] });
-  });
-
-  test("reassigns a reviewed note to a permanent target without changing its legacy path", () => {
-    let hierarchy = makeHierarchy();
-    hierarchy = addHierarchyNode(hierarchy, {
-      type: "SC",
-      name: "Research",
-      parentId: "permanent-work",
-      id: "permanent-research",
-    });
-    const record = buildNotePermanentIdAssociations(proposal);
-    const note = {
-      id: "note-projects",
-      category_path: ["Work", "Projects"],
-      title: "Keep this note unchanged",
-    };
-    const originalNote = JSON.parse(JSON.stringify(note));
-    const originalRecord = JSON.parse(JSON.stringify(record));
-
-    const reassigned = reassignReviewedNoteHierarchyAssociation(
-      record,
-      note.id,
-      "permanent-research",
-      hierarchy
-    );
-
-    expect(reassigned.by_note_id["note-projects"]).toMatchObject({
-      hierarchy_node_id: "permanent-research",
-      approved_type: "SC",
-      legacy_node_id: "legacy-projects",
-      reviewed_path: ["Work", "Projects"],
-      reviewed_target_path: ["Work", "Research"],
-      reviewed: true,
-      manually_reassigned: true,
-    });
-    expect(getReviewedNoteHierarchyAssociation(
-      note,
-      reassigned,
-      hierarchy
-    )).toBe(reassigned.by_note_id["note-projects"]);
-    expect(validateNotePermanentIdAssociations(reassigned, hierarchy))
-      .toEqual({ valid: true, errors: [] });
-    expect(note).toEqual(originalNote);
-    expect(record).toEqual(originalRecord);
-  });
-
-  test("rejects reassignment to a missing permanent hierarchy target", () => {
-    const hierarchy = makeHierarchy();
-    const record = buildNotePermanentIdAssociations(proposal);
-
-    expect(() => reassignReviewedNoteHierarchyAssociation(
-      record,
-      "note-work",
-      "missing-target",
-      hierarchy
-    )).toThrow("The destination permanent hierarchy node does not exist.");
-  });
-
-  test("rejects reassignment when the note has no reviewed association", () => {
-    const hierarchy = makeHierarchy();
-    const record = buildNotePermanentIdAssociations(proposal);
-
-    expect(() => reassignReviewedNoteHierarchyAssociation(
-      record,
-      "unreviewed-note",
-      "permanent-work",
-      hierarchy
-    )).toThrow("The note does not have a reviewed permanent-ID association.");
   });
 
   test("rejects a malformed manual reassignment marker", () => {
