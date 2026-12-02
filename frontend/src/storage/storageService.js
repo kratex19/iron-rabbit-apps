@@ -8,6 +8,7 @@ import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
+  setHierarchyDataPinnedState,
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
@@ -949,6 +950,21 @@ export const StorageService = {
         throw new Error("No saved hierarchy data is available.");
       }
       const result = setHierarchyDataAccordionState(current, nodeId, isOpen);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
+  },
+
+  /**
+   * Persist pinned state by permanent hierarchy node ID.
+   */
+  async setSavedHierarchyPinnedState(nodeId, isPinned) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available.");
+      }
+      const result = setHierarchyDataPinnedState(current, nodeId, isPinned);
       await persistHierarchyData(result.hierarchyData);
       return result;
     });
