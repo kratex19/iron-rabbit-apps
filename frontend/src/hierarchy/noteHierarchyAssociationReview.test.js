@@ -67,8 +67,8 @@ describe("read-only note hierarchy association review session", () => {
       reviewer_selection: null,
     });
     expect(session.hierarchyTargets).toEqual([
-      { id: "permanent-projects", name: "Projects", type: "SC", parent_id: "permanent-work", path: ["Work", "Projects"] },
       { id: "permanent-work", name: "Work", type: "M", parent_id: null, path: ["Work"] },
+      { id: "permanent-projects", name: "Projects", type: "SC", parent_id: "permanent-work", path: ["Work", "Projects"] },
     ]);
     expect(session.proposal.proposed_link_count).toBe(0);
     expect(session.proposal.results.map(row => row.association_status)).toEqual([
