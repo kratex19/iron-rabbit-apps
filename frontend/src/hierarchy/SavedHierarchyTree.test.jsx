@@ -66,6 +66,87 @@ describe("SavedHierarchyTree", () => {
     container.remove();
   });
 
+  test("loads legacy categories and saves only explicitly reviewed note links", async () => {
+    let record = makeRecord();
+    const legacyTree = {
+      "School Supplies": {
+        id: "legacy-school",
+        children: {},
+      },
+    };
+    const proposalResult = {
+      savedNoteIds: ["note-school"],
+      associationCount: 1,
+    };
+    const storage = {
+      getHierarchyData: jest.fn(async () => record),
+      getCategoryTreeForAudit: jest.fn().mockResolvedValue(legacyTree),
+      saveReviewedNoteHierarchyAssociations: jest.fn(async proposal => {
+        record = {
+          ...record,
+          note_associations: {
+            version: 1,
+            by_note_id: {
+              "note-school": {
+                hierarchy_node_id: "main",
+                approved_type: T.MAIN,
+                legacy_node_id: "legacy-school",
+                reviewed_path: ["School Supplies"],
+                reviewed: true,
+              },
+            },
+          },
+        };
+        return proposalResult;
+      }),
+    };
+
+    await act(async () => {
+      root.render(
+        <SavedHierarchyTree
+          storage={storage}
+          notes={[{
+            id: "note-school",
+            title: "School list",
+            category_path: ["School Supplies"],
+          }]}
+        />
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.getCategoryTreeForAudit).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="note-hierarchy-association-review"]'))
+      .not.toBeNull();
+    const save = container.querySelector('[data-testid="save-reviewed-note-associations"]');
+    expect(save.disabled).toBe(true);
+
+    await act(async () => {
+      const target = container.querySelector('[data-testid="association-target-select-legacy-school"]');
+      target.value = "main";
+      target.dispatchEvent(new Event("change", { bubbles: true }));
+      const type = container.querySelector('[data-testid="association-type-select-legacy-school"]');
+      type.value = "M";
+      type.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(save.disabled).toBe(false);
+    await act(async () => {
+      save.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.saveReviewedNoteHierarchyAssociations).toHaveBeenCalledTimes(1);
+    expect(storage.saveReviewedNoteHierarchyAssociations.mock.calls[0][0].proposed_link_count)
+      .toBe(1);
+    expect(container.querySelector('[role="status"]').textContent)
+      .toContain("Saved 1 reviewed note association");
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+  });
+
   test("persists a Main Category accordion click and renders the reloaded descendants", async () => {
     let record = makeRecord();
     const storage = {
