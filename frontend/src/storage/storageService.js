@@ -13,7 +13,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
-import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
+import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -385,6 +385,28 @@ export const StorageService = {
     // Fire a global event so components living outside of NotesApp
     // (e.g. GlobalFocusChip mounted at the App root, other routes)
     // can react to setting changes without polling.
+    try {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("ir:settings-changed", { detail: updated }));
+      }
+    } catch { /* noop — happens in SSR / test envs */ }
+    return updated;
+  },
+
+  async updateSettingsAtomically(update) {
+    await settingsStore.ready();
+    if (settingsStore.driver() !== settingsStore.INDEXEDDB || !settingsStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic settings updates require IndexedDB. Settings were not changed."
+      );
+      error.code = "ATOMIC_SETTINGS_UNAVAILABLE";
+      throw error;
+    }
+    const updated = await updateSettingsAtomicallyInIndexedDb({
+      dbInfo: settingsStore._dbInfo,
+      settingsKey: "app_settings",
+      update,
+    });
     try {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("ir:settings-changed", { detail: updated }));
