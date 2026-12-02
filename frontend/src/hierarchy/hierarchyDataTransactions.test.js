@@ -281,6 +281,23 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(record).toEqual(original);
   });
 
+  test("rejects invalid explicit insertion positions without changing the record", () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+
+    [-1, 1, 0.5, "0"].forEach(position => {
+      expect(() =>
+        moveHierarchyDataNode(record, "writing", "personal", position)
+      ).toThrow(
+        expect.objectContaining({
+          code: "INVALID_MOVE_POSITION",
+        })
+      );
+    });
+
+    expect(record).toEqual(original);
+  });
+
   test("Trash updates hierarchy, Trash, and associations in one returned record", async () => {
     const record = makeRecord();
     const original = JSON.parse(JSON.stringify(record));
