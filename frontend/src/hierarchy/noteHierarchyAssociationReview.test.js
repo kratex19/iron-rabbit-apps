@@ -67,8 +67,8 @@ describe("read-only note hierarchy association review session", () => {
       reviewer_selection: null,
     });
     expect(session.hierarchyTargets).toEqual([
-      { id: "permanent-projects", name: "Projects", type: "SC", parent_id: "permanent-work" },
-      { id: "permanent-work", name: "Work", type: "M", parent_id: null },
+      { id: "permanent-projects", name: "Projects", type: "SC", parent_id: "permanent-work", path: ["Work", "Projects"] },
+      { id: "permanent-work", name: "Work", type: "M", parent_id: null, path: ["Work"] },
     ]);
     expect(session.proposal.proposed_link_count).toBe(0);
     expect(session.proposal.results.map(row => row.association_status)).toEqual([
@@ -104,6 +104,51 @@ describe("read-only note hierarchy association review session", () => {
       "permanent-projects",
     ]);
     expect(session.storage_written).toBe(false);
+  });
+
+  test("distinguishes duplicate target names with their complete hierarchy paths", () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: "M",
+      name: "Work",
+      id: "root-work",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: "M",
+      name: "Home",
+      id: "root-home",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: "SC",
+      name: "Projects",
+      parentId: "root-work",
+      id: "work-projects",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: "SC",
+      name: "Projects",
+      parentId: "root-home",
+      id: "home-projects",
+    });
+
+    const session = buildNoteHierarchyAssociationReview({
+      legacyTree: {},
+      notes: [],
+      hierarchyData: { version: 1, hierarchy, trash: [], note_associations: { version: 1, by_note_id: {} } },
+    });
+
+    expect(session.hierarchyTargets).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: "work-projects",
+        name: "Projects",
+        path: ["Work", "Projects"],
+      }),
+      expect.objectContaining({
+        id: "home-projects",
+        name: "Projects",
+        path: ["Home", "Projects"],
+      }),
+    ]));
   });
 
   test("keeps notes unresolved when hierarchy data is missing or invalid", () => {
