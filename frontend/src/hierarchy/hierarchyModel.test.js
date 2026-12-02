@@ -1518,6 +1518,10 @@ describe("Iron Rabbit hierarchy model — moving Subcategories out of Branches",
     expect(next.nodes["level-two"].parent_id).toBe("level-one");
     expect(next.nodes.sublevel.parent_id).toBe("level-two");
     expect(next.nodes["nested-branch"].parent_id).toBe("level-two");
+    // Returning the SC to a Main Category must preserve its independent L1 chain.
+    expect(getHierarchyDisplayLabel(next, "moving-sc")).toBe("SC");
+    expect(getHierarchyDisplayLabel(next, "level-one")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "level-two")).toBe("L2");
     expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
     expect(validateHierarchy(next).valid).toBe(true);
     expect(JSON.stringify(state)).toBe(originalSnapshot);
