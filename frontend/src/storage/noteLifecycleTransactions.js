@@ -82,9 +82,18 @@ export const transitionNoteLifecycleInIndexedDb = ({
           archived_at: note.archived_at || null,
           deleted_at: note.deleted_at || null,
         };
-        const updated = action === "archive"
-          ? { ...note, archived_at: timestamp, deleted_at: null, updated_at: timestamp }
-          : { ...note, deleted_at: timestamp, archived_at: null, updated_at: timestamp };
+        const expectedLifecycle = action === "archive"
+          ? { archived_at: timestamp, deleted_at: null }
+          : { archived_at: null, deleted_at: timestamp };
+        Object.defineProperty(previous, "_expectedLifecycle", {
+          value: expectedLifecycle,
+          enumerable: false,
+        });
+        const updated = {
+          ...note,
+          ...expectedLifecycle,
+          updated_at: timestamp,
+        };
 
         store.put(updated, noteId);
       };
@@ -354,6 +363,96 @@ export const restoreNoteCategoryForUndoInIndexedDb = ({
           category: snapshot.category || "",
           subcategory: snapshot.subcategory || "",
           category_path: snapshot.category_path.slice(),
+          ...(timestamp ? { updated_at: timestamp } : {}),
+        }, noteId);
+        restored = true;
+      };
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(restored);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error);
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction error.
+      }
+      fail(error);
+    }
+  });
+};
+
+
+/**
+ * Restore category-scoped Archive/Trash only if the note still has the
+ * lifecycle state written by that operation. An already-restored note is
+ * treated as complete so a partial Undo can safely be retried.
+ */
+export const restoreNoteLifecycleIfUnchangedInIndexedDb = ({
+  dbInfo,
+  noteId,
+  previous,
+  updatedAt = () => new Date().toISOString(),
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (noteId === null || noteId === undefined || noteId === "") {
+    return Promise.reject(new TypeError("A note ID is required."));
+  }
+  if (!previous || !previous._expectedLifecycle) {
+    return Promise.reject(new TypeError("A lifecycle Undo snapshot is required."));
+  }
+
+  return new Promise((resolve, reject) => {
+    let transaction;
+    let restored = false;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The lifecycle Undo transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.get(noteId);
+      request.onsuccess = () => {
+        const note = request.result;
+        if (!note) return;
+
+        const expected = previous._expectedLifecycle;
+        const prior = {
+          archived_at: previous.archived_at || null,
+          deleted_at: previous.deleted_at || null,
+        };
+        const current = {
+          archived_at: note.archived_at || null,
+          deleted_at: note.deleted_at || null,
+        };
+        if (current.archived_at === prior.archived_at && current.deleted_at === prior.deleted_at) {
+          restored = true;
+          return;
+        }
+        if (current.archived_at !== expected.archived_at || current.deleted_at !== expected.deleted_at) {
+          return;
+        }
+
+        const timestamp = updatedAt();
+        store.put({
+          ...note,
+          ...prior,
           ...(timestamp ? { updated_at: timestamp } : {}),
         }, noteId);
         restored = true;
