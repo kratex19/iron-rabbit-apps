@@ -79,6 +79,7 @@ export function buildNotePermanentIdAssociationProposal({
       path: Array.isArray(note.path) ? [...note.path] : [],
       archived: !!note.archived,
       trashed: !!note.trashed,
+      note_updated_at: note.note_updated_at ?? null,
       legacy_node_id: note.legacy_node_id ?? null,
       proposed_hierarchy_node_id: null,
       approved_type: null,
