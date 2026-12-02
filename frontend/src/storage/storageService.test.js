@@ -255,11 +255,7 @@ describe("ID-based hierarchy storage", () => {
           notes: [],
           templates: [],
           files: {},
-          hierarchy_data: {
-            version: 1,
-            hierarchy: { root_ids: ["restored-main"] },
-            trash: [],
-          },
+          hierarchy_data: makeValidHierarchyRecord("Restored Main", "restored-main"),
         },
       }, "replace");
       expect(listener).toHaveBeenCalledTimes(1);
