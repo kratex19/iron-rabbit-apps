@@ -785,8 +785,9 @@ export const StorageService = {
     // Import settings — in merge mode preserve unspecified user keys
     if (settings) {
       if (mode === "merge") {
-        const existing = (await settingsStore.getItem('app_settings')) || {};
-        await settingsStore.setItem('app_settings', { ...existing, ...settings });
+        // Reuse the atomic partial-settings merge so concurrent settings
+        // updates are preserved during a backup merge.
+        await this.saveSettings(settings);
       } else {
         await settingsStore.setItem('app_settings', settings);
       }
