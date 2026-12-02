@@ -5,6 +5,22 @@
  * The caller supplies the storage adapter and pin-cleanup operation; this
  * module does not own UI state, notifications, or navigation.
  */
+const normalizeCategoryPath = (path) =>
+  (Array.isArray(path) ? path : [])
+    .map((segment) => String(segment || "").trim())
+    .filter(Boolean);
+
+const noteIsUnderCategoryPath = (note, targetPath) => {
+  const target = normalizeCategoryPath(targetPath);
+  if (target.length === 0) return false;
+  const modern = normalizeCategoryPath(note?.category_path);
+  const current = modern.length > 0
+    ? modern
+    : normalizeCategoryPath([note?.category, note?.subcategory]);
+  return current.length >= target.length
+    && target.every((segment, index) => current[index] === segment);
+};
+
 import {
   captureNoteCategorySnapshot,
   moveNoteToUncategorized,
