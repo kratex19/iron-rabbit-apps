@@ -76,6 +76,7 @@ export default function SavedHierarchyTree({
   const [pendingTrashNodeId, setPendingTrashNodeId] = useState(null);
   const [movingNodeId, setMovingNodeId] = useState("");
   const [moveDestinationParentId, setMoveDestinationParentId] = useState("");
+  const [showMovePanel, setShowMovePanel] = useState(false);
   const [busyAction, setBusyAction] = useState(null);
   const [reportDraft, setReportDraft] = useState(null);
   const [reportDescription, setReportDescription] = useState("");
@@ -228,6 +229,7 @@ export default function SavedHierarchyTree({
       );
       setMovingNodeId("");
       setMoveDestinationParentId("");
+      setShowMovePanel(false);
     } catch (err) {
       setActionError(err?.message || String(err));
     } finally {
@@ -290,6 +292,18 @@ export default function SavedHierarchyTree({
       {actionError && <p role="alert">{actionError}</p>}
 
       {moveChoices.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowMovePanel(open => !open)}
+          disabled={loading || busyAction !== null}
+          aria-expanded={showMovePanel}
+          className={`mb-2 rounded-md border px-3 py-1.5 text-sm ${isDark ? "border-white/15 text-slate-200 hover:bg-white/[0.05]" : "border-gray-300 text-gray-700 hover:bg-gray-50"}`}
+          data-testid="toggle-hierarchy-move-panel"
+        >
+          {showMovePanel ? "Close Move" : "Move an item"}
+        </button>
+      )}
+      {showMovePanel && moveChoices.length > 0 && (
         <section
           aria-label="Move hierarchy item"
           className={`mb-3 rounded-lg border p-3 ${isDark ? "border-white/10 bg-white/[0.03] text-slate-100" : "border-gray-200 bg-white text-gray-900"}`}
@@ -360,6 +374,7 @@ export default function SavedHierarchyTree({
                   onClick={() => {
                     setMovingNodeId("");
                     setMoveDestinationParentId("");
+                    setShowMovePanel(false);
                   }}
                   disabled={busyAction !== null}
                   className="rounded-md border border-current/20 px-3 py-1.5 text-sm disabled:opacity-50"
