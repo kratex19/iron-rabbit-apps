@@ -155,6 +155,28 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       .toBeNull();
   });
 
+  test("renders duplicate-ID unresolved notes as separate items without duplicate React keys", () => {
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const unresolved = [
+      { id: "duplicate-note", title: "First unresolved record" },
+      { id: "duplicate-note", title: "Second unresolved record" },
+    ];
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={[]} unresolvedNotes={unresolved} />
+    ));
+
+    const recoveryArea = container.querySelector(
+      '[data-testid="home-hierarchy-unresolved-notes"]'
+    );
+    expect(recoveryArea.querySelectorAll('[data-testid="mock-note-duplicate-note"]'))
+      .toHaveLength(2);
+    expect(errorSpy.mock.calls.flat().join(" "))
+      .not.toMatch(/same key|unique ["']key["']/i);
+
+    errorSpy.mockRestore();
+  });
+
   test("passes the existing note action callback bundle through unchanged", () => {
     const onEdit = jest.fn();
     act(() => root.render(
