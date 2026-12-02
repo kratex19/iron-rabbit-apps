@@ -522,9 +522,9 @@ export const updateSettingsAtomicallyInIndexedDb = ({
           if (!updatedSettings || typeof updatedSettings !== "object" || Array.isArray(updatedSettings)) {
             throw new TypeError("The settings updater must return a complete settings record.");
           }
-          if (updatedSettings !== current) {
-            store.put(updatedSettings, settingsKey);
-          }
+          // Always persist the updater result: an updater may have made
+          // an in-place change and returned the same object reference.
+          store.put(updatedSettings, settingsKey);
         } catch (error) {
           try {
             transaction.abort();
