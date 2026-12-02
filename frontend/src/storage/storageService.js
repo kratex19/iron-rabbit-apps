@@ -14,6 +14,7 @@ import {
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
+import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
@@ -94,22 +95,11 @@ function createAssociationSaveError(message, code, details = {}) {
   return error;
 }
 
-function pathsEqual(left, right) {
-  return Array.isArray(left)
-    && Array.isArray(right)
-    && left.length === right.length
-    && left.every((segment, index) => segment === right[index]);
-}
-
 /**
- * Validate the review against current notes and the legacy tree, then persist
- * the association record in one IndexedDB transaction spanning all three
- * stores. No LocalForage calls are made while the transaction is active.
+ * Validate the review envelope and use one native IndexedDB transaction for
+ * note freshness checks, legacy mapping checks, and hierarchy association save.
  */
 async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
-  // Validate the review envelope before checking storage capabilities. Invalid
-  // input should always produce its own deterministic error, even on fallback
-  // drivers where a valid save would later fail closed.
   if (
     !proposal
     || proposal.read_only !== true
@@ -157,192 +147,12 @@ async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
     );
   }
 
-  const proposedRows = Array.isArray(proposal?.results)
-    ? proposal.results.filter(row => row?.association_status === "PERMANENT_ID_LINK_PROPOSED")
-    : [];
-  const noteIds = [];
-  const seenNoteIds = new Set();
-
-  proposedRows.forEach(row => {
-    const noteId = row?.note_id;
-    if (typeof noteId !== "string" || !noteId.trim()) {
-      throw createAssociationSaveError(
-        "Every proposed association must identify a note.",
-        "INVALID_REVIEWED_ASSOCIATION_NOTE_ID"
-      );
-    }
-    if (seenNoteIds.has(noteId)) {
-      throw createAssociationSaveError(
-        "The review contains more than one proposed association for the same note.",
-        "ASSOCIATION_REVIEW_DUPLICATE_NOTE_ID",
-        { noteId }
-      );
-    }
-    seenNoteIds.add(noteId);
-    noteIds.push(noteId);
-  });
-
-  return new Promise((resolve, reject) => {
-    let transaction;
-    let settled = false;
-    let validationError = null;
-    let saveResult = null;
-    let settingsRecord;
-    let hierarchyRecord;
-    let settingsRead = false;
-    let hierarchyRead = false;
-    const noteRecords = new Map();
-    const completedNoteReads = new Set();
-
-    const fail = error => {
-      if (settled) return;
-      settled = true;
-      reject(error || new Error("The reviewed association transaction failed."));
-    };
-
-    const abort = error => {
-      validationError = error;
-      try {
-        transaction.abort();
-      } catch {
-        fail(error);
-      }
-    };
-
-    const validateAndWrite = () => {
-      if (!settingsRead || !hierarchyRead || completedNoteReads.size !== noteIds.length) {
-        return;
-      }
-
-      try {
-        if (hierarchyRecord == null) {
-          throw createAssociationSaveError(
-            "No saved hierarchy data is available for association review.",
-            "HIERARCHY_DATA_NOT_FOUND"
-          );
-        }
-
-        const currentNotes = noteIds.map(noteId => {
-          const note = noteRecords.get(noteId);
-          if (!note) {
-            throw createAssociationSaveError(
-              "A note included in this review no longer exists. Reopen the review before saving.",
-              "ASSOCIATION_NOTE_NOT_FOUND",
-              { noteId }
-            );
-          }
-          if (String(note.id ?? "") !== noteId) {
-            throw createAssociationSaveError(
-              "A reviewed note no longer matches its stored note ID.",
-              "STALE_ASSOCIATION_REVIEW",
-              { noteId }
-            );
-          }
-          return note;
-        });
-
-        const audit = buildLegacyHierarchyMigrationAudit({
-          legacyTree: settingsRecord?.category_tree || {},
-          notes: currentNotes,
-        });
-        const currentAuditByNoteId = new Map(
-          audit.results.map(result => [result.note_id, result])
-        );
-
-        proposedRows.forEach(row => {
-          const currentAudit = currentAuditByNoteId.get(row.note_id);
-          if (!currentAudit || currentAudit.status !== "MATCHED") {
-            throw createAssociationSaveError(
-              "A reviewed note's legacy category path or legacy node mapping is no longer valid. Reopen the review.",
-              "ASSOCIATION_LEGACY_MAPPING_CHANGED",
-              { noteId: row.note_id, currentStatus: currentAudit?.status ?? "MISSING" }
-            );
-          }
-          if (
-            currentAudit.legacy_node_id !== row.legacy_node_id
-            || !pathsEqual(currentAudit.path, row.path)
-          ) {
-            throw createAssociationSaveError(
-              "A reviewed note's legacy category mapping changed. Reopen the review.",
-              "ASSOCIATION_LEGACY_MAPPING_CHANGED",
-              { noteId: row.note_id }
-            );
-          }
-          if (
-            currentAudit.archived !== !!row.archived
-            || currentAudit.trashed !== !!row.trashed
-          ) {
-            throw createAssociationSaveError(
-              "A reviewed note's Archive or Trash state changed. Reopen the review.",
-              "STALE_ASSOCIATION_REVIEW",
-              { noteId: row.note_id }
-            );
-          }
-          if ((currentAudit.note_updated_at ?? null) !== (row.note_updated_at ?? null)) {
-            throw createAssociationSaveError(
-              "A reviewed note changed after the review was prepared. Reopen the review before saving.",
-              "ASSOCIATION_NOTE_CHANGED",
-              { noteId: row.note_id }
-            );
-          }
-        });
-
-        const result = saveReviewedNoteHierarchyAssociations(hierarchyRecord, proposal);
-        transaction.objectStore("hierarchy").put(result.hierarchyData, "hierarchy_data");
-        saveResult = result;
-      } catch (error) {
-        abort(error);
-      }
-    };
-
-    try {
-      transaction = dbInfo.db.transaction(requiredStoreNames, "readwrite");
-      const notesObjectStore = transaction.objectStore("notes");
-      const settingsObjectStore = transaction.objectStore("settings");
-      const hierarchyObjectStore = transaction.objectStore("hierarchy");
-
-      const settingsRequest = settingsObjectStore.get("app_settings");
-      settingsRequest.onsuccess = () => {
-        settingsRecord = settingsRequest.result;
-        settingsRead = true;
-        validateAndWrite();
-      };
-      settingsRequest.onerror = () => abort(settingsRequest.error);
-
-      const hierarchyRequest = hierarchyObjectStore.get("hierarchy_data");
-      hierarchyRequest.onsuccess = () => {
-        hierarchyRecord = hierarchyRequest.result;
-        hierarchyRead = true;
-        validateAndWrite();
-      };
-      hierarchyRequest.onerror = () => abort(hierarchyRequest.error);
-
-      noteIds.forEach(noteId => {
-        const request = notesObjectStore.get(noteId);
-        request.onsuccess = () => {
-          noteRecords.set(noteId, request.result);
-          completedNoteReads.add(noteId);
-          validateAndWrite();
-        };
-        request.onerror = () => abort(request.error);
-      });
-
-      transaction.oncomplete = () => {
-        if (settled) return;
-        settled = true;
-        notifyHierarchyDataChanged();
-        resolve(saveResult);
-      };
-      transaction.onerror = () => fail(validationError || transaction.error);
-      transaction.onabort = () => fail(validationError || transaction.error);
-    } catch (error) {
-      try {
-        transaction?.abort?.();
-      } catch {
-        // Preserve the original setup error.
-      }
-      fail(error);
-    }
+  return runReviewedNoteHierarchyAssociationTransaction({
+    db: dbInfo.db,
+    proposal,
+    buildAudit: buildLegacyHierarchyMigrationAudit,
+    saveAssociations: saveReviewedNoteHierarchyAssociations,
+    notify: notifyHierarchyDataChanged,
   });
 }
 
