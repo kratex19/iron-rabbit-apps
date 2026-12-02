@@ -39,6 +39,31 @@ describe("isolated hierarchy row", () => {
     expect(container.textContent).toContain(`Example ${type}`);
   });
 
+  test.each(["M", "SC", "L", "SL", "BR"])(
+    "provides a default type icon when a saved icon is missing: %s",
+    (type) => {
+      const nodeId = `default-icon-${type}`;
+      act(() => {
+        root.render(
+          <HierarchyRow
+            node={{
+              id: nodeId,
+              type,
+              label: type,
+              name: `Example ${type}`,
+              icon: null,
+            }}
+          />
+        );
+      });
+
+      expect(container.querySelector(`[data-testid="hierarchy-icon-${nodeId}"]`))
+        .not.toBeNull();
+      expect(container.querySelector(`[data-testid="hierarchy-icon-placeholder-${nodeId}"]`))
+        .toBeNull();
+    }
+  );
+
   test("keeps an icon visible when an accordion row is collapsed", () => {
     act(() => {
       root.render(
