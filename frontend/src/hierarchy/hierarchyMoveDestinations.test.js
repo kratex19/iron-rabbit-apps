@@ -78,6 +78,49 @@ describe("permanent-ID hierarchy move destinations", () => {
     });
   });
 
+  test.each([
+    [T.MAIN, "moving-main", ["ROOT", T.SUBLEVEL, T.BRANCH]],
+    [T.SUBCATEGORY, "moving-sc", [T.MAIN, T.LEVEL, T.SUBLEVEL, T.BRANCH]],
+    [T.LEVEL, "moving-level", [T.MAIN, T.SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH]],
+    [T.SUBLEVEL, "moving-sublevel", [T.LEVEL, T.SUBLEVEL, T.BRANCH]],
+    [T.BRANCH, "moving-branch", [T.MAIN, T.SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH]],
+  ])(
+    "offers only model-approved parent types when moving %s",
+    (movingType, movingId, expectedParentTypes) => {
+      let state = createEmptyHierarchy();
+      state = add(state, T.MAIN, "Root Main", null, "root-main");
+      state = add(state, T.LEVEL, "Candidate Level", "root-main", "candidate-level");
+      state = add(state, T.SUBCATEGORY, "Candidate SC", "root-main", "candidate-sc");
+      state = add(state, T.BRANCH, "Candidate Branch", "root-main", "candidate-branch");
+      state = add(state, T.SUBLEVEL, "Candidate Sublevel", "candidate-level", "candidate-sublevel");
+      state = add(state, T.MAIN, "Candidate Main", "candidate-sublevel", "candidate-main");
+
+      if (movingType === T.MAIN) {
+        // Candidate Main is already nested beneath a valid Sublevel parent.
+      } else if (movingType === T.SUBCATEGORY) {
+        state = add(state, movingType, "Moving SC", "root-main", movingId);
+      } else if (movingType === T.LEVEL) {
+        state = add(state, movingType, "Moving Level", "root-main", movingId);
+      } else if (movingType === T.SUBLEVEL) {
+        state = add(state, movingType, "Moving Sublevel", "candidate-level", movingId);
+      } else {
+        state = add(state, movingType, "Moving Branch", "root-main", movingId);
+      }
+
+      const destinations = getHierarchyMoveDestinations(
+        state,
+        movingType === T.MAIN ? "candidate-main" : movingId
+      );
+      const actualParentTypes = destinations.map(destination =>
+        destination.parentType ?? "ROOT"
+      );
+
+      expect([...new Set(actualParentTypes)].sort()).toEqual(
+        [...expectedParentTypes].sort()
+      );
+    }
+  );
+
   test("distinguishes identically named destinations by their full hierarchy paths", () => {
     let state = makeHierarchy();
     state = add(state, T.MAIN, "Office Supplies", null, "office");
