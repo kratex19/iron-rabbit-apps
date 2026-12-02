@@ -36,6 +36,8 @@ export function getHierarchyMoveDestinations(state, nodeId) {
       const parent = parentId == null
         ? null
         : getHierarchyNode(state, parentId);
+      const destinationChildrenCount = children.length -
+        (movingNode.parent_id === parentId ? 1 : 0);
 
       destinations.push({
         parentId,
@@ -44,8 +46,8 @@ export function getHierarchyMoveDestinations(state, nodeId) {
         parentLabel: parent
           ? getHierarchyDisplayLabel(state, parentId)
           : "Top level",
-        childCount: children.length,
-        appendPosition: children.length,
+        childCount: destinationChildrenCount,
+        appendPosition: destinationChildrenCount,
         isCurrentParent: movingNode.parent_id === parentId,
       });
     } catch {
