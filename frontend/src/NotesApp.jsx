@@ -1301,6 +1301,7 @@ export default function NotesApp() {
         storage: StorageService,
         ids,
         path: pendingPath,
+        transitionAction: pendingPath ? "archive" : undefined,
         transitionNote: (id) => StorageService.archiveNote(id),
         cleanupPinnedRefs: pendingPath
           ? () => cleanupPinnedRefsForPath(pendingPath)
@@ -1335,6 +1336,7 @@ export default function NotesApp() {
         storage: StorageService,
         ids,
         path: pendingPath,
+        transitionAction: pendingPath ? "trash" : undefined,
         transitionNote: (id) => StorageService.moveNoteToTrash(id),
         cleanupPinnedRefs: pendingPath
           ? () => cleanupPinnedRefsForPath(pendingPath)
