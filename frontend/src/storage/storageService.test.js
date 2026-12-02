@@ -449,6 +449,43 @@ describe("ID-based hierarchy storage", () => {
     expect(afterStaleMove.hierarchy.nodes.writing.pinned).toBe(true);
   });
 
+  test("continues accepting hierarchy mutations after a rejected move", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    await expect(
+      StorageService.moveSavedHierarchyNode("writing", "missing-parent", 0)
+    ).rejects.toBeDefined();
+
+    await expect(
+      StorageService.setSavedHierarchyPinnedState("writing", true)
+    ).resolves.toMatchObject({ nodeId: "writing", pinned: true });
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.writing.parent_id).toBe("main");
+    expect(saved.hierarchy.nodes.writing.pinned).toBe(true);
+  });
+
   test("serializes simultaneous accordion updates without losing either change", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
