@@ -25,6 +25,7 @@ import { buildPinnedHierarchyShortcuts } from "./pinnedHierarchyShortcuts";
  *   reload: Function,
  *   setAccordionOpen: Function,
  *   setPinned: Function,
+ *   moveNode: Function,
  *   trashNode: Function,
  *   restoreTrashEntry: Function,
  *   saveReviewedAssociations: Function
@@ -86,6 +87,20 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     }
 
     const result = await storage.setSavedHierarchyPinnedState(nodeId, isPinned);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
+  const moveNode = useCallback(async (nodeId, newParentId, position) => {
+    if (typeof storage.moveSavedHierarchyNode !== "function") {
+      throw new Error("Permanent-ID hierarchy movement is not available.");
+    }
+
+    const result = await storage.moveSavedHierarchyNode(
+      nodeId,
+      newParentId,
+      position
+    );
     await reload();
     return result;
   }, [storage, reload]);
@@ -162,6 +177,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     reload,
     setAccordionOpen,
     setPinned,
+    moveNode,
     trashNode,
     restoreTrashEntry,
     saveReviewedAssociations,
