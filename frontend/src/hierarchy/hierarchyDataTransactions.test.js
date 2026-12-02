@@ -189,10 +189,11 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
         by_note_id: {
           ...trashed.hierarchyData.note_associations.by_note_id,
           "note-writing": {
-            hierarchy_node_id: "personal",
+            hierarchy_node_id: "main",
             approved_type: T.MAIN,
             legacy_node_id: "legacy-personal-new",
-            reviewed_path: ["Personal"],
+            reviewed_path: ["School Supplies"],
+            reviewed_target_path: ["School Supplies"],
             reviewed: true,
           },
         },
@@ -214,7 +215,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(recordWithNewLink.hierarchy.nodes.writing).toBeUndefined();
     expect(recordWithNewLink.trash).toHaveLength(1);
     expect(recordWithNewLink.note_associations.by_note_id["note-writing"].hierarchy_node_id)
-      .toBe("personal");
+      .toBe("main");
   });
 
 
