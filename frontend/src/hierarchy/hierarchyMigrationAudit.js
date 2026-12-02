@@ -96,6 +96,7 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
         status: "UNCATEGORIZED",
         archived: !!note?.archived_at,
         trashed: !!note?.deleted_at,
+        note_updated_at: note?.updated_at ?? null,
       };
     }
 
@@ -108,6 +109,7 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
         status: match.reason,
         archived: !!note?.archived_at,
         trashed: !!note?.deleted_at,
+        note_updated_at: note?.updated_at ?? null,
       };
     }
 
@@ -119,6 +121,7 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
         status: "MISSING_NODE_ID",
         archived: !!note?.archived_at,
         trashed: !!note?.deleted_at,
+        note_updated_at: note?.updated_at ?? null,
       };
     }
 
@@ -132,6 +135,7 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
         status: "DUPLICATE_LEGACY_ID",
         archived: !!note?.archived_at,
         trashed: !!note?.deleted_at,
+        note_updated_at: note?.updated_at ?? null,
       };
     }
 
