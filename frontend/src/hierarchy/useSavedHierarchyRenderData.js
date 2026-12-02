@@ -91,7 +91,12 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
-  const moveNode = useCallback(async (nodeId, newParentId, position) => {
+  const moveNode = useCallback(async (
+    nodeId,
+    newParentId,
+    position,
+    expectedHierarchySnapshot
+  ) => {
     if (typeof storage.moveSavedHierarchyNode !== "function") {
       throw new Error("Permanent-ID hierarchy movement is not available.");
     }
@@ -99,7 +104,8 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     const result = await storage.moveSavedHierarchyNode(
       nodeId,
       newParentId,
-      position
+      position,
+      expectedHierarchySnapshot
     );
     await reload();
     return result;
