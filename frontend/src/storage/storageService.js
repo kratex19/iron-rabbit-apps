@@ -8,6 +8,7 @@ import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
+  saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
 
@@ -917,6 +918,22 @@ export const StorageService = {
         throw new Error("No saved hierarchy data is available to restore.");
       }
       const result = restoreHierarchyDataTrashEntry(current, trashIndex);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
+  },
+
+  /**
+   * Save explicitly reviewed note associations with one complete-record write.
+   * Existing associations are retained unless the proposal replaces that note ID.
+   */
+  async saveReviewedNoteHierarchyAssociations(proposal) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available for association review.");
+      }
+      const result = saveReviewedNoteHierarchyAssociations(current, proposal);
       await persistHierarchyData(result.hierarchyData);
       return result;
     });
