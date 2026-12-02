@@ -13,7 +13,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
-import { moveNoteToUncategorizedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
+import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -140,6 +140,27 @@ export const StorageService = {
       noteId,
       targetPath,
       updatedAt: () => updatedAt || new Date().toISOString(),
+    });
+  },
+
+  // Undo only if the note is still in the exact Uncategorized state created
+  // by the failed operation. The check and restoration are one transaction.
+  async restoreNoteCategoryIfUnchanged(noteId, snapshot, rollbackTimestamp, expectedUpdatedAt) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category rollback requires IndexedDB. The note was not changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return restoreNoteCategoryIfUnchangedInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      noteId,
+      snapshot,
+      expectedUpdatedAt,
+      originalUpdatedAt: rollbackTimestamp?.updatedAt,
+      hadOriginalUpdatedAt: rollbackTimestamp?.hadUpdatedAt === true,
     });
   },
 
