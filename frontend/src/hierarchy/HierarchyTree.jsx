@@ -13,7 +13,7 @@ import HierarchyRow from "./HierarchyRow";
  * Main Categories and Subcategories hide their descendants while closed.
  */
 
-function renderNode(node, { isDark, onToggle, onTrash, onReportGlitch }) {
+function renderNode(node, { isDark, onToggle, onTrash, onReportGlitch, notesByHierarchyNodeId }) {
   if (!node || typeof node.id !== "string") return null;
 
   const isAccordion = node.type === "M" || node.type === "SC";
@@ -49,12 +49,32 @@ function renderNode(node, { isDark, onToggle, onTrash, onReportGlitch }) {
           }))}
         </ul>
       )}
+      {Array.isArray(notesByHierarchyNodeId?.[node.id]) &&
+        notesByHierarchyNodeId[node.id].length > 0 && showChildren && (
+          <ul
+            role="group"
+            aria-label={`Notes in ${node.name}`}
+            className="mt-1 ml-4 flex min-w-0 flex-col gap-1 border-l border-current/10 pl-3"
+            data-testid={`hierarchy-notes-${node.id}`}
+          >
+            {notesByHierarchyNodeId[node.id].map((note, index) => (
+              <li
+                key={`${note?.id || "note"}-${index}`}
+                data-note-id={typeof note?.id === "string" ? note.id : undefined}
+                data-testid={`hierarchy-note-${node.id}-${index}`}
+                className={`min-w-0 truncate rounded-md border px-2.5 py-2 text-sm ${isDark ? "border-white/10 bg-white/[0.02] text-slate-300" : "border-gray-200 bg-gray-50 text-gray-700"}`}
+              >
+                {note?.title || "Untitled"}
+              </li>
+            ))}
+          </ul>
+        )}
     </li>
   );
 }
 
 /**
- * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTrash?: Function, onReportGlitch?: Function}} props
+ * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTrash?: Function, onReportGlitch?: Function, notesByHierarchyNodeId?: Object<string, Array<object>>}} props
  * @returns {JSX.Element}
  */
 export default function HierarchyTree({
@@ -63,6 +83,7 @@ export default function HierarchyTree({
   onToggle = null,
   onTrash = null,
   onReportGlitch = null,
+  notesByHierarchyNodeId = {},
 }) {
   const roots = Array.isArray(tree) ? tree : [];
 
@@ -78,6 +99,7 @@ export default function HierarchyTree({
         onToggle,
         onTrash,
         onReportGlitch,
+        notesByHierarchyNodeId,
       }))}
     </ul>
   );
