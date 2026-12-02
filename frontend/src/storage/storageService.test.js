@@ -406,6 +406,49 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(beforeInvalidMove);
   });
 
+  test("rejects a move when its hierarchy snapshot became stale", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    const selectedSnapshot = JSON.stringify(hierarchy);
+    await StorageService.setSavedHierarchyPinnedState("writing", true);
+    const beforeStaleMove = await StorageService.getHierarchyData();
+
+    await expect(
+      StorageService.moveSavedHierarchyNode(
+        "writing",
+        "personal",
+        0,
+        selectedSnapshot
+      )
+    ).rejects.toThrow("The hierarchy changed before this move could be saved.");
+
+    const afterStaleMove = await StorageService.getHierarchyData();
+    expect(afterStaleMove).toEqual(beforeStaleMove);
+    expect(afterStaleMove.hierarchy.nodes.writing.parent_id).toBe("main");
+    expect(afterStaleMove.hierarchy.nodes.writing.pinned).toBe(true);
+  });
+
   test("serializes simultaneous accordion updates without losing either change", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
