@@ -152,6 +152,31 @@ describe("read-only permanent note ID association proposal", () => {
     expect(report.proposed_link_count).toBe(0);
   });
 
+  test("does not treat inherited reviewer selections as explicit approvals", () => {
+    const inheritedReviewMap = Object.create({
+      "legacy-work": {
+        target_hierarchy_node_id: "permanent-work",
+        approved_type: "M",
+      },
+    });
+    const report = buildNotePermanentIdAssociationProposal({
+      audit: {
+        results: [{
+          note_id: "work-note",
+          path: ["Work"],
+          legacy_node_id: "legacy-work",
+          status: "MATCHED",
+        }],
+      },
+      legacyMapping,
+      hierarchyState: makeHierarchy(),
+      reviewedNodeIdMap: inheritedReviewMap,
+    });
+
+    expect(report.results[0].association_status).toBe("EXPLICIT_REVIEW_REQUIRED");
+    expect(report.proposed_link_count).toBe(0);
+  });
+
   test("rejects duplicate legacy IDs and conflicting target assignments", () => {
     const duplicateLegacy = {
       results: [
