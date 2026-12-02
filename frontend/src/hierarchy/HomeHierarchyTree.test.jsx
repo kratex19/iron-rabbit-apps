@@ -5,11 +5,28 @@ import HomeHierarchyTree from "./HomeHierarchyTree";
 jest.mock("../notes/AccordionNoteItem", () => function MockAccordionNoteItem({
   note,
   onEdit,
+  onDelete,
+  onShare,
+  onFullScreen,
+  onTogglePin,
+  onToggleSelect,
+  onSwipeSelect,
+  selectMode,
+  selected,
 }) {
   return (
     <div data-testid={`mock-note-${note.id}`}>
       {note.title}
+      <span data-testid={`mock-note-state-${note.id}`}>
+        {selectMode ? "select-mode" : "normal-mode"}:{selected ? "selected" : "not-selected"}
+      </span>
       <button type="button" onClick={() => onEdit?.(note)}>Edit note</button>
+      <button type="button" onClick={() => onDelete?.(note.id)}>Delete note</button>
+      <button type="button" onClick={() => onShare?.(note)}>Share note</button>
+      <button type="button" onClick={() => onFullScreen?.(note)}>Full screen</button>
+      <button type="button" onClick={() => onTogglePin?.(note.id)}>Toggle pin</button>
+      <button type="button" onClick={() => onToggleSelect?.(note.id)}>Toggle select</button>
+      <button type="button" onClick={() => onSwipeSelect?.(note.id)}>Swipe select</button>
     </div>
   );
 });
@@ -196,6 +213,61 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
 
     expect(container.querySelector('[data-testid="mock-note-note-2"]')).not.toBeNull();
     expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  test("forwards existing note actions and list selection callbacks without remapping them", () => {
+    const note = { id: "note-bridge", title: "Bridge note" };
+    const callbacks = {
+      onEdit: jest.fn(),
+      onDelete: jest.fn(),
+      onShare: jest.fn(),
+      onFullScreen: jest.fn(),
+      onTogglePin: jest.fn(),
+      onToggleSelect: jest.fn(),
+      onSwipeSelect: jest.fn(),
+    };
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={[{
+          id: "main-bridge",
+          type: "M",
+          name: "Bridge",
+          depth: 0,
+          accordion_open: true,
+          notes: [note],
+          children: [],
+        }]}
+        noteItemProps={{
+          ...callbacks,
+          selectMode: true,
+          selected: true,
+        }}
+      />
+    ));
+
+    const renderedNote = container.querySelector('[data-testid="mock-note-note-bridge"]');
+    expect(renderedNote).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-state-note-bridge"]').textContent)
+      .toBe("select-mode:selected");
+
+    act(() => {
+      renderedNote.querySelectorAll("button")[0].click();
+      renderedNote.querySelectorAll("button")[1].click();
+      renderedNote.querySelectorAll("button")[2].click();
+      renderedNote.querySelectorAll("button")[3].click();
+      renderedNote.querySelectorAll("button")[4].click();
+      renderedNote.querySelectorAll("button")[5].click();
+      renderedNote.querySelectorAll("button")[6].click();
+    });
+
+    expect(callbacks.onEdit).toHaveBeenCalledWith(note);
+    expect(callbacks.onDelete).toHaveBeenCalledWith(note.id);
+    expect(callbacks.onShare).toHaveBeenCalledWith(note);
+    expect(callbacks.onFullScreen).toHaveBeenCalledWith(note);
+    expect(callbacks.onTogglePin).toHaveBeenCalledWith(note.id);
+    expect(callbacks.onToggleSelect).toHaveBeenCalledWith(note.id);
+    expect(callbacks.onSwipeSelect).toHaveBeenCalledWith(note.id);
   });
 
   test("returns no tree markup for invalid tree input", () => {
