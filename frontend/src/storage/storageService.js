@@ -107,6 +107,25 @@ function pathsEqual(left, right) {
  * stores. No LocalForage calls are made while the transaction is active.
  */
 async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
+  // Validate the review envelope before checking storage capabilities. Invalid
+  // input should always produce its own deterministic error, even on fallback
+  // drivers where a valid save would later fail closed.
+  if (
+    !proposal
+    || proposal.read_only !== true
+    || proposal.notes_modified !== false
+    || proposal.storage_written !== false
+    || proposal.category_paths_changed !== false
+    || proposal.permanent_ids_assigned !== false
+    || proposal.hierarchy_valid !== true
+    || !Array.isArray(proposal.results)
+  ) {
+    throw createAssociationSaveError(
+      "A valid read-only association review proposal is required.",
+      "INVALID_ASSOCIATION_REVIEW_PROPOSAL"
+    );
+  }
+
   await Promise.all([
     notesStore.ready(),
     settingsStore.ready(),
