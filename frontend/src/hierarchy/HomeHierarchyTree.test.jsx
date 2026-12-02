@@ -270,6 +270,47 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(callbacks.onSwipeSelect).toHaveBeenCalledWith(note.id);
   });
 
+  test("keeps permanent-ID hierarchy actions separate from legacy note deletion", () => {
+    const note = { id: "note-under-node", title: "Keep this note" };
+    const onTrashNode = jest.fn();
+    const onDelete = jest.fn();
+    const onToggleNodePin = jest.fn();
+    const onReportGlitch = jest.fn();
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={[{
+          id: "main-permanent-id",
+          type: "M",
+          name: "Projects",
+          depth: 0,
+          accordion_open: true,
+          notes: [note],
+          children: [],
+        }]}
+        noteItemProps={{ onDelete }}
+        onTrashNode={onTrashNode}
+        onToggleNodePin={onToggleNodePin}
+        onReportGlitch={onReportGlitch}
+      />
+    ));
+
+    act(() => {
+      container.querySelector('[data-testid="hierarchy-trash-main-permanent-id"]').click();
+      container.querySelector('[data-testid="hierarchy-pin-toggle-main-permanent-id"]').click();
+      container.querySelector('[data-testid="hierarchy-report-glitch-main-permanent-id"]').click();
+      container.querySelector('[data-testid="mock-note-note-under-node"] button:nth-of-type(2)').click();
+    });
+
+    expect(onTrashNode).toHaveBeenCalledTimes(1);
+    expect(onTrashNode).toHaveBeenCalledWith("main-permanent-id");
+    expect(onToggleNodePin).toHaveBeenCalledWith("main-permanent-id", true);
+    expect(onReportGlitch).toHaveBeenCalledWith("main-permanent-id");
+    expect(onDelete).toHaveBeenCalledWith("note-under-node");
+    expect(onTrashNode).not.toHaveBeenCalledWith("note-under-node");
+    expect(onDelete).not.toHaveBeenCalledWith("main-permanent-id");
+  });
+
   test("returns no tree markup for invalid tree input", () => {
     act(() => root.render(<HomeHierarchyTree tree={null} />));
     expect(container.firstChild).toBeNull();
