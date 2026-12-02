@@ -61,11 +61,19 @@ export const moveStoredNotesToUncategorized = async ({
       if (path !== undefined) {
         const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(id, path, updatedAt);
         if (!previous) continue;
-        undoSnap.set(id, {
+        const categorySnapshot = {
           category: previous.category || "",
           subcategory: previous.subcategory || "",
           category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
+        };
+        // User Undo may happen much later than the original move. Carry the
+        // operation timestamp with the snapshot so Undo cannot restore an old
+        // category over a note that has since been edited while Uncategorized.
+        Object.defineProperty(categorySnapshot, "_expectedUpdatedAt", {
+          value: updatedAt,
+          enumerable: false,
         });
+        undoSnap.set(id, categorySnapshot);
         if (previous._rollbackTimestamp) {
           rollbackTimestamps.set(id, previous._rollbackTimestamp);
         }
