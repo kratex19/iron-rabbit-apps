@@ -335,8 +335,50 @@ export function restoreHierarchyDataTrashEntry(record, trashIndex) {
       );
     }
 
+    // The original parent may have moved while this subtree was in
+    // Trash. Restore by permanent ID, then refresh the restored associations'
+    // target paths against the hierarchy's current location. Legacy reviewed
+    // paths remain immutable.
+    const refreshedAssociations = {};
+    Object.entries(associationResult.associations.by_note_id).forEach(
+      ([noteId, association]) => {
+        const currentTargetPath = getHierarchyNodePath(
+          restoredHierarchy,
+          association.hierarchy_node_id
+        );
+        if (!currentTargetPath) {
+          throw new HierarchyDataTransactionError(
+            "Undo cannot resolve a restored note association in the current hierarchy.",
+            "NOTE_ASSOCIATION_RESTORE_INVALID",
+            { noteId, hierarchyNodeId: association.hierarchy_node_id }
+          );
+        }
+
+        const previousTargetPath =
+          association.reviewed_target_path ?? association.reviewed_path;
+        const pathChanged =
+          !Array.isArray(previousTargetPath) ||
+          previousTargetPath.length !== currentTargetPath.length ||
+          !currentTargetPath.every((segment, index) =>
+            segment === previousTargetPath[index]
+          );
+
+        Object.defineProperty(refreshedAssociations, noteId, {
+          value: pathChanged
+            ? { ...association, reviewed_target_path: currentTargetPath }
+            : association,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    );
+    const associationsForValidation = {
+      ...associationResult.associations,
+      by_note_id: refreshedAssociations,
+    };
     const associationValidation = validateNotePermanentIdAssociations(
-      associationResult.associations,
+      associationsForValidation,
       restoredHierarchy
     );
     if (!associationValidation.valid) {
@@ -347,7 +389,7 @@ export function restoreHierarchyDataTrashEntry(record, trashIndex) {
       );
     }
 
-    nextAssociations = associationResult.associations;
+    nextAssociations = associationsForValidation;
   }
 
   const nextRecord = {
