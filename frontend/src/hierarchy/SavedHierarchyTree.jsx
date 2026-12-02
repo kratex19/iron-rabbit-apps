@@ -42,6 +42,7 @@ export default function SavedHierarchyTree({
   const {
     renderTree,
     trash,
+    noteRenderData,
     loading,
     error,
     setAccordionOpen,
@@ -251,7 +252,33 @@ export default function SavedHierarchyTree({
         onToggle={handleToggle}
         onTrash={handleRequestTrash}
         onReportGlitch={handleReportGlitch}
+        notesByHierarchyNodeId={noteRenderData.by_hierarchy_node_id}
       />
+
+      {noteRenderData.unresolved_notes.length > 0 && (
+        <section
+          aria-label="Notes needing hierarchy review"
+          className={`mt-4 rounded-lg border p-3 ${isDark ? "border-amber-400/20 bg-amber-500/[0.04] text-slate-100" : "border-amber-200 bg-amber-50 text-gray-900"}`}
+          data-testid="hierarchy-unresolved-notes"
+        >
+          <h3 className="text-sm font-semibold">Notes needing review</h3>
+          <p className="mt-1 text-xs opacity-75">
+            These notes are not attached to a hierarchy item because no current, reviewed permanent-ID association could be verified.
+          </p>
+          <ul className="mt-2 flex min-w-0 flex-col gap-1">
+            {noteRenderData.unresolved_notes.map((note, index) => (
+              <li
+                key={`${note?.id || "unidentified-note"}-${index}`}
+                data-note-id={typeof note?.id === "string" ? note.id : undefined}
+                data-testid={`hierarchy-unresolved-note-${index}`}
+                className={`min-w-0 truncate rounded-md border px-2.5 py-2 text-sm ${isDark ? "border-white/10 bg-white/[0.02] text-slate-300" : "border-gray-200 bg-white text-gray-700"}`}
+              >
+                {note?.title || "Untitled"}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {trash.length > 0 && (
         <section
