@@ -293,3 +293,92 @@ export const restoreNoteCategoryIfUnchangedInIndexedDb = ({
     }
   });
 };
+
+
+/**
+ * User-initiated Undo: restore category fields only while the note remains
+ * Uncategorized. If it was already restored by a prior partial Undo retry,
+ * treat that as complete; if it was assigned another category, leave it alone.
+ */
+export const restoreNoteCategoryForUndoInIndexedDb = ({
+  dbInfo,
+  noteId,
+  snapshot,
+  updatedAt = () => new Date().toISOString(),
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (noteId === null || noteId === undefined || noteId === "") {
+    return Promise.reject(new TypeError("A note ID is required."));
+  }
+  if (!snapshot || !Array.isArray(snapshot.category_path) || snapshot.category_path.length === 0) {
+    return Promise.reject(new TypeError("A valid category Undo snapshot is required."));
+  }
+
+  return new Promise((resolve, reject) => {
+    let transaction;
+    let restored = false;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The category Undo transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.get(noteId);
+      request.onsuccess = () => {
+        const note = request.result;
+        if (!note) return;
+
+        const currentPath = Array.isArray(note.category_path) ? note.category_path : [];
+        const alreadyRestored = (
+          note.category === (snapshot.category || "")
+          && note.subcategory === (snapshot.subcategory || "")
+          && currentPath.length === snapshot.category_path.length
+          && currentPath.every((part, index) => part === snapshot.category_path[index])
+        );
+        if (alreadyRestored) {
+          restored = true;
+          return;
+        }
+
+        if (currentPath.length > 0 || note.category || note.subcategory) return;
+
+        const timestamp = updatedAt();
+        store.put({
+          ...note,
+          category: snapshot.category || "",
+          subcategory: snapshot.subcategory || "",
+          category_path: snapshot.category_path.slice(),
+          ...(timestamp ? { updated_at: timestamp } : {}),
+        }, noteId);
+        restored = true;
+      };
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(restored);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error);
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction error.
+      }
+      fail(error);
+    }
+  });
+};
