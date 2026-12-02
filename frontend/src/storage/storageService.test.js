@@ -18,6 +18,16 @@ beforeEach(async () => {
   await StorageService.clearAllData();
 });
 
+function makeValidHierarchyRecord(name, id) {
+  let hierarchy = createEmptyHierarchy();
+  hierarchy = addHierarchyNode(hierarchy, {
+    type: T.MAIN,
+    name,
+    id,
+  });
+  return { version: 1, hierarchy, trash: [] };
+}
+
 describe("ID-based hierarchy storage", () => {
   test("stores active hierarchy and Trash together as one record", async () => {
     const record = {
@@ -317,8 +327,8 @@ describe("ID-based hierarchy storage", () => {
   });
 
   test("replace import restores hierarchy data from a backup", async () => {
-    const existing = { version: 1, hierarchy: { root_ids: ["old"] }, trash: [] };
-    const incoming = { version: 1, hierarchy: { root_ids: ["new"] }, trash: [] };
+    const existing = makeValidHierarchyRecord("Old Category", "old");
+    const incoming = makeValidHierarchyRecord("New Category", "new");
     await StorageService.saveHierarchyData(existing);
 
     await StorageService.importAllData({
@@ -365,14 +375,15 @@ describe("ID-based hierarchy storage", () => {
   test("backup and replace restore preserve reviewed note associations", async () => {
     const record = {
       version: 1,
-      hierarchy: { root_ids: ["main-1"] },
-      trash: [],
+      ...makeValidHierarchyRecord("School Supplies", "main-1"),
       note_associations: {
         version: 1,
         by_note_id: {
           "note-1": {
             hierarchy_node_id: "main-1",
             approved_type: "M",
+            legacy_node_id: "legacy-school",
+            reviewed_path: ["School Supplies"],
             reviewed: true,
           },
         },
@@ -388,7 +399,7 @@ describe("ID-based hierarchy storage", () => {
   });
 
   test("older replace backups without hierarchy_data preserve newer local hierarchy", async () => {
-    const existing = { version: 1, hierarchy: { root_ids: ["keep"] }, trash: [] };
+    const existing = makeValidHierarchyRecord("Keep Category", "keep");
     await StorageService.saveHierarchyData(existing);
 
     await StorageService.importAllData({
@@ -400,8 +411,8 @@ describe("ID-based hierarchy storage", () => {
   });
 
   test("merge import does not overwrite an existing local hierarchy", async () => {
-    const existing = { version: 1, hierarchy: { root_ids: ["local"] }, trash: [] };
-    const incoming = { version: 1, hierarchy: { root_ids: ["backup"] }, trash: [] };
+    const existing = makeValidHierarchyRecord("Local Category", "local");
+    const incoming = makeValidHierarchyRecord("Backup Category", "backup");
     await StorageService.saveHierarchyData(existing);
 
     await StorageService.importAllData({
@@ -413,7 +424,7 @@ describe("ID-based hierarchy storage", () => {
   });
 
   test("merge import restores hierarchy when no local hierarchy exists", async () => {
-    const incoming = { version: 1, hierarchy: { root_ids: ["backup"] }, trash: [] };
+    const incoming = makeValidHierarchyRecord("Backup Category", "backup");
 
     await StorageService.importAllData({
       app: "Iron Rabbit",
