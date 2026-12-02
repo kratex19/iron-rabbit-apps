@@ -31,28 +31,13 @@ describe("atomic category-scoped note lifecycle storage", () => {
     };
     await StorageService.saveNote(note);
 
-    try {
-      await expect(StorageService.moveNoteToUncategorizedIfCategoryMatches(
-        note.id,
-        ["Home", "School"],
-        "2026-12-02T12:00:00.000Z",
-      )).resolves.toEqual({
-        category: "Home",
-        subcategory: "School",
-        category_path: ["Home", "School", "Art"],
-      });
+    await expect(StorageService.moveNoteToUncategorizedIfCategoryMatches(
+      note.id,
+      ["Home", "School"],
+      "2026-12-02T12:00:00.000Z",
+    )).rejects.toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
 
-      await expect(StorageService.getNote(note.id)).resolves.toMatchObject({
-        ...note,
-        category: "",
-        subcategory: "",
-        category_path: [],
-        updated_at: "2026-12-02T12:00:00.000Z",
-      });
-    } catch (error) {
-      expect(error).toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
-      await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
-    }
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
   });
 
   test("atomic settings updates fail closed on the configured fallback driver", async () => {
@@ -148,22 +133,13 @@ describe("atomic category-scoped note lifecycle storage", () => {
     };
     await StorageService.saveNote(note);
 
-    try {
-      await expect(StorageService.transitionNoteLifecycleIfCategoryMatches(
-        note.id,
-        ["Home", "School"],
-        "archive",
-      )).resolves.toEqual({ archived_at: null, deleted_at: null });
+    await expect(StorageService.transitionNoteLifecycleIfCategoryMatches(
+      note.id,
+      ["Home", "School"],
+      "archive",
+    )).rejects.toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
 
-      await expect(StorageService.getNote(note.id)).resolves.toMatchObject({
-        ...note,
-        archived_at: expect.any(String),
-        deleted_at: null,
-      });
-    } catch (error) {
-      expect(error).toMatchObject({ code: "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE" });
-      await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
-    }
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
   });
 });
 
