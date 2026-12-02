@@ -212,6 +212,38 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     })).resolves.toMatchObject({ hierarchyData: next });
   });
 
+  test("moving a descendant refreshes only that node's reviewed association", () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+
+    const result = moveHierarchyDataNode(record, "pencils", "personal", 0);
+    const associations = result.hierarchyData.note_associations.by_note_id;
+
+    expect(result.hierarchyData.hierarchy.nodes.pencils).toMatchObject({
+      id: "pencils",
+      parent_id: "personal",
+    });
+    expect(result.hierarchyData.hierarchy.nodes.writing.children_ids).toEqual([]);
+    expect(result.hierarchyData.hierarchy.nodes.personal.children_ids)
+      .toEqual(["pencils"]);
+
+    // The moved node keeps its permanent association while its target path updates.
+    expect(associations["note-pencils"]).toMatchObject({
+      hierarchy_node_id: "pencils",
+      reviewed_path: ["School Supplies", "Writing", "Pencils"],
+      reviewed_target_path: ["Personal", "Pencils"],
+      legacy_node_id: "legacy-pencils",
+      reviewed: true,
+    });
+
+    // The former parent and unrelated node retain their exact associations.
+    expect(associations["note-writing"])
+      .toEqual(original.note_associations.by_note_id["note-writing"]);
+    expect(associations["note-personal"])
+      .toEqual(original.note_associations.by_note_id["note-personal"]);
+    expect(record).toEqual(original);
+  });
+
   test("preserves pinned, favorite, icon, and appearance metadata across a move", () => {
     const record = makeRecord();
     record.hierarchy.nodes.writing.pinned = true;
