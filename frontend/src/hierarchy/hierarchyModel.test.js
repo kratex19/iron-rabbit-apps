@@ -3788,6 +3788,13 @@ describe("Iron Rabbit hierarchy model — moving Sublevels into Branches", () =>
     expect(next.nodes["nested-level"].parent_id).toBe("moving-sublevel");
     expect(next.nodes["nested-sublevel"].parent_id).toBe("nested-level");
     expect(next.nodes["nested-branch"].parent_id).toBe("nested-level");
+
+    // Moving the Sublevel into a Branch must preserve its independent labels.
+    expect(getHierarchyDisplayLabel(next, "moving-sublevel")).toBe("SL1");
+    expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "nested-sublevel")).toBe("SL1");
+    expect(getHierarchyDisplayLabel(next, "existing-level")).toBe("L1");
+
     expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
     expect(validateHierarchy(next).valid).toBe(true);
     expect(JSON.stringify(state)).toBe(originalSnapshot);
