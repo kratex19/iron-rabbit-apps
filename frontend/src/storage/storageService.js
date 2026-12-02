@@ -13,6 +13,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
+import { transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -100,6 +101,27 @@ export const StorageService = {
 
   async getNote(id) {
     return await notesStore.getItem(id);
+  },
+
+  // Category membership and Archive/Trash must be checked and written inside
+  // one IndexedDB read/write transaction. Fail closed on fallback drivers:
+  // a separate getItem/setItem sequence would reintroduce the stale-selection
+  // race this method exists to prevent.
+  async transitionNoteLifecycleIfCategoryMatches(noteId, targetPath, action) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category-scoped Archive/Trash requires IndexedDB. The note was not changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return transitionNoteLifecycleInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      noteId,
+      targetPath,
+      action,
+    });
   },
 
   async saveNote(note) {
