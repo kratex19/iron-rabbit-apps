@@ -13,7 +13,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
-import { transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
+import { moveNoteToUncategorizedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -121,6 +121,25 @@ export const StorageService = {
       noteId,
       targetPath,
       action,
+    });
+  },
+
+  // Category membership and the move to Uncategorized are one IndexedDB
+  // read/write transaction. Fail closed when atomic storage is unavailable.
+  async moveNoteToUncategorizedIfCategoryMatches(noteId, targetPath, updatedAt) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category-scoped Uncategorized moves require IndexedDB. The note was not changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return moveNoteToUncategorizedInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      noteId,
+      targetPath,
+      updatedAt: () => updatedAt || new Date().toISOString(),
     });
   },
 
