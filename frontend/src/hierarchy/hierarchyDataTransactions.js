@@ -189,3 +189,83 @@ export function restoreHierarchyDataTrashEntry(record, trashIndex) {
     conflicts,
   };
 }
+
+
+/**
+ * Apply explicitly reviewed note-to-hierarchy associations to a saved record.
+ *
+ * The proposal must be the output of the read-only proposal builder. Approved
+ * links are merged by permanent note ID; unrelated reviewed links and all
+ * other hierarchy record fields are preserved. A proposal cannot change note
+ * objects or legacy category paths.
+ */
+export function saveReviewedNoteHierarchyAssociations(record, proposal) {
+  validateHierarchyDataRecord(record);
+
+  if (
+    !proposal ||
+    proposal.read_only !== true ||
+    proposal.notes_modified !== false ||
+    proposal.storage_written !== false ||
+    proposal.category_paths_changed !== false ||
+    proposal.permanent_ids_assigned !== false ||
+    proposal.hierarchy_valid !== true ||
+    !Array.isArray(proposal.results)
+  ) {
+    throw new HierarchyDataTransactionError(
+      "A valid read-only association review proposal is required.",
+      "INVALID_ASSOCIATION_REVIEW_PROPOSAL"
+    );
+  }
+
+  const { buildNotePermanentIdAssociations } = requireAssociationBuilder();
+  let approved;
+  try {
+    approved = buildNotePermanentIdAssociations(proposal);
+  } catch (error) {
+    throw new HierarchyDataTransactionError(
+      error?.message || "The reviewed associations could not be built.",
+      "INVALID_REVIEWED_ASSOCIATIONS"
+    );
+  }
+
+  const existing = record.note_associations ?? EMPTY_ASSOCIATIONS;
+  const mergedByNoteId = { ...existing.by_note_id };
+
+  Object.entries(approved.by_note_id).forEach(([noteId, association]) => {
+    Object.defineProperty(mergedByNoteId, noteId, {
+      value: association,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  const associations = {
+    version: 1,
+    by_note_id: mergedByNoteId,
+  };
+  const associationValidation = validateNotePermanentIdAssociations(
+    associations,
+    record.hierarchy
+  );
+  if (!associationValidation.valid) {
+    throw new HierarchyDataTransactionError(
+      "The reviewed associations do not match the saved hierarchy.",
+      "REVIEWED_ASSOCIATIONS_INVALID",
+      { errors: associationValidation.errors }
+    );
+  }
+
+  const nextRecord = {
+    ...record,
+    note_associations: associations,
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  return {
+    hierarchyData: nextRecord,
+    savedNoteIds: Object.keys(approved.by_note_id),
+    associationCount: Object.keys(associations.by_note_id).length,
+  };
+}
