@@ -275,7 +275,12 @@ describe("moveStoredNotesToUncategorized", () => {
     })).rejects.toThrow("storage adapter");
 
     await expect(moveStoredNotesToUncategorized({
-      storage: { getNote: jest.fn(), saveNote: jest.fn() },
+      storage: {
+        getNote: jest.fn(),
+        saveNote: jest.fn(),
+        moveNoteToUncategorizedIfCategoryMatches: jest.fn(),
+        restoreNoteCategoryIfUnchanged: jest.fn(),
+      },
       ids: [],
       path: [],
     })).rejects.toThrow("pin-cleanup function");
@@ -302,6 +307,7 @@ describe("moveStoredNotesToUncategorized", () => {
       getNote: jest.fn(async (id) => records.get(id) || null),
       saveNote: jest.fn(async (note) => records.set(note.id, note)),
       moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records),
+      restoreNoteCategoryIfUnchanged: makeAtomicCategoryRollback(records),
     };
     const cleanupPinnedRefs = jest.fn(async () => null);
 
@@ -660,10 +666,11 @@ describe("applyStoredNoteLifecycle", () => {
       restoreNoteLifecycleIfUnchanged: jest.fn(async (id, snapshot) => {
         events.push(["atomic-restore", id, snapshot]);
       }),
+      transitionNoteLifecycleIfCategoryMatches: jest.fn()
+        .mockResolvedValueOnce(previous)
+        .mockRejectedValueOnce(new Error("second category note failed")),
     };
-    const transitionNote = jest.fn()
-      .mockResolvedValueOnce(previous)
-      .mockRejectedValueOnce(new Error("second category note failed"));
+    const transitionNote = jest.fn();
 
     await expect(applyStoredNoteLifecycle({
       storage,
@@ -674,6 +681,8 @@ describe("applyStoredNoteLifecycle", () => {
       cleanupPinnedRefs: jest.fn(),
     })).rejects.toThrow("second category note failed");
 
+    expect(storage.transitionNoteLifecycleIfCategoryMatches).toHaveBeenCalledTimes(2);
+    expect(transitionNote).not.toHaveBeenCalled();
     expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenCalledWith("note-1", previous);
     expect(storage.restoreLifecycle).not.toHaveBeenCalled();
     expect(events).toHaveLength(1);
