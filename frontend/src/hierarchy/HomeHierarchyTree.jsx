@@ -3,6 +3,7 @@ import HierarchyRow from "./HierarchyRow";
 import AccordionNoteItem from "../notes/AccordionNoteItem";
 
 const EMPTY_TREE = Object.freeze([]);
+const EMPTY_NOTES = Object.freeze([]);
 
 /**
  * Recursively creates a permanent-ID hierarchy node.
@@ -101,12 +102,17 @@ function renderHomeHierarchyNode({
 /**
  * Render a permanent-ID Home tree without changing the live Home integration.
  *
- * @param {{tree?: object[], isDark?: boolean, noteItemProps?: object,
- *   onToggleAccordion?: Function, onToggleNodePin?: Function,
- *   onTrashNode?: Function, onReportGlitch?: Function}} props
+ * Unresolved notes remain visible in a separate recovery/review area instead
+ * of disappearing when an association is missing, stale, or unreviewed.
+ *
+ * @param {{tree?: object[], unresolvedNotes?: object[], isDark?: boolean,
+ *   noteItemProps?: object, onToggleAccordion?: Function,
+ *   onToggleNodePin?: Function, onTrashNode?: Function,
+ *   onReportGlitch?: Function}} props
  */
 export default function HomeHierarchyTree({
   tree = EMPTY_TREE,
+  unresolvedNotes = EMPTY_NOTES,
   isDark = true,
   noteItemProps = {},
   onToggleAccordion = null,
@@ -121,6 +127,10 @@ export default function HomeHierarchyTree({
   }, [tree]);
 
   if (!Array.isArray(tree)) return null;
+
+  const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
+    ? unresolvedNotes.filter(note => note && typeof note.id === "string" && note.id)
+    : [];
 
   return React.createElement(
     "div",
@@ -138,6 +148,29 @@ export default function HomeHierarchyTree({
       onToggleNodePin,
       onTrashNode,
       onReportGlitch,
-    }))
+    })),
+    safeUnresolvedNotes.length > 0
+      ? React.createElement(
+          "section",
+          {
+            className: "min-w-0 space-y-2",
+            "aria-label": "Unassigned / Needs Review notes",
+            "data-testid": "home-hierarchy-unresolved-notes",
+          },
+          React.createElement(
+            "h2",
+            {
+              className: `text-sm font-semibold ${isDark ? "text-slate-200" : "text-gray-800"}`,
+            },
+            "Unassigned / Needs Review"
+          ),
+          ...safeUnresolvedNotes.map(note => React.createElement(AccordionNoteItem, {
+            key: note.id,
+            ...noteItemProps,
+            note,
+            isDark,
+          }))
+        )
+      : null
   );
 }
