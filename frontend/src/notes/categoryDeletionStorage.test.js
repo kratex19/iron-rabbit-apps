@@ -211,6 +211,59 @@ describe("moveStoredNotesToUncategorized", () => {
     expect(records.get("note-1")).toEqual(original);
   });
 
+
+  test("does not roll back a note changed again after the Uncategorized move", async () => {
+    const first = {
+      id: "note-first",
+      title: "Original title",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+      updated_at: "before-operation",
+    };
+    const second = {
+      id: "note-second",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    const records = new Map([[first.id, first], [second.id, second]]);
+    const storage = {
+      getNote: jest.fn(async (id) => records.get(id) || null),
+      saveNote: jest.fn(async (note) => records.set(note.id, note)),
+      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records, (id) => {
+        if (id === "note-second") {
+          records.set(first.id, {
+            ...records.get(first.id),
+            title: "Newer title",
+            category: "Work",
+            subcategory: "Office",
+            category_path: ["Work", "Office"],
+            updated_at: "newer-edit",
+          });
+          throw new Error("second note write failed");
+        }
+      }),
+      restoreNoteCategoryIfUnchanged: makeAtomicCategoryRollback(records),
+    };
+
+    await expect(moveStoredNotesToUncategorized({
+      storage,
+      ids: ["note-first", "note-second"],
+      path: ["Home", "School"],
+      cleanupPinnedRefs: jest.fn(),
+      updatedAt: "operation-time",
+    })).rejects.toThrow("second note write failed");
+
+    expect(records.get(first.id)).toMatchObject({
+      title: "Newer title",
+      category: "Work",
+      subcategory: "Office",
+      category_path: ["Work", "Office"],
+      updated_at: "newer-edit",
+    });
+  });
+
   test("rejects missing storage and cleanup adapters before doing work", async () => {
     await expect(moveStoredNotesToUncategorized({
       storage: {},
