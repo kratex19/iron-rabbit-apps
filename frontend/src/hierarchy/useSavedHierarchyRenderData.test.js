@@ -534,6 +534,83 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("reassigns a note by permanent ID through storage and reloads its node grouping", async () => {
+    const initialRecord = makeRecord();
+    initialRecord.hierarchy = addHierarchyNode(initialRecord.hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    const updatedRecord = {
+      ...initialRecord,
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-1": {
+            ...initialRecord.note_associations.by_note_id["note-1"],
+            hierarchy_node_id: "personal",
+            approved_type: T.MAIN,
+            reviewed_target_path: ["Personal"],
+            manually_reassigned: true,
+          },
+        },
+      },
+    };
+    const note = {
+      id: "note-1",
+      title: "Science supplies",
+      category_path: ["School Supplies"],
+      updated_at: "2026-12-02T10:00:00.000Z",
+    };
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(updatedRecord),
+      reassignNoteToSavedHierarchyNode: jest.fn().mockResolvedValue({
+        noteId: "note-1",
+        previousNodeId: "main",
+        nodeId: "personal",
+        changed: true,
+      }),
+    };
+    const mounted = mountHook(storage, [note]);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mounted.getCurrent().noteRenderData.by_hierarchy_node_id)
+      .toEqual({ main: [note] });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().reassignNote(
+        "note-1",
+        "personal",
+        "main",
+        note.updated_at
+      );
+    });
+
+    expect(storage.reassignNoteToSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.reassignNoteToSavedHierarchyNode).toHaveBeenCalledWith({
+      noteId: "note-1",
+      targetNodeId: "personal",
+      expectedCurrentNodeId: "main",
+      expectedNoteUpdatedAt: note.updated_at,
+    });
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      previousNodeId: "main",
+      nodeId: "personal",
+      changed: true,
+    });
+    expect(mounted.getCurrent().noteRenderData.by_hierarchy_node_id)
+      .toEqual({ personal: [note] });
+    expect(mounted.getCurrent().error).toBe(null);
+
+    mounted.unmount();
+  });
+
   test("saves reviewed note associations through storage and reloads the updated record", async () => {
     const initialRecord = makeRecord();
     const updatedRecord = {
