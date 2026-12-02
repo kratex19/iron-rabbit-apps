@@ -140,6 +140,7 @@ export default function NoteHierarchyAssociationReview({
               TARGET_NODE_NOT_FOUND: "Selected target no longer exists",
               TARGET_MAPPING_CONFLICT: "Target is selected for more than one legacy category",
               APPROVED_TYPE_MISMATCH: "Approved type does not match the selected target",
+              TARGET_PATH_UNVERIFIABLE: "Selected target path cannot be verified",
               NOTE_PATH_UNRESOLVED: "One or more notes have unresolved legacy paths",
               LEGACY_NODE_NOT_VERIFIABLE: "Legacy category cannot be verified",
               NO_NOTES: "No notes currently use this category",
