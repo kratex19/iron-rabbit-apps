@@ -76,6 +76,7 @@ export default function SavedHierarchyTree({
   const [pendingTrashNodeId, setPendingTrashNodeId] = useState(null);
   const [movingNodeId, setMovingNodeId] = useState("");
   const [moveDestinationParentId, setMoveDestinationParentId] = useState("");
+  const [movePosition, setMovePosition] = useState("");
   const [showMovePanel, setShowMovePanel] = useState(false);
   const [busyAction, setBusyAction] = useState(null);
   const [reportDraft, setReportDraft] = useState(null);
@@ -201,6 +202,9 @@ export default function SavedHierarchyTree({
   const selectedMoveDestination = moveDestinations.find(destination =>
     (destination.parentId === null ? "__root__" : destination.parentId) === moveDestinationParentId
   ) || null;
+  const selectedMovePosition = selectedMoveDestination?.positionOptions.find(option =>
+    option.position === Number(movePosition)
+  ) || null;
 
   const handleMoveSourceChange = useCallback((nodeId) => {
     setMovingNodeId(nodeId);
@@ -214,10 +218,24 @@ export default function SavedHierarchyTree({
         ? (preferred.parentId === null ? "__root__" : preferred.parentId)
         : ""
     );
+    setMovePosition(preferred ? String(preferred.appendPosition) : "");
   }, [hierarchyData]);
 
+  const handleMoveDestinationChange = useCallback((parentValue) => {
+    setMoveDestinationParentId(parentValue);
+    const destination = moveDestinations.find(item =>
+      (item.parentId === null ? "__root__" : item.parentId) === parentValue
+    );
+    setMovePosition(destination ? String(destination.appendPosition) : "");
+  }, [moveDestinations]);
+
   const handleConfirmMove = useCallback(async () => {
-    if (!selectedMoveNode || !selectedMoveDestination || busyAction) return;
+    if (
+      !selectedMoveNode ||
+      !selectedMoveDestination ||
+      !selectedMovePosition ||
+      busyAction
+    ) return;
 
     setBusyAction("move");
     setActionError(null);
@@ -225,10 +243,11 @@ export default function SavedHierarchyTree({
       await moveNode(
         movingNodeId,
         selectedMoveDestination.parentId,
-        selectedMoveDestination.appendPosition
+        selectedMovePosition.position
       );
       setMovingNodeId("");
       setMoveDestinationParentId("");
+      setMovePosition("");
       setShowMovePanel(false);
     } catch (err) {
       setActionError(err?.message || String(err));
@@ -238,6 +257,7 @@ export default function SavedHierarchyTree({
   }, [
     selectedMoveNode,
     selectedMoveDestination,
+    selectedMovePosition,
     busyAction,
     moveNode,
     movingNodeId,
@@ -339,7 +359,7 @@ export default function SavedHierarchyTree({
               <select
                 id="hierarchy-move-destination"
                 value={moveDestinationParentId}
-                onChange={event => setMoveDestinationParentId(event.target.value)}
+                onChange={event => handleMoveDestinationChange(event.target.value)}
                 disabled={busyAction !== null || moveDestinations.length === 0}
                 className={`mt-1 w-full rounded-md border p-2 text-sm ${isDark ? "border-white/20 bg-slate-950 text-white" : "border-gray-300 bg-white text-gray-900"}`}
                 data-testid="hierarchy-move-destination"
@@ -353,17 +373,37 @@ export default function SavedHierarchyTree({
                   </option>
                 ))}
               </select>
-              {selectedMoveDestination && (
+              {selectedMoveDestination && selectedMoveDestination.positionOptions.length > 1 && (
+                <>
+                  <label htmlFor="hierarchy-move-position" className="mt-3 block text-sm font-medium">
+                    Position among siblings
+                  </label>
+                  <select
+                    id="hierarchy-move-position"
+                    value={movePosition}
+                    onChange={event => setMovePosition(event.target.value)}
+                    disabled={busyAction !== null}
+                    className={`mt-1 w-full rounded-md border p-2 text-sm ${isDark ? "border-white/20 bg-slate-950 text-white" : "border-gray-300 bg-white text-gray-900"}`}
+                    data-testid="hierarchy-move-position"
+                  >
+                    {selectedMoveDestination.positionOptions.map(option => (
+                      <option key={option.position} value={String(option.position)}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+              {selectedMoveDestination && selectedMovePosition && (
                 <p className="mt-2 text-xs opacity-75" data-testid="hierarchy-move-preview">
-                  Preview: {selectedMoveNode.name} will be placed under {selectedMoveDestination.parentName}
-                  {selectedMoveDestination.isCurrentParent ? " at the end of its current sibling list" : ""}.
+                  Preview: {selectedMoveNode.name} will be placed under {selectedMoveDestination.parentName}, {selectedMovePosition.label.toLowerCase()}.
                 </p>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleConfirmMove}
-                  disabled={busyAction !== null || !selectedMoveDestination}
+                  disabled={busyAction !== null || !selectedMoveDestination || !selectedMovePosition}
                   className="rounded-md border border-sky-500/50 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
                   data-testid="confirm-hierarchy-move"
                 >
@@ -374,6 +414,7 @@ export default function SavedHierarchyTree({
                   onClick={() => {
                     setMovingNodeId("");
                     setMoveDestinationParentId("");
+                    setMovePosition("");
                     setShowMovePanel(false);
                   }}
                   disabled={busyAction !== null}
