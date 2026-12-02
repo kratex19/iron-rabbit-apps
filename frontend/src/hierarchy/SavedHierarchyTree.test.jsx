@@ -967,6 +967,46 @@ describe("SavedHierarchyTree", () => {
     expect(storage.getRecord().hierarchy.nodes.writing.position).toBe(1);
   });
 
+  test("keeps the move proposal available and reports a failed save", async () => {
+    const record = makeRecord();
+    const storage = makeTransactionalStorage(record, {
+      moveSavedHierarchyNode: jest.fn().mockRejectedValue(
+        new Error("The move could not be saved.")
+      ),
+    });
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-hierarchy-move-panel"]').click();
+    });
+
+    const source = container.querySelector('[data-testid="hierarchy-move-source"]');
+    await act(async () => {
+      source.value = "writing";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="confirm-hierarchy-move"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith("writing", "main", 0);
+    expect(container.querySelector('[role="alert"]').textContent)
+      .toContain("The move could not be saved.");
+    expect(container.querySelector('[data-testid="hierarchy-move-panel"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value)
+      .toBe("writing");
+    expect(storage.getRecord().hierarchy.nodes.writing.parent_id).toBe("main");
+  });
+
   test("moves a selected permanent-ID item to a model-approved destination", async () => {
     let record = makeRecord();
     record = {
