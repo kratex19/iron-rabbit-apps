@@ -927,6 +927,20 @@ describe("Iron Rabbit hierarchy model — move integrity safeguards", () => {
     expect(JSON.stringify(state)).toBe(originalSnapshot);
   });
 
+  test("moving rejects a destination that cannot contain the item without changing either branch", () => {
+    let state = makeBasicHierarchy();
+    state = add(state, T.SUBCATEGORY, "Destination Subcategory", "main", "destination-sc");
+    state = add(state, T.MAIN, "Other Main", null, "other-main");
+    const originalSnapshot = JSON.stringify(state);
+
+    // Main Categories may only be root items or children of Branch/Sublevel.
+    expect(() => moveHierarchyNode(state, "other-main", "destination-sc", 0))
+      .toThrow(HierarchyError);
+    expect(JSON.stringify(state)).toBe(originalSnapshot);
+    expect(state.root_ids).toContain("other-main");
+    expect(state.nodes["destination-sc"].children_ids).toEqual([]);
+  });
+
   test("moving fails safely when the old parent does not reference the item", () => {
     const state = makeBasicHierarchy();
     state.nodes.sc.children_ids = [];
