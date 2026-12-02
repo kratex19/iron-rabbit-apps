@@ -179,21 +179,29 @@ describe("read-only Home hierarchy render adapter", () => {
       category_path: ["Work", "Projects"],
       title: "Keep this note available",
     };
+    const descendantNote = {
+      id: "note-current",
+      category_path: ["Work", "Projects", "Current"],
+      title: "Keep descendant note available",
+    };
 
     const trashed = trashHierarchyDataNode(hierarchyData, "id-projects");
     const renderTree = buildHierarchyRenderTree(trashed.hierarchyData.hierarchy);
     const result = buildHomeHierarchyRenderData(
       renderTree,
-      [note],
+      [note, descendantNote],
       trashed.hierarchyData
     );
 
-    expect(trashed.removedNoteIds).toEqual(["note-project"]);
+    expect(trashed.removedNoteIds.sort()).toEqual(["note-current", "note-project"]);
     expect(result.tree[0].notes).toEqual([]);
-    expect(result.unresolved_notes).toEqual([note]);
+    expect(result.unresolved_notes).toEqual([note, descendantNote]);
     expect(result.unresolved_notes[0]).toBe(note);
+    expect(result.unresolved_notes[1]).toBe(descendantNote);
     expect(note.category_path).toEqual(["Work", "Projects"]);
     expect(note.title).toBe("Keep this note available");
+    expect(descendantNote.category_path).toEqual(["Work", "Projects", "Current"]);
+    expect(descendantNote.title).toBe("Keep descendant note available");
   });
 
   test("does not mutate the render tree, notes, or hierarchy data", () => {
