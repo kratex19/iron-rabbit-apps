@@ -48,6 +48,7 @@ export default function SavedHierarchyTree({
     loading,
     error,
     setAccordionOpen,
+    setPinned,
     trashNode,
     restoreTrashEntry,
     saveReviewedAssociations,
@@ -93,6 +94,15 @@ export default function SavedHierarchyTree({
       setActionError(err?.message || String(err));
     }
   }, [renderTree, setAccordionOpen]);
+
+  const handleTogglePin = useCallback(async (nodeId, isPinned) => {
+    setActionError(null);
+    try {
+      await setPinned(nodeId, isPinned);
+    } catch (err) {
+      setActionError(err?.message || String(err));
+    }
+  }, [setPinned]);
 
   const handlePinnedShortcutClick = useCallback(async (nodeId) => {
     const shortcut = pinnedShortcuts.find(item => item?.nodeId === nodeId);
@@ -311,6 +321,7 @@ export default function SavedHierarchyTree({
         tree={renderTree}
         isDark={isDark}
         onToggle={handleToggle}
+        onTogglePin={handleTogglePin}
         onTrash={handleRequestTrash}
         onReportGlitch={handleReportGlitch}
         notesByHierarchyNodeId={noteRenderData.by_hierarchy_node_id}
