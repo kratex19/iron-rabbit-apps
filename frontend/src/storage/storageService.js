@@ -372,6 +372,23 @@ export const StorageService = {
         view_mode: 'list',
         attachment_limits: { max_images: 10, max_files: 10, max_mb: 10 },
       };
+
+      // If two tabs initialize settings simultaneously, create the defaults
+      // only when the IndexedDB record is still empty inside the write
+      // transaction. A concurrent settings patch must never be overwritten.
+      if (
+        settingsStore.driver() === settingsStore.INDEXEDDB
+        && settingsStore._dbInfo?.db
+      ) {
+        return updateSettingsAtomicallyInIndexedDb({
+          dbInfo: settingsStore._dbInfo,
+          settingsKey: "app_settings",
+          update: (current) => (
+            Object.keys(current).length > 0 ? current : defaults
+          ),
+        });
+      }
+
       await settingsStore.setItem('app_settings', defaults);
       return defaults;
     }
