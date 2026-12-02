@@ -198,12 +198,22 @@ describe("useSavedHierarchyRenderData", () => {
 
     let result;
     await act(async () => {
-      result = await mounted.getCurrent().moveNode("writing", "personal", 0);
+      result = await mounted.getCurrent().moveNode(
+        "writing",
+        "personal",
+        0,
+        JSON.stringify(initialRecord.hierarchy)
+      );
     });
 
     expect(storage.moveSavedHierarchyNode).toHaveBeenCalledTimes(1);
     expect(storage.moveSavedHierarchyNode)
-      .toHaveBeenCalledWith("writing", "personal", 0);
+      .toHaveBeenCalledWith(
+        "writing",
+        "personal",
+        0,
+        JSON.stringify(initialRecord.hierarchy)
+      );
     expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
       nodeId: "writing",
