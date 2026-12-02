@@ -541,6 +541,7 @@ describe("applyStoredNoteLifecycle", () => {
         return { archived_at: null, deleted_at: null };
       }),
       restoreLifecycle: jest.fn(),
+      restoreNoteLifecycleIfUnchanged: jest.fn(),
     };
     const transitionNote = jest.fn();
     const cleanupPinnedRefs = jest.fn(async () => null);
