@@ -1300,6 +1300,7 @@ export default function NotesApp() {
       lifecycleResult = await applyStoredNoteLifecycle({
         storage: StorageService,
         ids,
+        path: pendingPath,
         transitionNote: (id) => StorageService.archiveNote(id),
         cleanupPinnedRefs: pendingPath
           ? () => cleanupPinnedRefsForPath(pendingPath)
@@ -1323,7 +1324,7 @@ export default function NotesApp() {
     haptic("long");
     if (pendingPath) setPendingCategoryDelete(null);
     fetchData();
-    setRecentAction({ type: "archive", count: ids.length, undoSnap, pinSnap });
+    setRecentAction({ type: "archive", count: undoSnap.size, undoSnap, pinSnap });
   };
 
   const performTrash = async (ids) => {
@@ -1333,6 +1334,7 @@ export default function NotesApp() {
       lifecycleResult = await applyStoredNoteLifecycle({
         storage: StorageService,
         ids,
+        path: pendingPath,
         transitionNote: (id) => StorageService.moveNoteToTrash(id),
         cleanupPinnedRefs: pendingPath
           ? () => cleanupPinnedRefsForPath(pendingPath)
@@ -1356,7 +1358,7 @@ export default function NotesApp() {
     haptic("long");
     if (pendingPath) setPendingCategoryDelete(null);
     fetchData();
-    setRecentAction({ type: "trash", count: ids.length, undoSnap, pinSnap });
+    setRecentAction({ type: "trash", count: undoSnap.size, undoSnap, pinSnap });
   };
 
   const undoRecentAction = async () => {
@@ -1439,13 +1441,14 @@ export default function NotesApp() {
       // sees the moved notes land there.
       setUncategorizedOpen(true);
       try { localStorage.setItem("ir_uncategorized_open", "1"); } catch { /* ignore */ }
-      toast.success(`Moved ${cur.ids.length} note${cur.ids.length === 1 ? "" : "s"} to Uncategorized`);
+      const movedCount = undoSnap.size;
+      toast.success(`Moved ${movedCount} note${movedCount === 1 ? "" : "s"} to Uncategorized`);
       fetchData();
       // Wire Undo (Repair #2A · B) — restores note hierarchy AND any
       // pinned refs that cleanup removed.
       setRecentAction({
         type: "uncategorize",
-        count: cur.ids.length,
+        count: movedCount,
         undoSnap,
         pinSnap,
       });
