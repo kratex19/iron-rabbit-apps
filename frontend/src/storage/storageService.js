@@ -573,6 +573,7 @@ export const StorageService = {
   },
 
   async importAllData(backupData, mode = "replace") {
+    return runHierarchyMutation(async () => {
     if (!backupData || !backupData.data) {
       throw new Error('Invalid backup file');
     }
@@ -676,17 +677,20 @@ export const StorageService = {
     };
     // Keep legacy keys too for any older callers
     return { ...summary, notes: summary.notesRestored, templates: summary.templatesRestored, files: summary.filesRestored };
+    });
   },
 
   async clearAllData() {
-    await notesStore.clear();
-    await settingsStore.clear();
-    await templatesStore.clear();
-    await filesStore.clear();
-    await metadataStore.clear();
-    await hierarchyStore.clear();
-    notifyHierarchyDataChanged();
-    return true;
+    return runHierarchyMutation(async () => {
+      await notesStore.clear();
+      await settingsStore.clear();
+      await templatesStore.clear();
+      await filesStore.clear();
+      await metadataStore.clear();
+      await hierarchyStore.clear();
+      notifyHierarchyDataChanged();
+      return true;
+    });
   },
 
   // ========== MIGRATION FROM BACKEND ==========
