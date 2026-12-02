@@ -1378,7 +1378,11 @@ export default function NotesApp() {
         });
       } else {
         for (const [id, prev] of recentAction.undoSnap.entries()) {
-          await StorageService.restoreLifecycle(id, prev);
+          if (prev?._expectedLifecycle && typeof StorageService.restoreNoteLifecycleIfUnchanged === "function") {
+            await StorageService.restoreNoteLifecycleIfUnchanged(id, prev);
+          } else {
+            await StorageService.restoreLifecycle(id, prev);
+          }
         }
       }
     } catch (err) {
