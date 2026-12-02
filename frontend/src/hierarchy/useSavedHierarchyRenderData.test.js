@@ -3,7 +3,10 @@ import { createRoot } from "react-dom/client";
 import { act, useState } from "react";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
 import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
-import { trashHierarchyDataNode } from "./hierarchyDataTransactions";
+import {
+  trashHierarchyDataNode,
+  moveHierarchyDataNode,
+} from "./hierarchyDataTransactions";
 
 function makeRecord() {
   let hierarchy = createEmptyHierarchy();
@@ -153,6 +156,63 @@ describe("useSavedHierarchyRenderData", () => {
     });
     expect(storage.setSavedHierarchyPinnedState).toHaveBeenNthCalledWith(2, "main", false);
     expect(mounted.getCurrent().pinnedShortcuts).toEqual([]);
+
+    mounted.unmount();
+  });
+
+  test("moves a subtree through storage and reloads the hierarchy by permanent ID", async () => {
+    const initialRecord = makeRecord();
+    initialRecord.hierarchy = addHierarchyNode(initialRecord.hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    initialRecord.hierarchy = addHierarchyNode(initialRecord.hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    const updatedRecord = moveHierarchyDataNode(
+      initialRecord,
+      "writing",
+      "personal",
+      0
+    ).hierarchyData;
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(updatedRecord),
+      moveSavedHierarchyNode: jest.fn().mockResolvedValue({
+        hierarchyData: updatedRecord,
+        nodeId: "writing",
+        parentId: "personal",
+        position: 0,
+      }),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().moveNode("writing", "personal", 0);
+    });
+
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.moveSavedHierarchyNode)
+      .toHaveBeenCalledWith("writing", "personal", 0);
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      nodeId: "writing",
+      parentId: "personal",
+      position: 0,
+    });
+    expect(mounted.getCurrent().hierarchyData).toBe(updatedRecord);
+    expect(mounted.getCurrent().renderTree[1].children[0].id).toBe("writing");
+    expect(mounted.getCurrent().error).toBe(null);
 
     mounted.unmount();
   });
