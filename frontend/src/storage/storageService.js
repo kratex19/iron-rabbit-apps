@@ -590,7 +590,9 @@ export const StorageService = {
         backupData.data.hierarchy_data
       );
       if (!hierarchyValidation.valid) {
-        throw new Error(hierarchyValidation.error || "Backup contains an invalid hierarchy.");
+        throw new Error(
+          `Backup contains invalid hierarchy data: ${hierarchyValidation.error || "invalid hierarchy record"}`
+        );
       }
     }
 
