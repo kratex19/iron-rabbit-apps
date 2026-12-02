@@ -435,11 +435,20 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
     };
     const records = new Map([[current.id, current]]);
     const { db, calls } = makeIndexedDb(records);
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    Object.defineProperty(snapshot, "_expectedUpdatedAt", {
+      value: "move-time",
+      enumerable: false,
+    });
 
     await expect(restoreNoteCategoryForUndoInIndexedDb({
       dbInfo: dbInfo(db),
       noteId: current.id,
-      snapshot: { category: "Home", subcategory: "School", category_path: ["Home", "School"] },
+      snapshot,
     })).resolves.toBe(false);
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
@@ -456,11 +465,20 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
     };
     const records = new Map([[current.id, current]]);
     const { db, calls } = makeIndexedDb(records);
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    Object.defineProperty(snapshot, "_expectedUpdatedAt", {
+      value: "move-time",
+      enumerable: false,
+    });
 
     await expect(restoreNoteCategoryForUndoInIndexedDb({
       dbInfo: dbInfo(db),
       noteId: current.id,
-      snapshot: { category: "Home", subcategory: "School", category_path: ["Home", "School"] },
+      snapshot,
     })).resolves.toBe(true);
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
