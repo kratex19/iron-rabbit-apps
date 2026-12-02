@@ -541,6 +541,22 @@ describe("updateSettingsAtomicallyInIndexedDb", () => {
     expect(calls[1].transaction).toBe(calls[2].transaction);
   });
 
+  test("persists an updater that mutates and returns the current record", async () => {
+    const records = new Map([["app_settings", { theme: "light", pinned_categories: ["Home"] }]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(updateSettingsAtomicallyInIndexedDb({
+      dbInfo: { db, storeName: "settings" },
+      update: (current) => {
+        current.pinned_categories = [];
+        return current;
+      },
+    })).resolves.toEqual({ theme: "light", pinned_categories: [] });
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(records.get("app_settings")).toEqual({ theme: "light", pinned_categories: [] });
+  });
+
   test("rejects invalid update results without writing settings", async () => {
     const records = new Map([["app_settings", { theme: "dark" }]]);
     const { db, calls } = makeIndexedDb(records);
