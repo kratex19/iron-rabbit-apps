@@ -8,6 +8,7 @@ import {
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
+  moveHierarchyDataNode,
   saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
 } from "./hierarchyDataTransactions";
@@ -164,6 +165,73 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       .toThrow(HierarchyDataTransactionError);
     expect(() => setHierarchyDataPinnedState(record, "writing", "yes"))
       .toThrow(HierarchyDataTransactionError);
+  });
+
+  test("moves a permanent-ID subtree and refreshes only its reviewed target paths", async () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+
+    const result = moveHierarchyDataNode(record, "writing", "personal", 0);
+    const next = result.hierarchyData;
+
+    expect(result).toMatchObject({
+      nodeId: "writing",
+      parentId: "personal",
+      position: 0,
+    });
+    expect(next.hierarchy.nodes.writing).toMatchObject({
+      id: "writing",
+      parent_id: "personal",
+      pinned: false,
+    });
+    expect(next.hierarchy.nodes.pencils).toMatchObject({
+      id: "pencils",
+      parent_id: "writing",
+    });
+    expect(next.hierarchy.nodes.main.children_ids).toEqual([]);
+    expect(next.hierarchy.nodes.personal.children_ids).toEqual(["writing"]);
+    expect(next.hierarchy.nodes.writing.children_ids).toEqual(["pencils"]);
+
+    expect(next.note_associations.by_note_id["note-writing"]).toMatchObject({
+      hierarchy_node_id: "writing",
+      reviewed_path: ["School Supplies", "Writing"],
+      reviewed_target_path: ["Personal", "Writing"],
+    });
+    expect(next.note_associations.by_note_id["note-pencils"]).toMatchObject({
+      hierarchy_node_id: "pencils",
+      reviewed_path: ["School Supplies", "Writing", "Pencils"],
+      reviewed_target_path: ["Personal", "Writing", "Pencils"],
+    });
+    expect(next.note_associations.by_note_id["note-personal"])
+      .toEqual(original.note_associations.by_note_id["note-personal"]);
+
+    expect(next.retainedMetadata).toEqual(original.retainedMetadata);
+    expect(record).toEqual(original);
+    expect(loadHierarchyRenderData({
+      getHierarchyData: jest.fn().mockResolvedValue(next),
+    })).resolves.toMatchObject({ hierarchyData: next });
+  });
+
+  test("moves nodes without creating note associations when none exist", () => {
+    const record = makeRecord({ withAssociations: false });
+    const result = moveHierarchyDataNode(record, "writing", "personal");
+
+    expect(result.hierarchyData.hierarchy.nodes.writing.parent_id).toBe("personal");
+    expect(result.hierarchyData.note_associations).toBeUndefined();
+    expect(record.hierarchy.nodes.writing.parent_id).toBe("main");
+  });
+
+  test("rejects invalid moves without changing the saved record", () => {
+    const record = makeRecord();
+    const original = JSON.parse(JSON.stringify(record));
+
+    expect(() => moveHierarchyDataNode(record, "writing", "pencils"))
+      .toThrow();
+    expect(() => moveHierarchyDataNode(record, "writing", "missing-parent"))
+      .toThrow();
+    expect(() => moveHierarchyDataNode(record, "missing-node", "personal"))
+      .toThrow(HierarchyDataTransactionError);
+    expect(record).toEqual(original);
   });
 
   test("Trash updates hierarchy, Trash, and associations in one returned record", async () => {
