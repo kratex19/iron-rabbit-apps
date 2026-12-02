@@ -141,6 +141,26 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
+  const reassignNote = useCallback(async (
+    noteId,
+    targetNodeId,
+    expectedCurrentNodeId,
+    expectedNoteUpdatedAt
+  ) => {
+    if (typeof storage.reassignNoteToSavedHierarchyNode !== "function") {
+      throw new Error("Permanent-ID note reassignment storage is not available.");
+    }
+
+    const result = await storage.reassignNoteToSavedHierarchyNode({
+      noteId,
+      targetNodeId,
+      expectedCurrentNodeId,
+      expectedNoteUpdatedAt,
+    });
+    if (result?.changed) await reload();
+    return result;
+  }, [storage, reload]);
+
   const pinnedShortcuts = useMemo(
     () => buildPinnedHierarchyShortcuts(renderTree),
     [renderTree]
@@ -187,6 +207,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     trashNode,
     restoreTrashEntry,
     saveReviewedAssociations,
+    reassignNote,
   };
 }
 
