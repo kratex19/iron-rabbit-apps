@@ -3862,7 +3862,7 @@ describe("Iron Rabbit hierarchy model — moving Sublevels into Main Categories,
       expect(getHierarchyDisplayLabel(next, "moving-sublevel")).toBe("SL1");
       expect(getHierarchyDisplayLabel(next, "nested-level")).toBe("L1");
       expect(getHierarchyDisplayLabel(next, "nested-sublevel")).toBe("SL1");
-      expect(getHierarchyDisplayLabel(next, "existing-child")).toBe(
+      expect(getHierarchyDisplayLabel(next, "existing-level")).toBe(
         destinationType === T.LEVEL ? "L2" : "L1"
       );
 
