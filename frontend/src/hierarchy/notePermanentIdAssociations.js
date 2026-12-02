@@ -310,3 +310,86 @@ export function resolveReviewedNoteHierarchyAssociations(
 
   return { by_note_id: byNoteId };
 }
+
+/**
+ * Create a new reviewed association after an explicit user-directed move.
+ *
+ * The note record and its legacy reviewed_path are deliberately untouched.
+ * Only the permanent hierarchy destination changes; the original legacy
+ * mapping remains available for audit through legacy_node_id and reviewed_path.
+ * The caller must persist the returned association record atomically with
+ * the hierarchy data update.
+ */
+export function reassignReviewedNoteHierarchyAssociation(
+  associations,
+  noteId,
+  targetNodeId,
+  hierarchyState
+) {
+  if (typeof noteId !== "string" || !noteId.trim()) {
+    throw new TypeError("A note ID is required for reassignment.");
+  }
+  if (typeof targetNodeId !== "string" || !targetNodeId.trim()) {
+    throw new TypeError("A permanent hierarchy target ID is required.");
+  }
+
+  const validation = validateNotePermanentIdAssociations(
+    associations,
+    hierarchyState
+  );
+  if (!validation.valid) {
+    throw new Error(
+      `Cannot reassign an invalid note association record: ${validation.errors.join("; ")}`
+    );
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(associations.by_note_id, noteId)) {
+    throw new Error("The note does not have a reviewed permanent-ID association.");
+  }
+
+  const target = hierarchyState?.nodes?.[targetNodeId];
+  if (!target || !ALLOWED_TYPES.has(target.type)) {
+    throw new Error("The destination permanent hierarchy node does not exist.");
+  }
+
+  const reviewedTargetPath = getHierarchyNodePath(hierarchyState, targetNodeId);
+  if (!reviewedTargetPath) {
+    throw new Error("The destination hierarchy path cannot be verified.");
+  }
+
+  const current = associations.by_note_id[noteId];
+  const nextAssociation = {
+    ...current,
+    hierarchy_node_id: targetNodeId,
+    approved_type: target.type,
+    reviewed_target_path: [...reviewedTargetPath],
+    manually_reassigned: true,
+  };
+
+  const nextByNoteId = Object.fromEntries(
+    Object.entries(associations.by_note_id).map(([id, association]) => [
+      id,
+      { ...association },
+    ])
+  );
+  Object.defineProperty(nextByNoteId, noteId, {
+    value: nextAssociation,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+
+  const next = {
+    ...associations,
+    by_note_id: nextByNoteId,
+  };
+  const nextValidation = validateNotePermanentIdAssociations(next, hierarchyState);
+  if (!nextValidation.valid) {
+    throw new Error(
+      `Reassigned note association failed validation: ${nextValidation.errors.join("; ")}`
+    );
+  }
+
+  return next;
+}
+
