@@ -211,6 +211,59 @@ describe("reviewed note permanent-ID association record", () => {
     );
   });
 
+  test("allows an explicitly reassigned note to retain its original legacy mapping at a new target", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        "note-work": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-work",
+          reviewed_path: ["Work"],
+          reviewed_target_path: ["Work"],
+          reviewed: true,
+        },
+        "note-other": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-other",
+          reviewed_path: ["Other"],
+          reviewed_target_path: ["Work"],
+          reviewed: true,
+          manually_reassigned: true,
+        },
+      },
+    };
+
+    expect(validateNotePermanentIdAssociations(associations, hierarchy))
+      .toEqual({ valid: true, errors: [] });
+  });
+
+  test("rejects a malformed manual reassignment marker", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        "note-work": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-work",
+          reviewed_path: ["Work"],
+          reviewed_target_path: ["Work"],
+          reviewed: true,
+          manually_reassigned: "yes",
+        },
+      },
+    };
+
+    const result = validateNotePermanentIdAssociations(associations, hierarchy);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Association for note note-work: manual reassignment marker must be true or false."
+    );
+  });
+
   test("rejects unreviewed or malformed association entries", () => {
     const result = validateNotePermanentIdAssociations({
       version: 1,
