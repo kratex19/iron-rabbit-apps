@@ -38,7 +38,13 @@ export const moveStoredNotesToUncategorized = async ({
     !storage
     || typeof storage.getNote !== "function"
     || typeof storage.saveNote !== "function"
-    || (path !== undefined && typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function")
+    || (
+      path !== undefined
+      && (
+        typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function"
+        || typeof storage.restoreNoteCategoryIfUnchanged !== "function"
+      )
+    )
   ) {
     throw new TypeError("A storage adapter with category move support is required");
   }
@@ -83,6 +89,17 @@ export const moveStoredNotesToUncategorized = async ({
     const rollbackErrors = [];
     for (const [id, snapshot] of Array.from(undoSnap.entries()).reverse()) {
       try {
+        if (path !== undefined) {
+          // Atomic compare-and-restore: do not overwrite a later category or
+          // content edit made after this operation moved the note.
+          await storage.restoreNoteCategoryIfUnchanged(
+            id,
+            snapshot,
+            rollbackTimestamps.get(id),
+            updatedAt,
+          );
+          continue;
+        }
         const current = await storage.getNote(id);
         if (!current) continue;
         const restored = restoreNoteCategorySnapshot(current, snapshot);
