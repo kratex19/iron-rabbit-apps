@@ -23,7 +23,8 @@ import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
  *   reload: Function,
  *   setAccordionOpen: Function,
  *   trashNode: Function,
- *   restoreTrashEntry: Function
+ *   restoreTrashEntry: Function,
+ *   saveReviewedAssociations: Function
  * }}
  */
 export function useSavedHierarchyRenderData(storage = StorageService, notes = []) {
@@ -96,6 +97,16 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
+  const saveReviewedAssociations = useCallback(async (proposal) => {
+    if (typeof storage.saveReviewedNoteHierarchyAssociations !== "function") {
+      throw new Error("Reviewed note association storage is not available.");
+    }
+
+    const result = await storage.saveReviewedNoteHierarchyAssociations(proposal);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
   const noteRenderData = useMemo(
     () => buildNoteHierarchyRenderData(notes, hierarchyData),
     [notes, hierarchyData]
@@ -133,6 +144,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     setAccordionOpen,
     trashNode,
     restoreTrashEntry,
+    saveReviewedAssociations,
   };
 }
 
