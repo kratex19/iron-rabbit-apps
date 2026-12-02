@@ -436,6 +436,73 @@ describe("restoreStoredNoteCategories", () => {
     });
   });
 
+  test("uses atomic Undo storage and skips notes recategorized elsewhere", async () => {
+    const undoSnap = new Map([
+      ["note-uncategorized", {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School"],
+      }],
+      ["note-work", {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School", "Art"],
+      }],
+    ]);
+    const storage = {
+      restoreNoteCategoryForUndo: jest.fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false),
+    };
+
+    const restoredCount = await restoreStoredNoteCategories({
+      storage,
+      undoSnap,
+      updatedAt: "undo-time",
+    });
+
+    expect(restoredCount).toBe(1);
+    expect(storage.restoreNoteCategoryForUndo).toHaveBeenNthCalledWith(
+      1,
+      "note-uncategorized",
+      undoSnap.get("note-uncategorized"),
+      "undo-time",
+    );
+    expect(storage.restoreNoteCategoryForUndo).toHaveBeenNthCalledWith(
+      2,
+      "note-work",
+      undoSnap.get("note-work"),
+      "undo-time",
+    );
+  });
+
+  test("retries a partial atomic Undo without overwriting already-restored notes", async () => {
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    const calls = new Map();
+    const storage = {
+      restoreNoteCategoryForUndo: jest.fn(async (id) => {
+        calls.set(id, (calls.get(id) || 0) + 1);
+        if (id === "note-second" && calls.get(id) === 1) {
+          throw new Error("temporary second-note failure");
+        }
+        return true;
+      }),
+    };
+    const undoSnap = new Map([["note-first", snapshot], ["note-second", snapshot]]);
+
+    await expect(restoreStoredNoteCategories({ storage, undoSnap }))
+      .rejects.toThrow("temporary second-note failure");
+    const restoredCount = await restoreStoredNoteCategories({ storage, undoSnap });
+
+    expect(restoredCount).toBe(2);
+    expect(calls.get("note-first")).toBe(2);
+    expect(calls.get("note-second")).toBe(2);
+  });
+
   test("rejects invalid storage and Undo snapshots", async () => {
     await expect(restoreStoredNoteCategories({ storage: {}, undoSnap: new Map() }))
       .rejects.toThrow("storage adapter");
