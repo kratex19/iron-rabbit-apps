@@ -40,6 +40,83 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("saves reviewed note associations atomically and notifies hierarchy readers once", async () => {
+    const hierarchy = createEmptyHierarchy();
+    const withMain = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+    const record = {
+      version: 1,
+      hierarchy: withMain,
+      trash: [],
+      retainedMetadata: { source: "storage-test" },
+      note_associations: {
+        version: 1,
+        by_note_id: {},
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "note-school",
+        path: ["School Supplies"],
+        legacy_node_id: "legacy-school",
+        proposed_hierarchy_node_id: "main-school",
+        approved_type: T.MAIN,
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      const result = await StorageService.saveReviewedNoteHierarchyAssociations(proposal);
+      expect(result.savedNoteIds).toEqual(["note-school"]);
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.note_associations.by_note_id["note-school"]).toEqual({
+      hierarchy_node_id: "main-school",
+      approved_type: T.MAIN,
+      legacy_node_id: "legacy-school",
+      reviewed_path: ["School Supplies"],
+      reviewed: true,
+    });
+    expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
+    expect(record.note_associations.by_note_id).toEqual({});
+    expect(proposal.storage_written).toBe(false);
+  });
+
+  test("invalid reviewed association proposal leaves persisted hierarchy data unchanged", async () => {
+    const record = makeValidHierarchyRecord("School Supplies", "main-school");
+    await StorageService.saveHierarchyData(record);
+    const before = await StorageService.getHierarchyData();
+
+    await expect(StorageService.saveReviewedNoteHierarchyAssociations({
+      read_only: true,
+      notes_modified: false,
+      storage_written: true,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [],
+    })).rejects.toMatchObject({ code: "INVALID_ASSOCIATION_REVIEW_PROPOSAL" });
+
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(before);
+  });
+
   test("Trash and Undo persist the complete permanent-ID record and notify readers once", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
