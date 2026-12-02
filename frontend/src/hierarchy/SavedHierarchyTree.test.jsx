@@ -339,8 +339,8 @@ describe("SavedHierarchyTree", () => {
       },
     };
     const notes = [
-      { id: "note-main", title: "Supply overview", category_path: ["School Supplies"] },
-      { id: "note-writing", title: "Writing tools", category_path: ["School Supplies", "Writing"] },
+      { id: "note-main", title: "Supply overview", created_at: "2026-11-01T10:00:00.000Z", updated_at: "2026-11-01T10:00:00.000Z", category_path: ["School Supplies"] },
+      { id: "note-writing", title: "Writing tools", created_at: "2026-11-01T10:00:00.000Z", updated_at: "2026-11-01T10:00:00.000Z", category_path: ["School Supplies", "Writing"] },
       { id: "note-stale", title: "Old writing note", category_path: ["School Supplies", "Renamed Writing"] },
       { id: "duplicate-id", title: "Duplicate one", category_path: ["School Supplies"] },
       { id: "duplicate-id", title: "Duplicate two", category_path: ["School Supplies"] },
