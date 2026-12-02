@@ -253,6 +253,59 @@ describe("isolated recursive hierarchy tree", () => {
     expect(onTogglePin).toHaveBeenCalledWith("sublevel", true);
   });
 
+  test("renders associated notes with the existing note accordion and forwards note actions", async () => {
+    const note = {
+      id: "note-1",
+      title: "Writing tools",
+      content: "Pens and pencils",
+      category_path: ["School Supplies", "Writing"],
+      color: "purple",
+      created_at: "2026-11-01T10:00:00.000Z",
+      updated_at: "2026-11-01T10:00:00.000Z",
+    };
+    const onEdit = jest.fn();
+    const onDelete = jest.fn();
+    const onShare = jest.fn();
+    const onFullScreen = jest.fn();
+    const onToggleNotePin = jest.fn();
+
+    await act(async () => {
+      root.render(
+        <HierarchyTree
+          tree={makeTree(true)}
+          notesByHierarchyNodeId={{ main: [note] }}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onShare={onShare}
+          onFullScreen={onFullScreen}
+          onToggleNotePin={onToggleNotePin}
+        />
+      );
+    });
+
+    expect(container.querySelector('[data-testid="accordion-note-note-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-note-main-0"]').textContent)
+      .toContain("Writing tools");
+
+    await act(async () => {
+      container.querySelector('[data-testid="accordion-note-title-note-1"]').click();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="accordion-fullscreen-note-1"]').click();
+      container.querySelector('[data-testid="accordion-edit-note-1"]').click();
+      container.querySelector('[data-testid="accordion-share-note-1"]').click();
+      container.querySelector('[data-testid="note-delete-note-1"]').click();
+      container.querySelector('[data-testid="toggle-pin-note-1"]').click();
+    });
+
+    expect(onFullScreen).toHaveBeenCalledWith(note);
+    expect(onEdit).toHaveBeenCalledWith(note);
+    expect(onShare).toHaveBeenCalledWith(note);
+    expect(onDelete).toHaveBeenCalledWith("note-1");
+    expect(onToggleNotePin).toHaveBeenCalledWith("note-1");
+  });
+
   test("renders an empty tree safely", () => {
     act(() => {
       root.render(<HierarchyTree tree={[]} />);
