@@ -13,7 +13,7 @@ import HierarchyRow from "./HierarchyRow";
  * Main Categories and Subcategories hide their descendants while closed.
  */
 
-function renderNode(node, { isDark, onToggle, onTrash, onReportGlitch, notesByHierarchyNodeId }) {
+function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlitch, notesByHierarchyNodeId }) {
   if (!node || typeof node.id !== "string") return null;
 
   const isAccordion = node.type === "M" || node.type === "SC";
@@ -33,6 +33,7 @@ function renderNode(node, { isDark, onToggle, onTrash, onReportGlitch, notesByHi
         node={node}
         isDark={isDark}
         onToggle={isAccordion ? onToggle : null}
+        onTogglePin={onTogglePin}
         onTrash={onTrash}
         onReportGlitch={onReportGlitch}
       />
@@ -82,6 +83,7 @@ export default function HierarchyTree({
   tree = [],
   isDark = true,
   onToggle = null,
+  onTogglePin = null,
   onTrash = null,
   onReportGlitch = null,
   notesByHierarchyNodeId = {},
@@ -140,6 +142,7 @@ export default function HierarchyTree({
       {roots.map(node => renderNode(node, {
         isDark,
         onToggle,
+        onTogglePin,
         onTrash,
         onReportGlitch,
         notesByHierarchyNodeId,
