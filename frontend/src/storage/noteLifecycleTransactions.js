@@ -164,6 +164,13 @@ export const moveNoteToUncategorizedInIndexedDb = ({
           subcategory: note.subcategory || "",
           category_path: Array.isArray(note.category_path) ? note.category_path.slice() : [],
         };
+        Object.defineProperty(previous, "_rollbackTimestamp", {
+          value: {
+            hadUpdatedAt: Object.prototype.hasOwnProperty.call(note, "updated_at"),
+            updatedAt: note.updated_at,
+          },
+          enumerable: false,
+        });
         const timestamp = updatedAt();
         store.put({
           ...note,
