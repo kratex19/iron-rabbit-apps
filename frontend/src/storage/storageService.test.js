@@ -222,6 +222,68 @@ describe("ID-based hierarchy storage", () => {
     expect(proposal.storage_written).toBe(false);
   });
 
+  test("permanent-ID note reassignment fails closed on fallback storage", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Work",
+      id: "node-work",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "node-personal",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-reassign-fallback": {
+            hierarchy_node_id: "node-work",
+            approved_type: T.MAIN,
+            legacy_node_id: "legacy-work",
+            reviewed_path: ["Work"],
+            reviewed_target_path: ["Work"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    const note = {
+      id: "note-reassign-fallback",
+      title: "Do not alter legacy fields",
+      category: "Work",
+      subcategory: "",
+      category_path: ["Work"],
+      updated_at: "2026-12-02T10:00:00.000Z",
+    };
+    await StorageService.saveHierarchyData(record);
+    await StorageService.saveNote(note);
+    const beforeHierarchy = await StorageService.getHierarchyData();
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      await expect(StorageService.reassignNoteToSavedHierarchyNode({
+        noteId: note.id,
+        targetNodeId: "node-personal",
+        expectedCurrentNodeId: "node-work",
+        expectedNoteUpdatedAt: note.updated_at,
+      })).rejects.toMatchObject({
+        code: "ATOMIC_NOTE_REASSIGNMENT_UNAVAILABLE",
+      });
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(beforeHierarchy);
+  });
+
   test("invalid reviewed association proposal leaves persisted hierarchy data unchanged", async () => {
     const record = makeValidHierarchyRecord("School Supplies", "main-school");
     await StorageService.saveHierarchyData(record);
