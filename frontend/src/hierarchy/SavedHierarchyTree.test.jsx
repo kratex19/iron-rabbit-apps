@@ -958,13 +958,56 @@ describe("SavedHierarchyTree", () => {
       await Promise.resolve();
     });
 
-    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith("math", "main", 0);
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith(
+      "math",
+      "main",
+      0,
+      JSON.stringify(record.hierarchy)
+    );
     expect(storage.getRecord().hierarchy.nodes.main.children_ids).toEqual([
       "math",
       "writing",
     ]);
     expect(storage.getRecord().hierarchy.nodes.math.position).toBe(0);
     expect(storage.getRecord().hierarchy.nodes.writing.position).toBe(1);
+  });
+
+  test("clears a move proposal when the saved hierarchy changes", async () => {
+    const record = makeRecord();
+    const storage = makeTransactionalStorage(record);
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-hierarchy-move-panel"]').click();
+    });
+
+    const source = container.querySelector('[data-testid="hierarchy-move-source"]');
+    await act(async () => {
+      source.value = "writing";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="hierarchy-move-destination"]'))
+      .not.toBeNull();
+
+    storage.getRecord().hierarchy.nodes.writing.pinned = true;
+    await act(async () => {
+      window.dispatchEvent(new Event("ir:hierarchy-data-changed"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value)
+      .toBe("");
+    expect(container.querySelector('[data-testid="hierarchy-move-destination"]'))
+      .toBeNull();
+    expect(container.querySelector('[role="alert"]').textContent)
+      .toContain("The hierarchy changed while you were preparing the move.");
+    expect(storage.moveSavedHierarchyNode).not.toHaveBeenCalled();
   });
 
   test("keeps the move proposal available and reports a failed save", async () => {
@@ -998,7 +1041,12 @@ describe("SavedHierarchyTree", () => {
       await Promise.resolve();
     });
 
-    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith("writing", "main", 0);
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith(
+      "writing",
+      "main",
+      0,
+      JSON.stringify(record.hierarchy)
+    );
     expect(container.querySelector('[role="alert"]').textContent)
       .toContain("The move could not be saved.");
     expect(container.querySelector('[data-testid="hierarchy-move-panel"]')).not.toBeNull();
@@ -1061,7 +1109,12 @@ describe("SavedHierarchyTree", () => {
       await Promise.resolve();
     });
 
-    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith("writing", "personal", 0);
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith(
+      "writing",
+      "personal",
+      0,
+      JSON.stringify(record.hierarchy)
+    );
     expect(storage.getRecord().hierarchy.nodes.writing.parent_id).toBe("personal");
     expect(container.querySelector('[data-testid="hierarchy-move-source"]').value).toBe("");
   });
