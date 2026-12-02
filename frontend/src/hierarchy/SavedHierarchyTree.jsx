@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import HierarchyTree from "./HierarchyTree";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
 import NoteHierarchyAssociationReview from "./NoteHierarchyAssociationReview";
+import { getHierarchyMoveDestinations } from "./hierarchyMoveDestinations";
 
 function findNodePath(nodes, targetId, ancestors = []) {
   for (const node of Array.isArray(nodes) ? nodes : []) {
@@ -30,6 +31,22 @@ function findNode(nodes, targetId) {
   return null;
 }
 
+function flattenHierarchyChoices(nodes, ancestors = []) {
+  const choices = [];
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    const path = [...ancestors, node.name];
+    choices.push({
+      id: node.id,
+      type: node.type,
+      label: node.label || node.type,
+      name: node.name,
+      path: path.join(" / "),
+    });
+    choices.push(...flattenHierarchyChoices(node.children, path));
+  }
+  return choices;
+}
+
 /**
  * Connects the isolated recursive renderer to saved hierarchy data.
  * This component is deliberately not mounted by NotesApp/Home yet.
@@ -49,6 +66,7 @@ export default function SavedHierarchyTree({
     error,
     setAccordionOpen,
     setPinned,
+    moveNode,
     trashNode,
     restoreTrashEntry,
     saveReviewedAssociations,
@@ -56,6 +74,8 @@ export default function SavedHierarchyTree({
   } = useSavedHierarchyRenderData(storage, notes);
   const [actionError, setActionError] = useState(null);
   const [pendingTrashNodeId, setPendingTrashNodeId] = useState(null);
+  const [movingNodeId, setMovingNodeId] = useState("");
+  const [moveDestinationParentId, setMoveDestinationParentId] = useState("");
   const [busyAction, setBusyAction] = useState(null);
   const [reportDraft, setReportDraft] = useState(null);
   const [reportDescription, setReportDescription] = useState("");
@@ -165,6 +185,62 @@ export default function SavedHierarchyTree({
     ? `mailto:support@ironrabbitapps.com?subject=${encodeURIComponent(reportSubject)}&body=${encodeURIComponent(reportBody)}`
     : "";
 
+
+  const moveChoices = useMemo(
+    () => flattenHierarchyChoices(renderTree),
+    [renderTree]
+  );
+  const moveDestinations = useMemo(() => {
+    if (!movingNodeId || !hierarchyData?.hierarchy) return [];
+    return getHierarchyMoveDestinations(hierarchyData.hierarchy, movingNodeId);
+  }, [hierarchyData, movingNodeId]);
+  const selectedMoveNode = movingNodeId
+    ? findNode(renderTree, movingNodeId)
+    : null;
+  const selectedMoveDestination = moveDestinations.find(destination =>
+    (destination.parentId === null ? "__root__" : destination.parentId) === moveDestinationParentId
+  ) || null;
+
+  const handleMoveSourceChange = useCallback((nodeId) => {
+    setMovingNodeId(nodeId);
+    setActionError(null);
+    const destinations = nodeId && hierarchyData?.hierarchy
+      ? getHierarchyMoveDestinations(hierarchyData.hierarchy, nodeId)
+      : [];
+    const preferred = destinations.find(item => !item.isCurrentParent) || destinations[0];
+    setMoveDestinationParentId(
+      preferred
+        ? (preferred.parentId === null ? "__root__" : preferred.parentId)
+        : ""
+    );
+  }, [hierarchyData]);
+
+  const handleConfirmMove = useCallback(async () => {
+    if (!selectedMoveNode || !selectedMoveDestination || busyAction) return;
+
+    setBusyAction("move");
+    setActionError(null);
+    try {
+      await moveNode(
+        movingNodeId,
+        selectedMoveDestination.parentId,
+        selectedMoveDestination.appendPosition
+      );
+      setMovingNodeId("");
+      setMoveDestinationParentId("");
+    } catch (err) {
+      setActionError(err?.message || String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }, [
+    selectedMoveNode,
+    selectedMoveDestination,
+    busyAction,
+    moveNode,
+    movingNodeId,
+  ]);
+
   const handleRequestTrash = useCallback((nodeId) => {
     setActionError(null);
     setPendingTrashNodeId(nodeId);
@@ -212,6 +288,90 @@ export default function SavedHierarchyTree({
     >
       {error && <p role="alert">{error}</p>}
       {actionError && <p role="alert">{actionError}</p>}
+
+      {moveChoices.length > 0 && (
+        <section
+          aria-label="Move hierarchy item"
+          className={`mb-3 rounded-lg border p-3 ${isDark ? "border-white/10 bg-white/[0.03] text-slate-100" : "border-gray-200 bg-white text-gray-900"}`}
+          data-testid="hierarchy-move-panel"
+        >
+          <h3 className="text-sm font-semibold">Move item</h3>
+          <p className="mt-1 text-xs opacity-75">
+            Choose an item and a valid destination. The item and its descendants keep their permanent IDs.
+          </p>
+          <label htmlFor="hierarchy-move-source" className="mt-3 block text-sm font-medium">
+            Item to move
+          </label>
+          <select
+            id="hierarchy-move-source"
+            value={movingNodeId}
+            onChange={event => handleMoveSourceChange(event.target.value)}
+            disabled={loading || busyAction !== null}
+            className={`mt-1 w-full rounded-md border p-2 text-sm ${isDark ? "border-white/20 bg-slate-950 text-white" : "border-gray-300 bg-white text-gray-900"}`}
+            data-testid="hierarchy-move-source"
+          >
+            <option value="">Select an item</option>
+            {moveChoices.map(choice => (
+              <option key={choice.id} value={choice.id}>
+                {choice.label} — {choice.name} ({choice.path})
+              </option>
+            ))}
+          </select>
+          {selectedMoveNode && (
+            <>
+              <label htmlFor="hierarchy-move-destination" className="mt-3 block text-sm font-medium">
+                Move to
+              </label>
+              <select
+                id="hierarchy-move-destination"
+                value={moveDestinationParentId}
+                onChange={event => setMoveDestinationParentId(event.target.value)}
+                disabled={busyAction !== null || moveDestinations.length === 0}
+                className={`mt-1 w-full rounded-md border p-2 text-sm ${isDark ? "border-white/20 bg-slate-950 text-white" : "border-gray-300 bg-white text-gray-900"}`}
+                data-testid="hierarchy-move-destination"
+              >
+                {moveDestinations.map(destination => (
+                  <option
+                    key={destination.parentId === null ? "__root__" : destination.parentId}
+                    value={destination.parentId === null ? "__root__" : destination.parentId}
+                  >
+                    {destination.parentLabel} — {destination.parentName}
+                  </option>
+                ))}
+              </select>
+              {selectedMoveDestination && (
+                <p className="mt-2 text-xs opacity-75" data-testid="hierarchy-move-preview">
+                  Preview: {selectedMoveNode.name} will be placed under {selectedMoveDestination.parentName}
+                  {selectedMoveDestination.isCurrentParent ? " at the end of its current sibling list" : ""}.
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirmMove}
+                  disabled={busyAction !== null || !selectedMoveDestination}
+                  className="rounded-md border border-sky-500/50 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+                  data-testid="confirm-hierarchy-move"
+                >
+                  {busyAction === "move" ? "Moving…" : "Confirm move"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMovingNodeId("");
+                    setMoveDestinationParentId("");
+                  }}
+                  disabled={busyAction !== null}
+                  className="rounded-md border border-current/20 px-3 py-1.5 text-sm disabled:opacity-50"
+                  data-testid="cancel-hierarchy-move"
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {reportDraft && (
         <section
