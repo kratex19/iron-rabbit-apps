@@ -63,8 +63,8 @@ describe("permanent-ID hierarchy move destinations", () => {
     expect(current).toMatchObject({
       parentName: "School Supplies",
       parentType: T.MAIN,
-      childCount: 1,
-      appendPosition: 1,
+      childCount: 0,
+      appendPosition: 0,
       isCurrentParent: true,
     });
     expect(other).toMatchObject({
@@ -73,6 +73,18 @@ describe("permanent-ID hierarchy move destinations", () => {
       childCount: 0,
       appendPosition: 0,
       isCurrentParent: false,
+    });
+  });
+
+  test("append position excludes a Main Category already at the root", () => {
+    const state = makeHierarchy();
+    const root = getHierarchyMoveDestinations(state, "main")
+      .find(item => item.parentId === null);
+
+    expect(root).toMatchObject({
+      childCount: 1,
+      appendPosition: 1,
+      isCurrentParent: true,
     });
   });
 
