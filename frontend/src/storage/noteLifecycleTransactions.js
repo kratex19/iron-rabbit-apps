@@ -114,3 +114,88 @@ export const transitionNoteLifecycleInIndexedDb = ({
     }
   });
 };
+
+
+/**
+ * Atomically move a note to Uncategorized only if it still belongs to the
+ * category selected by the deletion dialog. Returns the previous category
+ * fields for Undo, or null when the note no longer matches.
+ */
+export const moveNoteToUncategorizedInIndexedDb = ({
+  dbInfo,
+  noteId,
+  targetPath,
+  updatedAt = () => new Date().toISOString(),
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (noteId === null || noteId === undefined || noteId === "") {
+    return Promise.reject(new TypeError("A note ID is required."));
+  }
+  if (!Array.isArray(targetPath) || normalizeCategoryPath(targetPath).length === 0) {
+    return Promise.reject(new TypeError("A non-empty category path is required."));
+  }
+
+  return new Promise((resolve, reject) => {
+    let transaction;
+    let previous = null;
+    let settled = false;
+
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The category move transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.get(noteId);
+
+      request.onsuccess = () => {
+        const note = request.result;
+        if (!note || note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
+          return;
+        }
+
+        previous = {
+          category: note.category || "",
+          subcategory: note.subcategory || "",
+          category_path: Array.isArray(note.category_path) ? note.category_path.slice() : [],
+        };
+        const timestamp = updatedAt();
+        store.put({
+          ...note,
+          category: "",
+          subcategory: "",
+          category_path: [],
+          ...(timestamp ? { updated_at: timestamp } : {}),
+        }, noteId);
+      };
+
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(previous);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error);
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction creation/operation error.
+      }
+      fail(error);
+    }
+  });
+};
