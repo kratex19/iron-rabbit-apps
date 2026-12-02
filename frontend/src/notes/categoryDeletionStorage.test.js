@@ -131,7 +131,6 @@ describe("moveStoredNotesToUncategorized", () => {
     const storage = {
       getNote: jest.fn(async (id) => records.get(id) || null),
       saveNote: jest.fn(async (note) => { records.set(note.id, note); }),
-      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records),
       moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records, (id) => {
         if (id === "note-2") throw new Error("second note write failed");
       }),
@@ -163,6 +162,7 @@ describe("moveStoredNotesToUncategorized", () => {
     const storage = {
       getNote: jest.fn(async (id) => records.get(id) || null),
       saveNote: jest.fn(async (note) => { records.set(note.id, note); }),
+      moveNoteToUncategorizedIfCategoryMatches: makeAtomicCategoryMove(records),
     };
     const cleanupPinnedRefs = jest.fn(async () => {
       throw new Error("pin settings write failed");
