@@ -72,6 +72,7 @@ describe("ID-based hierarchy storage", () => {
         legacy_node_id: "legacy-school",
         proposed_hierarchy_node_id: "main-school",
         approved_type: T.MAIN,
+        reviewed_target_path: ["School Supplies"],
         association_status: "PERMANENT_ID_LINK_PROPOSED",
       }],
     };
@@ -92,6 +93,7 @@ describe("ID-based hierarchy storage", () => {
       approved_type: T.MAIN,
       legacy_node_id: "legacy-school",
       reviewed_path: ["School Supplies"],
+      reviewed_target_path: ["School Supplies"],
       reviewed: true,
     });
     expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
