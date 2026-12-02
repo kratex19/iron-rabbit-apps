@@ -642,6 +642,40 @@ describe("applyStoredNoteLifecycle", () => {
     expect(events).toEqual(["cleanup", "restore:note-2", "restore:note-1"]);
   });
 
+  test("uses atomic rollback after a category-scoped lifecycle transition fails", async () => {
+    const events = [];
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+    };
+    Object.defineProperty(previous, "_expectedLifecycle", {
+      value: { archived_at: "archive-operation-time", deleted_at: null },
+      enumerable: false,
+    });
+    const storage = {
+      restoreLifecycle: jest.fn(),
+      restoreNoteLifecycleIfUnchanged: jest.fn(async (id, snapshot) => {
+        events.push(["atomic-restore", id, snapshot]);
+      }),
+    };
+    const transitionNote = jest.fn()
+      .mockResolvedValueOnce(previous)
+      .mockRejectedValueOnce(new Error("second category note failed"));
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1", "note-2"],
+      path: ["Home", "School"],
+      transitionAction: "archive",
+      transitionNote,
+      cleanupPinnedRefs: jest.fn(),
+    })).rejects.toThrow("second category note failed");
+
+    expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenCalledWith("note-1", previous);
+    expect(storage.restoreLifecycle).not.toHaveBeenCalled();
+    expect(events).toHaveLength(1);
+  });
+
   test("reports rollback failures without hiding the original failure", async () => {
     const failure = new Error("transition failed");
     const storage = {
