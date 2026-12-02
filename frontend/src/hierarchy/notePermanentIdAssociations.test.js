@@ -179,6 +179,38 @@ describe("reviewed note permanent-ID association record", () => {
     );
   });
 
+  test("rejects different legacy categories assigned to the same permanent target", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        "note-work": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-work",
+          reviewed_path: ["Work"],
+          reviewed_target_path: ["Work"],
+          reviewed: true,
+        },
+        "note-other": {
+          hierarchy_node_id: "permanent-work",
+          approved_type: "M",
+          legacy_node_id: "legacy-other",
+          reviewed_path: ["Other"],
+          reviewed_target_path: ["Work"],
+          reviewed: true,
+        },
+      },
+    };
+
+    const result = validateNotePermanentIdAssociations(associations, hierarchy);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Association for note note-other: target hierarchy node is already assigned to a different legacy category."
+    );
+  });
+
   test("rejects unreviewed or malformed association entries", () => {
     const result = validateNotePermanentIdAssociations({
       version: 1,
