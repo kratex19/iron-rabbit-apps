@@ -1,5 +1,6 @@
 import React from "react";
 import HierarchyRow from "./HierarchyRow";
+import AccordionNoteItem from "../notes/AccordionNoteItem";
 
 /**
  * IRON RABBIT — isolated recursive hierarchy renderer
@@ -13,7 +14,7 @@ import HierarchyRow from "./HierarchyRow";
  * Main Categories and Subcategories hide their descendants while closed.
  */
 
-function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlitch, notesByHierarchyNodeId }) {
+function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlitch, notesByHierarchyNodeId, onEdit, onDelete, onShare, onFullScreen, onToggleNotePin, highlightNoteId, onClearHighlight }) {
   if (!node || typeof node.id !== "string") return null;
 
   const isAccordion = node.type === "M" || node.type === "SC";
@@ -49,6 +50,13 @@ function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlit
             onTrash,
             onReportGlitch,
             notesByHierarchyNodeId,
+            onEdit,
+            onDelete,
+            onShare,
+            onFullScreen,
+            onToggleNotePin,
+            highlightNoteId,
+            onClearHighlight,
           }))}
         </ul>
       )}
@@ -65,9 +73,19 @@ function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlit
                 key={`${note?.id || "note"}-${index}`}
                 data-note-id={typeof note?.id === "string" ? note.id : undefined}
                 data-testid={`hierarchy-note-${node.id}-${index}`}
-                className={`min-w-0 truncate rounded-md border px-2.5 py-2 text-sm ${isDark ? "border-white/10 bg-white/[0.02] text-slate-300" : "border-gray-200 bg-gray-50 text-gray-700"}`}
+                className="min-w-0"
               >
-                {note?.title || "Untitled"}
+                <AccordionNoteItem
+                  note={note}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                  onShare={onShare}
+                  onFullScreen={onFullScreen}
+                  onTogglePin={onToggleNotePin}
+                  isDark={isDark}
+                  highlightNoteId={highlightNoteId}
+                  onClearHighlight={onClearHighlight}
+                />
               </li>
             ))}
           </ul>
@@ -77,7 +95,7 @@ function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlit
 }
 
 /**
- * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTogglePin?: Function, onTrash?: Function, onReportGlitch?: Function, notesByHierarchyNodeId?: Object<string, Array<object>>, pinnedShortcuts?: Array<object>, onPinnedShortcutClick?: Function}} props
+ * @param {{tree: Array<object>, isDark?: boolean, onToggle?: Function, onTogglePin?: Function, onTrash?: Function, onReportGlitch?: Function, notesByHierarchyNodeId?: Object<string, Array<object>>, pinnedShortcuts?: Array<object>, onPinnedShortcutClick?: Function, onEdit?: Function, onDelete?: Function, onShare?: Function, onFullScreen?: Function, onToggleNotePin?: Function, highlightNoteId?: string|null, onClearHighlight?: Function}} props
  * @returns {JSX.Element}
  */
 export default function HierarchyTree({
@@ -90,6 +108,13 @@ export default function HierarchyTree({
   notesByHierarchyNodeId = {},
   pinnedShortcuts = [],
   onPinnedShortcutClick = null,
+  onEdit = () => {},
+  onDelete = () => {},
+  onShare = () => {},
+  onFullScreen = () => {},
+  onToggleNotePin = null,
+  highlightNoteId = null,
+  onClearHighlight = null,
 }) {
   const roots = Array.isArray(tree) ? tree : [];
 
@@ -147,6 +172,13 @@ export default function HierarchyTree({
         onTrash,
         onReportGlitch,
         notesByHierarchyNodeId,
+        onEdit,
+        onDelete,
+        onShare,
+        onFullScreen,
+        onToggleNotePin,
+        highlightNoteId,
+        onClearHighlight,
       }))}
       </ul>
     </>
