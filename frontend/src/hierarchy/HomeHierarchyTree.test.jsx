@@ -1,5 +1,5 @@
-import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
 import HomeHierarchyTree from "./HomeHierarchyTree";
 
 jest.mock("../notes/AccordionNoteItem", () => function MockAccordionNoteItem({ note }) {
@@ -38,32 +38,43 @@ function makeTree() {
 }
 
 describe("isolated permanent-ID Home hierarchy renderer", () => {
-  test("renders recursive nodes and reuses supplied note objects as note tiles", () => {
-    render(<HomeHierarchyTree tree={makeTree()} />);
+  let container;
+  let root;
 
-    expect(screen.getByTestId("home-hierarchy-node-main-1")).toBeInTheDocument();
-    expect(screen.queryByTestId("mock-note-note-main")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("home-hierarchy-node-sub-1")).not.toBeInTheDocument();
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
 
-    fireEvent.click(screen.getByTestId("hierarchy-row-main-1"));
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
 
-    expect(screen.getByTestId("mock-note-note-main")).toBeInTheDocument();
-    expect(screen.getByTestId("home-hierarchy-node-sub-1")).toBeInTheDocument();
-    expect(screen.getByTestId("mock-note-note-sub")).toBeInTheDocument();
-    expect(screen.getByTestId("home-hierarchy-node-level-1")).toBeInTheDocument();
-    expect(screen.getByTestId("mock-note-note-level")).toBeInTheDocument();
+  test("renders recursive nodes and existing note tiles when accordion heads open", () => {
+    act(() => root.render(<HomeHierarchyTree tree={makeTree()} />));
+
+    expect(container.querySelector('[data-testid="home-hierarchy-node-main-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
+
+    act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
+
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-note-sub"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-level-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-note-level"]')).not.toBeNull();
   });
 
   test("persists accordion changes using the permanent node ID", () => {
     const onToggleAccordion = jest.fn();
-    render(
-      <HomeHierarchyTree
-        tree={makeTree()}
-        onToggleAccordion={onToggleAccordion}
-      />
-    );
+    act(() => root.render(
+      <HomeHierarchyTree tree={makeTree()} onToggleAccordion={onToggleAccordion} />
+    ));
 
-    fireEvent.click(screen.getByTestId("hierarchy-row-main-1"));
+    act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
 
     expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
   });
@@ -87,16 +98,16 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       }],
     }];
 
-    render(<HomeHierarchyTree tree={tree} />);
+    act(() => root.render(<HomeHierarchyTree tree={tree} />));
 
-    expect(screen.getByTestId("home-hierarchy-node-branch-child")).toBeInTheDocument();
-    expect(screen.getByTestId("mock-note-branch-note")).toBeInTheDocument();
-    expect(screen.queryByTestId("hierarchy-row-level-root")).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-branch-child"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-branch-note"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-row-level-root"]')).not.toBeNull();
   });
 
-  test("passes existing note action callbacks to each note tile", () => {
+  test("passes the existing note action callback bundle through unchanged", () => {
     const onEdit = jest.fn();
-    render(
+    act(() => root.render(
       <HomeHierarchyTree
         tree={[{
           id: "main-2",
@@ -109,16 +120,14 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
         }]}
         noteItemProps={{ onEdit }}
       />
-    );
+    ));
 
-    expect(screen.getByTestId("mock-note-note-2")).toBeInTheDocument();
-    // The mocked tile confirms that the component accepts the existing
-    // callback bundle without inventing or replacing note actions.
+    expect(container.querySelector('[data-testid="mock-note-note-2"]')).not.toBeNull();
     expect(onEdit).not.toHaveBeenCalled();
   });
 
   test("returns no tree markup for invalid tree input", () => {
-    const { container } = render(<HomeHierarchyTree tree={null} />);
+    act(() => root.render(<HomeHierarchyTree tree={null} />));
     expect(container.firstChild).toBeNull();
   });
 });
