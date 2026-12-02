@@ -1,6 +1,7 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import HierarchyTree from "./HierarchyTree";
 import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
+import NoteHierarchyAssociationReview from "./NoteHierarchyAssociationReview";
 
 function findNodePath(nodes, targetId, ancestors = []) {
   for (const node of Array.isArray(nodes) ? nodes : []) {
@@ -54,6 +55,29 @@ export default function SavedHierarchyTree({
   const [busyAction, setBusyAction] = useState(null);
   const [reportDraft, setReportDraft] = useState(null);
   const [reportDescription, setReportDescription] = useState("");
+  const [legacyTreeForReview, setLegacyTreeForReview] = useState(null);
+  const [legacyTreeReviewError, setLegacyTreeReviewError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (typeof storage?.getCategoryTreeForAudit !== "function") {
+      setLegacyTreeForReview(null);
+      return () => { active = false; };
+    }
+
+    storage.getCategoryTreeForAudit()
+      .then(tree => {
+        if (active) {
+          setLegacyTreeForReview(tree && typeof tree === "object" ? tree : {});
+          setLegacyTreeReviewError(null);
+        }
+      })
+      .catch(err => {
+        if (active) setLegacyTreeReviewError(err?.message || String(err));
+      });
+
+    return () => { active = false; };
+  }, [storage]);
 
   const handleToggle = useCallback(async (nodeId) => {
     const node = findNode(renderTree, nodeId);
@@ -244,6 +268,19 @@ export default function SavedHierarchyTree({
             </button>
           </div>
         </div>
+      )}
+
+      {legacyTreeForReview !== null && hierarchyData && (
+        <NoteHierarchyAssociationReview
+          notes={notes}
+          legacyTree={legacyTreeForReview}
+          hierarchyData={hierarchyData}
+          onSave={saveReviewedAssociations}
+          isDark={isDark}
+        />
+      )}
+      {legacyTreeReviewError && (
+        <p role="alert" className="mt-3 text-sm">{legacyTreeReviewError}</p>
       )}
 
       <HierarchyTree
