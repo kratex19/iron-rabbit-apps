@@ -870,6 +870,40 @@ describe("SavedHierarchyTree", () => {
   });
 
 
+  test("cancelling a proposed move leaves the saved hierarchy unchanged", async () => {
+    const record = makeRecord();
+    const storage = makeTransactionalStorage(record);
+    const originalParentId = record.hierarchy.nodes.writing.parent_id;
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-hierarchy-move-panel"]').click();
+    });
+
+    const source = container.querySelector('[data-testid="hierarchy-move-source"]');
+    await act(async () => {
+      source.value = "writing";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-move-destination"]'))
+      .not.toBeNull();
+
+    await act(async () => {
+      container.querySelector('[data-testid="cancel-hierarchy-move"]').click();
+    });
+
+    expect(storage.moveSavedHierarchyNode).not.toHaveBeenCalled();
+    expect(storage.getRecord().hierarchy.nodes.writing.parent_id).toBe(originalParentId);
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value).toBe("");
+    expect(container.querySelector('[data-testid="hierarchy-move-panel"]')).toBeNull();
+  });
+
   test("moves a selected permanent-ID item to a model-approved destination", async () => {
     let record = makeRecord();
     record = {
