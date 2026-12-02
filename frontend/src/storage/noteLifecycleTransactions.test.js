@@ -1,6 +1,7 @@
 import {
   moveNoteToUncategorizedInIndexedDb,
   noteIsUnderCategoryPath,
+  restoreNoteCategoryForUndoInIndexedDb,
   restoreNoteCategoryIfUnchangedInIndexedDb,
   transitionNoteLifecycleInIndexedDb,
 } from "./noteLifecycleTransactions";
@@ -339,5 +340,89 @@ describe("restoreNoteCategoryIfUnchangedInIndexedDb", () => {
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(records.get(changed.id)).toEqual(changed);
+  });
+});
+
+
+describe("restoreNoteCategoryForUndoInIndexedDb", () => {
+  const dbInfo = (db) => ({ db, storeName: "notes" });
+
+  test("restores category fields atomically while preserving current note content", async () => {
+    const current = {
+      id: "note-user-undo",
+      title: "Edited title",
+      content: "Edited content",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "content-edit-time",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      snapshot: {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School", "Art"],
+      },
+      updatedAt: () => "undo-time",
+    })).resolves.toBe(true);
+
+    expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(records.get(current.id)).toMatchObject({
+      title: "Edited title",
+      content: "Edited content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      updated_at: "undo-time",
+    });
+  });
+
+  test("does not overwrite a note assigned to another category", async () => {
+    const current = {
+      id: "note-recategorized",
+      title: "Keep newer category",
+      category: "Work",
+      subcategory: "Office",
+      category_path: ["Work", "Office"],
+      updated_at: "newer-time",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      snapshot: { category: "Home", subcategory: "School", category_path: ["Home", "School"] },
+    })).resolves.toBe(false);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get(current.id)).toEqual(current);
+  });
+
+  test("treats a previously restored category as complete on Undo retry", async () => {
+    const current = {
+      id: "note-retry",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+      updated_at: "later-content-edit",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      snapshot: { category: "Home", subcategory: "School", category_path: ["Home", "School"] },
+    })).resolves.toBe(true);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get(current.id)).toEqual(current);
   });
 });
