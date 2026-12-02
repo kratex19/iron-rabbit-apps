@@ -85,11 +85,53 @@ export default function HierarchyTree({
   onTrash = null,
   onReportGlitch = null,
   notesByHierarchyNodeId = {},
+  pinnedShortcuts = [],
+  onPinnedShortcutClick = null,
 }) {
   const roots = Array.isArray(tree) ? tree : [];
 
+  const shortcuts = Array.isArray(pinnedShortcuts) ? pinnedShortcuts : [];
+
   return (
-    <ul
+    <>
+      {shortcuts.length > 0 && (
+        <section
+          aria-label="Pinned hierarchy shortcuts"
+          className="mb-3 rounded-lg border border-current/10 p-3"
+          data-testid="pinned-hierarchy-shortcuts"
+        >
+          <h3 className="mb-2 text-sm font-semibold">Pinned</h3>
+          <ul className="flex min-w-0 flex-col gap-1">
+            {shortcuts.map(shortcut => {
+              if (!shortcut || typeof shortcut.nodeId !== "string") return null;
+              const pathLabel = Array.isArray(shortcut.path)
+                ? shortcut.path.map(item => item?.label || item?.type).filter(Boolean).join(" / ")
+                : "";
+              const canOpen = typeof onPinnedShortcutClick === "function";
+              return (
+                <li key={shortcut.nodeId} data-testid={`pinned-hierarchy-shortcut-${shortcut.nodeId}`}>
+                  <button
+                    type="button"
+                    onClick={canOpen ? () => onPinnedShortcutClick(shortcut.nodeId) : undefined}
+                    disabled={!canOpen}
+                    className={`flex w-full min-w-0 flex-col items-start rounded-md border px-2.5 py-2 text-left text-sm disabled:cursor-default disabled:opacity-70 ${isDark ? "border-white/10 bg-white/[0.03] text-slate-100" : "border-gray-200 bg-white text-gray-900"}`}
+                    aria-label={`Open pinned ${shortcut.type || "hierarchy item"} ${shortcut.name || ""}`.trim()}
+                    data-testid={`open-pinned-hierarchy-${shortcut.nodeId}`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span aria-hidden="true">★</span>
+                      <span className="truncate font-medium">{shortcut.name || "Untitled"}</span>
+                      <span className="shrink-0 text-xs opacity-70">{shortcut.label || shortcut.type || ""}</span>
+                    </span>
+                    {pathLabel && <span className="mt-0.5 pl-5 text-xs opacity-65">{pathLabel}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <ul
       role="tree"
       aria-label="Iron Rabbit hierarchy"
       data-testid="hierarchy-tree"
@@ -102,6 +144,7 @@ export default function HierarchyTree({
         onReportGlitch,
         notesByHierarchyNodeId,
       }))}
-    </ul>
+      </ul>
+    </>
   );
 }
