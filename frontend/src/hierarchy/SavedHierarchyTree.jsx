@@ -77,6 +77,7 @@ export default function SavedHierarchyTree({
   const [movingNodeId, setMovingNodeId] = useState("");
   const [moveDestinationParentId, setMoveDestinationParentId] = useState("");
   const [movePosition, setMovePosition] = useState("");
+  const [moveHierarchySnapshot, setMoveHierarchySnapshot] = useState("");
   const [showMovePanel, setShowMovePanel] = useState(false);
   const [busyAction, setBusyAction] = useState(null);
   const [reportDraft, setReportDraft] = useState(null);
@@ -206,8 +207,29 @@ export default function SavedHierarchyTree({
     option.position === Number(movePosition)
   ) || null;
 
+  useEffect(() => {
+    if (
+      !moveHierarchySnapshot ||
+      !hierarchyData?.hierarchy ||
+      busyAction === "move"
+    ) return;
+
+    if (moveHierarchySnapshot !== JSON.stringify(hierarchyData.hierarchy)) {
+      setMovingNodeId("");
+      setMoveDestinationParentId("");
+      setMovePosition("");
+      setMoveHierarchySnapshot("");
+      setActionError("The hierarchy changed while you were preparing the move. Please select the item again.");
+    }
+  }, [hierarchyData, moveHierarchySnapshot, busyAction]);
+
   const handleMoveSourceChange = useCallback((nodeId) => {
     setMovingNodeId(nodeId);
+    setMoveHierarchySnapshot(
+      nodeId && hierarchyData?.hierarchy
+        ? JSON.stringify(hierarchyData.hierarchy)
+        : ""
+    );
     setActionError(null);
     const destinations = nodeId && hierarchyData?.hierarchy
       ? getHierarchyMoveDestinations(hierarchyData.hierarchy, nodeId)
@@ -234,6 +256,8 @@ export default function SavedHierarchyTree({
       !selectedMoveNode ||
       !selectedMoveDestination ||
       !selectedMovePosition ||
+      !moveHierarchySnapshot ||
+      moveHierarchySnapshot !== JSON.stringify(hierarchyData?.hierarchy) ||
       busyAction
     ) return;
 
@@ -243,11 +267,13 @@ export default function SavedHierarchyTree({
       await moveNode(
         movingNodeId,
         selectedMoveDestination.parentId,
-        selectedMovePosition.position
+        selectedMovePosition.position,
+        moveHierarchySnapshot
       );
       setMovingNodeId("");
       setMoveDestinationParentId("");
       setMovePosition("");
+      setMoveHierarchySnapshot("");
       setShowMovePanel(false);
     } catch (err) {
       setActionError(err?.message || String(err));
@@ -258,6 +284,8 @@ export default function SavedHierarchyTree({
     selectedMoveNode,
     selectedMoveDestination,
     selectedMovePosition,
+    moveHierarchySnapshot,
+    hierarchyData,
     busyAction,
     moveNode,
     movingNodeId,
@@ -403,7 +431,7 @@ export default function SavedHierarchyTree({
                 <button
                   type="button"
                   onClick={handleConfirmMove}
-                  disabled={busyAction !== null || !selectedMoveDestination || !selectedMovePosition}
+                  disabled={busyAction !== null || !selectedMoveDestination || !selectedMovePosition || !moveHierarchySnapshot || moveHierarchySnapshot !== JSON.stringify(hierarchyData?.hierarchy)}
                   className="rounded-md border border-sky-500/50 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
                   data-testid="confirm-hierarchy-move"
                 >
@@ -415,6 +443,7 @@ export default function SavedHierarchyTree({
                     setMovingNodeId("");
                     setMoveDestinationParentId("");
                     setMovePosition("");
+                    setMoveHierarchySnapshot("");
                     setShowMovePanel(false);
                   }}
                   disabled={busyAction !== null}
