@@ -3061,6 +3061,10 @@ describe("Iron Rabbit hierarchy model — moving Subcategories from Main Categor
     expect(next.nodes["sc-level-two"].parent_id).toBe("sc-level-one");
     expect(next.nodes["sc-sublevel"].parent_id).toBe("sc-level-two");
     expect(next.nodes["sc-nested-branch"].parent_id).toBe("sc-level-two");
+    // A Subcategory moved beneath a Branch still owns an independent L1 chain.
+    expect(getHierarchyDisplayLabel(next, "moving-sc")).toBe("SC");
+    expect(getHierarchyDisplayLabel(next, "sc-level-one")).toBe("L1");
+    expect(getHierarchyDisplayLabel(next, "sc-level-two")).toBe("L2");
     expect(Object.keys(next.nodes).sort()).toEqual(originalIds);
     expect(validateHierarchy(next).valid).toBe(true);
     expect(JSON.stringify(state)).toBe(originalSnapshot);
