@@ -5,6 +5,7 @@ import {
   restoreNoteCategoryIfUnchangedInIndexedDb,
   restoreNoteLifecycleIfUnchangedInIndexedDb,
   transitionNoteLifecycleInIndexedDb,
+  updateSettingsAtomicallyInIndexedDb,
 } from "./noteLifecycleTransactions";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -510,5 +511,46 @@ describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
     })).resolves.toBe(true);
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+  });
+});
+
+
+describe("updateSettingsAtomicallyInIndexedDb", () => {
+  test("reads, transforms, and writes the latest settings in one transaction", async () => {
+    const records = new Map([["app_settings", {
+      pinned_categories: ["Home"],
+      custom_packs: ["Camping"],
+      theme: "dark",
+    }]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(updateSettingsAtomicallyInIndexedDb({
+      dbInfo: { db, storeName: "settings" },
+      update: (current) => ({
+        ...current,
+        pinned_categories: [],
+      }),
+    })).resolves.toEqual({
+      pinned_categories: [],
+      custom_packs: ["Camping"],
+      theme: "dark",
+    });
+
+    expect(db.transaction).toHaveBeenCalledWith("settings", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[1].transaction).toBe(calls[2].transaction);
+  });
+
+  test("rejects invalid update results without writing settings", async () => {
+    const records = new Map([["app_settings", { theme: "dark" }]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(updateSettingsAtomicallyInIndexedDb({
+      dbInfo: { db, storeName: "settings" },
+      update: () => null,
+    })).rejects.toThrow("aborted");
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get("app_settings")).toEqual({ theme: "dark" });
   });
 });
