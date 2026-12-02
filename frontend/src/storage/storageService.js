@@ -13,7 +13,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
-import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
+import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -161,6 +161,25 @@ export const StorageService = {
       expectedUpdatedAt,
       originalUpdatedAt: rollbackTimestamp?.updatedAt,
       hadOriginalUpdatedAt: rollbackTimestamp?.hadUpdatedAt === true,
+    });
+  },
+
+  // User Undo restores category fields only while the note is still
+  // Uncategorized; an already-restored note is treated as complete on retry.
+  async restoreNoteCategoryForUndo(noteId, snapshot, updatedAt) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category Undo requires IndexedDB. The note was not changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      noteId,
+      snapshot,
+      updatedAt: () => updatedAt || new Date().toISOString(),
     });
   },
 
