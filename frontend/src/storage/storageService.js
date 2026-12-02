@@ -15,6 +15,7 @@ import {
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
+import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
 import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
@@ -152,6 +153,54 @@ async function saveReviewedNoteHierarchyAssociationsAtomically(proposal) {
     proposal,
     buildAudit: buildLegacyHierarchyMigrationAudit,
     saveAssociations: saveReviewedNoteHierarchyAssociations,
+    notify: notifyHierarchyDataChanged,
+  });
+}
+
+/**
+ * Reassign one note's reviewed permanent-ID destination with a single native
+ * IndexedDB transaction. The note and hierarchy are both re-read under the
+ * transaction; legacy category fields are never written or rewritten.
+ */
+async function reassignNoteHierarchyAssociationAtomically({
+  noteId,
+  targetNodeId,
+  expectedCurrentNodeId,
+  expectedNoteUpdatedAt,
+}) {
+  await Promise.all([notesStore.ready(), hierarchyStore.ready()]);
+
+  const stores = [notesStore, hierarchyStore];
+  if (stores.some(store =>
+    store.driver() !== store.INDEXEDDB || !store._dbInfo?.db
+  )) {
+    throw createAssociationSaveError(
+      "Permanent-ID note reassignment requires IndexedDB. Nothing was changed.",
+      "ATOMIC_NOTE_REASSIGNMENT_UNAVAILABLE"
+    );
+  }
+
+  const requiredStoreNames = ["notes", "hierarchy"];
+  const dbInfo = stores.map(store => store._dbInfo).find(info => {
+    const db = info?.db;
+    return db
+      && db.name === "IronRabbit"
+      && requiredStoreNames.every(name => db.objectStoreNames.contains(name));
+  });
+
+  if (!dbInfo?.db) {
+    throw createAssociationSaveError(
+      "The notes and hierarchy stores are not available in one IndexedDB database. Nothing was changed.",
+      "ATOMIC_NOTE_REASSIGNMENT_UNAVAILABLE"
+    );
+  }
+
+  return runNoteHierarchyReassignmentTransaction({
+    db: dbInfo.db,
+    noteId,
+    targetNodeId,
+    expectedCurrentNodeId,
+    expectedNoteUpdatedAt,
     notify: notifyHierarchyDataChanged,
   });
 }
@@ -1150,6 +1199,26 @@ export const StorageService = {
   async saveReviewedNoteHierarchyAssociations(proposal) {
     return runHierarchyMutation(() =>
       saveReviewedNoteHierarchyAssociationsAtomically(proposal)
+    );
+  },
+
+  /**
+   * Move one active note to a permanent-ID hierarchy node.
+   * The note and hierarchy are revalidated and committed atomically.
+   */
+  async reassignNoteToSavedHierarchyNode({
+    noteId,
+    targetNodeId,
+    expectedCurrentNodeId,
+    expectedNoteUpdatedAt,
+  }) {
+    return runHierarchyMutation(() =>
+      reassignNoteHierarchyAssociationAtomically({
+        noteId,
+        targetNodeId,
+        expectedCurrentNodeId,
+        expectedNoteUpdatedAt,
+      })
     );
   },
 
