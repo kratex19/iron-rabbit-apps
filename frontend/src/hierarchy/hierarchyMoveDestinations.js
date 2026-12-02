@@ -16,11 +16,13 @@ import {
  * may offer other positions later, but must still submit through moveNode.
  */
 export function getHierarchyMoveDestinations(state, nodeId) {
-  const movingNode = getHierarchyNode(state, nodeId);
-  if (!movingNode || !state || !state.nodes ||
+  if (!state || !state.nodes ||
       typeof state.nodes !== "object" || Array.isArray(state.nodes)) {
     return [];
   }
+
+  const movingNode = getHierarchyNode(state, nodeId);
+  if (!movingNode) return [];
 
   const candidateParentIds = [null, ...Object.keys(state.nodes)];
   const destinations = [];
