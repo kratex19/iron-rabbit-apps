@@ -69,7 +69,7 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
-import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
+import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
 import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
@@ -359,20 +359,7 @@ export default function NotesApp() {
   const routeDeleteToChoice = (rawPath) => {
     const path = (Array.isArray(rawPath) ? rawPath : []).map((s) => String(s || "").trim()).filter(Boolean);
     if (path.length === 0) return;
-    const startsWith = (arr, prefix) => {
-      if (!Array.isArray(arr) || arr.length < prefix.length) return false;
-      for (let i = 0; i < prefix.length; i++) {
-        if (String(arr[i] || "").trim() !== prefix[i]) return false;
-      }
-      return true;
-    };
-    const affectedIds = [];
-    for (const n of notes) {
-      const p = Array.isArray(n?.category_path) && n.category_path.length > 0
-        ? n.category_path
-        : [n?.category, n?.subcategory].filter(Boolean);
-      if (startsWith(p, path)) affectedIds.push(n.id);
-    }
+    const affectedIds = getActiveNoteIdsUnderCategoryPath(notes, path);
     if (affectedIds.length === 0) {
       // Category/sub with no notes — clean up pinned refs and expose an
       // Undo pill so the pin removal is reversible (Repair #2A · A).
