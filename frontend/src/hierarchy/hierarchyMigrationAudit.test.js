@@ -19,6 +19,7 @@ describe("legacy hierarchy migration audit", () => {
       id: "note-1",
       category_path: ["Work", "Projects"],
       title: "Project note",
+      updated_at: "2026-12-02T12:00:00.000Z",
     }];
     const treeSnapshot = JSON.stringify(legacyTree);
     const notesSnapshot = JSON.stringify(notes);
@@ -32,6 +33,7 @@ describe("legacy hierarchy migration audit", () => {
       path: ["Work", "Projects"],
       legacy_node_id: "legacy-projects",
       status: "MATCHED",
+      note_updated_at: "2026-12-02T12:00:00.000Z",
     });
     expect(JSON.stringify(legacyTree)).toBe(treeSnapshot);
     expect(JSON.stringify(notes)).toBe(notesSnapshot);
