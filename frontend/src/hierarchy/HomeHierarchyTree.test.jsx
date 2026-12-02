@@ -2,8 +2,16 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import HomeHierarchyTree from "./HomeHierarchyTree";
 
-jest.mock("../notes/AccordionNoteItem", () => function MockAccordionNoteItem({ note }) {
-  return <div data-testid={`mock-note-${note.id}`}>{note.title}</div>;
+jest.mock("../notes/AccordionNoteItem", () => function MockAccordionNoteItem({
+  note,
+  onEdit,
+}) {
+  return (
+    <div data-testid={`mock-note-${note.id}`}>
+      {note.title}
+      <button type="button" onClick={() => onEdit?.(note)}>Edit note</button>
+    </div>
+  );
 });
 
 function makeTree() {
@@ -103,6 +111,48 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="home-hierarchy-node-branch-child"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="mock-note-branch-note"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="hierarchy-row-level-root"]')).not.toBeNull();
+  });
+
+  test("renders unresolved notes in a separate recovery area with existing note actions", () => {
+    const onEdit = jest.fn();
+    const unresolved = {
+      id: "note-unresolved",
+      title: "Needs category review",
+    };
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={makeTree()}
+        unresolvedNotes={[unresolved]}
+        noteItemProps={{ onEdit }}
+      />
+    ));
+
+    const recoveryArea = container.querySelector(
+      '[data-testid="home-hierarchy-unresolved-notes"]'
+    );
+    expect(recoveryArea).not.toBeNull();
+    expect(recoveryArea.getAttribute("aria-label"))
+      .toBe("Unassigned / Needs Review notes");
+    expect(recoveryArea.textContent).toContain("Unassigned / Needs Review");
+    expect(recoveryArea.querySelector('[data-testid="mock-note-note-unresolved"]'))
+      .not.toBeNull();
+
+    act(() => recoveryArea.querySelector("button").click());
+    expect(onEdit).toHaveBeenCalledWith(unresolved);
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
+  });
+
+  test("does not render an empty unresolved area or invalid unresolved entries", () => {
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={[]}
+        unresolvedNotes={[null, {}, { id: "", title: "Invalid" }]}
+      />
+    ));
+
+    expect(container.querySelector('[data-testid="home-hierarchy-unresolved-notes"]'))
+      .toBeNull();
   });
 
   test("passes the existing note action callback bundle through unchanged", () => {
