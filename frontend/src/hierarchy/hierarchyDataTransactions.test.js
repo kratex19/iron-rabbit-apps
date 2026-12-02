@@ -207,7 +207,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
 
     expect(next.retainedMetadata).toEqual(original.retainedMetadata);
     expect(record).toEqual(original);
-    expect(loadHierarchyRenderData({
+    await expect(loadHierarchyRenderData({
       getHierarchyData: jest.fn().mockResolvedValue(next),
     })).resolves.toMatchObject({ hierarchyData: next });
   });
