@@ -904,6 +904,69 @@ describe("SavedHierarchyTree", () => {
     expect(container.querySelector('[data-testid="hierarchy-move-panel"]')).toBeNull();
   });
 
+  test("moves an item before an existing sibling within the same parent", async () => {
+    let record = makeRecord();
+    record = {
+      ...record,
+      hierarchy: addHierarchyNode(record.hierarchy, {
+        type: T.LEVEL,
+        name: "Math",
+        parentId: "main",
+        id: "math",
+      }),
+    };
+    const storage = makeTransactionalStorage(record);
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('[data-testid="toggle-hierarchy-move-panel"]').click();
+    });
+
+    const source = container.querySelector('[data-testid="hierarchy-move-source"]');
+    await act(async () => {
+      source.value = "math";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const destination = container.querySelector('[data-testid="hierarchy-move-destination"]');
+    expect(destination.value).toBe("main");
+
+    const position = container.querySelector('[data-testid="hierarchy-move-position"]');
+    expect(position).not.toBeNull();
+    expect(Array.from(position.options).map(option => option.textContent)).toEqual([
+      "Before L1 — Writing",
+      "At end",
+    ]);
+
+    await act(async () => {
+      position.value = "0";
+      position.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-move-preview"]').textContent)
+      .toContain("Math will be placed under School Supplies, before l1 — writing");
+
+    await act(async () => {
+      container.querySelector('[data-testid="confirm-hierarchy-move"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith("math", "main", 0);
+    expect(storage.getRecord().hierarchy.nodes.main.children_ids).toEqual([
+      "math",
+      "writing",
+    ]);
+    expect(storage.getRecord().hierarchy.nodes.math.position).toBe(0);
+    expect(storage.getRecord().hierarchy.nodes.writing.position).toBe(1);
+  });
+
   test("moves a selected permanent-ID item to a model-approved destination", async () => {
     let record = makeRecord();
     record = {
