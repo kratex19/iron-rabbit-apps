@@ -206,3 +206,90 @@ export const moveNoteToUncategorizedInIndexedDb = ({
     }
   });
 };
+
+
+/**
+ * Roll back a category move only while the note still has the exact
+ * Uncategorized state written by that operation. The updated_at comparison
+ * prevents rollback from overwriting a later edit or category assignment.
+ */
+export const restoreNoteCategoryIfUnchangedInIndexedDb = ({
+  dbInfo,
+  noteId,
+  snapshot,
+  expectedUpdatedAt,
+  originalUpdatedAt,
+  hadOriginalUpdatedAt,
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (noteId === null || noteId === undefined || noteId === "") {
+    return Promise.reject(new TypeError("A note ID is required."));
+  }
+  if (!snapshot || !Array.isArray(snapshot.category_path)) {
+    return Promise.reject(new TypeError("A valid category rollback snapshot is required."));
+  }
+  if (typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt) {
+    return Promise.reject(new TypeError("The expected Uncategorized timestamp is required."));
+  }
+
+  return new Promise((resolve, reject) => {
+    let transaction;
+    let restored = false;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The category rollback transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.get(noteId);
+      request.onsuccess = () => {
+        const note = request.result;
+        if (
+          !note
+          || (Array.isArray(note.category_path) && note.category_path.length > 0)
+          || note.category
+          || note.subcategory
+          || note.updated_at !== expectedUpdatedAt
+        ) return;
+
+        const updated = {
+          ...note,
+          category: snapshot.category || "",
+          subcategory: snapshot.subcategory || "",
+          category_path: snapshot.category_path.slice(),
+        };
+        if (hadOriginalUpdatedAt) updated.updated_at = originalUpdatedAt;
+        else delete updated.updated_at;
+        store.put(updated, noteId);
+        restored = true;
+      };
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(restored);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error);
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction error.
+      }
+      fail(error);
+    }
+  });
+};
