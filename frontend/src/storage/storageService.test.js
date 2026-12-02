@@ -165,7 +165,7 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
-  test("saves reviewed note associations atomically and notifies hierarchy readers once", async () => {
+  test("reviewed association save fails closed without IndexedDB and leaves storage unchanged", async () => {
     const hierarchy = createEmptyHierarchy();
     const withMain = addHierarchyNode(hierarchy, {
       type: T.MAIN,
@@ -183,6 +183,7 @@ describe("ID-based hierarchy storage", () => {
       },
     };
     await StorageService.saveHierarchyData(record);
+    const before = await StorageService.getHierarchyData();
 
     const proposal = {
       read_only: true,
@@ -194,6 +195,9 @@ describe("ID-based hierarchy storage", () => {
       results: [{
         note_id: "note-school",
         path: ["School Supplies"],
+        note_updated_at: null,
+        archived: false,
+        trashed: false,
         legacy_node_id: "legacy-school",
         proposed_hierarchy_node_id: "main-school",
         approved_type: T.MAIN,
@@ -205,23 +209,15 @@ describe("ID-based hierarchy storage", () => {
     const listener = jest.fn();
     window.addEventListener("ir:hierarchy-data-changed", listener);
     try {
-      const result = await StorageService.saveReviewedNoteHierarchyAssociations(proposal);
-      expect(result.savedNoteIds).toEqual(["note-school"]);
-      expect(listener).toHaveBeenCalledTimes(1);
+      await expect(
+        StorageService.saveReviewedNoteHierarchyAssociations(proposal)
+      ).rejects.toMatchObject({ code: "ATOMIC_ASSOCIATION_SAVE_UNAVAILABLE" });
+      expect(listener).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener("ir:hierarchy-data-changed", listener);
     }
 
-    const saved = await StorageService.getHierarchyData();
-    expect(saved.note_associations.by_note_id["note-school"]).toEqual({
-      hierarchy_node_id: "main-school",
-      approved_type: T.MAIN,
-      legacy_node_id: "legacy-school",
-      reviewed_path: ["School Supplies"],
-      reviewed_target_path: ["School Supplies"],
-      reviewed: true,
-    });
-    expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(before);
     expect(record.note_associations.by_note_id).toEqual({});
     expect(proposal.storage_written).toBe(false);
   });
