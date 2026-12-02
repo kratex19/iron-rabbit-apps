@@ -18,6 +18,23 @@ function pathsMatch(left, right) {
   return left.every((segment, index) => segment === right[index]);
 }
 
+function getHierarchyNodePath(hierarchyState, nodeId) {
+  const path = [];
+  const visited = new Set();
+  let cursor = hierarchyState?.nodes?.[nodeId];
+
+  while (cursor) {
+    if (typeof cursor.id !== "string" || visited.has(cursor.id)) return null;
+    if (typeof cursor.name !== "string" || !cursor.name.trim()) return null;
+    visited.add(cursor.id);
+    path.unshift(cursor.name);
+    if (cursor.parent_id == null) return path;
+    cursor = hierarchyState.nodes[cursor.parent_id];
+  }
+
+  return null;
+}
+
 export function buildNotePermanentIdAssociationProposal({
   audit,
   legacyMapping,
@@ -122,10 +139,19 @@ export function buildNotePermanentIdAssociationProposal({
       };
     }
 
+    const reviewedTargetPath = getHierarchyNodePath(hierarchyState, targetId);
+    if (!reviewedTargetPath) {
+      return {
+        ...base,
+        association_status: "TARGET_PATH_UNVERIFIABLE",
+      };
+    }
+
     return {
       ...base,
       proposed_hierarchy_node_id: targetId,
       approved_type: approvedType,
+      reviewed_target_path: reviewedTargetPath,
       association_status: "PERMANENT_ID_LINK_PROPOSED",
     };
   });
