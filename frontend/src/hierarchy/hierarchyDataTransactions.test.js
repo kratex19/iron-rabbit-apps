@@ -221,10 +221,20 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       accent: "blue",
       background: "gradient-a",
     };
+    // Metadata on a deeper descendant must travel with the subtree too.
+    record.hierarchy.nodes.pencils.pinned = true;
+    record.hierarchy.nodes.pencils.favorite = true;
+    record.hierarchy.nodes.pencils.icon = "pencil-tip";
+    record.hierarchy.nodes.pencils.appearance = {
+      accent: "green",
+      background: "solid",
+      custom: { contrast: "high" },
+    };
     const original = JSON.parse(JSON.stringify(record));
 
     const result = moveHierarchyDataNode(record, "writing", "personal", 0);
     const moved = result.hierarchyData.hierarchy.nodes.writing;
+    const movedDescendant = result.hierarchyData.hierarchy.nodes.pencils;
 
     expect(moved).toMatchObject({
       id: "writing",
@@ -237,7 +247,18 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
         background: "gradient-a",
       },
     });
-    expect(result.hierarchyData.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(movedDescendant).toMatchObject({
+      id: "pencils",
+      parent_id: "writing",
+      pinned: true,
+      favorite: true,
+      icon: "pencil-tip",
+      appearance: {
+        accent: "green",
+        background: "solid",
+        custom: { contrast: "high" },
+      },
+    });
     expect(record).toEqual(original);
   });
 
