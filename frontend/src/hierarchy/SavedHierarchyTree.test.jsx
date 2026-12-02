@@ -9,6 +9,7 @@ import {
 import {
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
+  moveHierarchyDataNode,
 } from "./hierarchyDataTransactions";
 
 function makeTransactionalStorage(initialRecord, overrides = {}) {
@@ -22,6 +23,11 @@ function makeTransactionalStorage(initialRecord, overrides = {}) {
     }),
     restoreSavedHierarchyTrashEntry: jest.fn(async (trashIndex) => {
       const result = restoreHierarchyDataTrashEntry(record, trashIndex);
+      record = result.hierarchyData;
+      return result;
+    }),
+    moveSavedHierarchyNode: jest.fn(async (nodeId, newParentId, position) => {
+      const result = moveHierarchyDataNode(record, nodeId, newParentId, position);
       record = result.hierarchyData;
       return result;
     }),
@@ -861,6 +867,59 @@ describe("SavedHierarchyTree", () => {
     expect(emailDraft).toContain("School Supplies");
     expect(emailDraft).toContain("Writing [ID: writing-sc; type: SC]");
     expect(emailDraft).not.toContain("Pens [ID: pens; type: L]");
+  });
+
+
+  test("moves a selected permanent-ID item to a model-approved destination", async () => {
+    let record = makeRecord();
+    record = {
+      ...record,
+      hierarchy: addHierarchyNode(record.hierarchy, {
+        type: T.MAIN,
+        name: "Personal",
+        id: "personal",
+      }),
+    };
+    const storage = makeTransactionalStorage(record);
+
+    await act(async () => {
+      root.render(<SavedHierarchyTree storage={storage} />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const source = container.querySelector('[data-testid="hierarchy-move-source"]');
+    expect(source).not.toBeNull();
+
+    await act(async () => {
+      source.value = "writing";
+      source.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const destination = container.querySelector('[data-testid="hierarchy-move-destination"]');
+    expect(destination).not.toBeNull();
+    const availableDestinationIds = Array.from(destination.options).map(option => option.value);
+    expect(availableDestinationIds).toContain("personal");
+    expect(availableDestinationIds).not.toContain("writing");
+
+    await act(async () => {
+      destination.value = "personal";
+      destination.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="hierarchy-move-preview"]').textContent)
+      .toContain("Writing will be placed under Personal");
+
+    await act(async () => {
+      container.querySelector('[data-testid="confirm-hierarchy-move"]').click();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(storage.moveSavedHierarchyNode).toHaveBeenCalledWith("writing", "personal", 0);
+    expect(storage.getRecord().hierarchy.nodes.writing.parent_id).toBe("personal");
+    expect(container.querySelector('[data-testid="hierarchy-move-source"]').value).toBe("");
   });
 
 
