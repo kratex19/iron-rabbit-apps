@@ -3,6 +3,7 @@ import {
   noteIsUnderCategoryPath,
   restoreNoteCategoryForUndoInIndexedDb,
   restoreNoteCategoryIfUnchangedInIndexedDb,
+  restoreNoteLifecycleIfUnchangedInIndexedDb,
   transitionNoteLifecycleInIndexedDb,
 } from "./noteLifecycleTransactions";
 
@@ -424,5 +425,88 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(records.get(current.id)).toEqual(current);
+  });
+});
+
+
+describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
+  const dbInfo = (db) => ({ db, storeName: "notes" });
+
+  test("restores lifecycle atomically when the operation state still matches", async () => {
+    const current = {
+      id: "note-lifecycle-undo",
+      title: "Preserve current title",
+      category_path: ["Home", "School"],
+      archived_at: "archive-operation-time",
+      deleted_at: null,
+      updated_at: "archive-operation-time",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: { archived_at: "archive-operation-time", deleted_at: null },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      previous,
+      updatedAt: () => "undo-time",
+    })).resolves.toBe(true);
+
+    expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(records.get(current.id)).toMatchObject({
+      title: "Preserve current title",
+      category_path: ["Home", "School"],
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "undo-time",
+    });
+  });
+
+  test("does not undo a lifecycle state changed after the original action", async () => {
+    const current = {
+      id: "note-lifecycle-changed",
+      archived_at: null,
+      deleted_at: "newer-trash-time",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: { archived_at: "archive-operation-time", deleted_at: null },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      previous,
+    })).resolves.toBe(false);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.get(current.id)).toEqual(current);
+  });
+
+  test("treats an already-restored lifecycle as complete on retry", async () => {
+    const current = { id: "note-lifecycle-retry", archived_at: null, deleted_at: null };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: { archived_at: "archive-operation-time", deleted_at: null },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      previous,
+    })).resolves.toBe(true);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
   });
 });
