@@ -121,6 +121,42 @@ describe("useSavedHierarchyRenderData", () => {
     mounted.unmount();
   });
 
+  test("updates pinned shortcut data after pinning and unpinning by permanent ID", async () => {
+    const initialRecord = makeRecord();
+    const pinnedRecord = makeRecord();
+    pinnedRecord.hierarchy.nodes.main.pinned = true;
+    const unpinnedRecord = makeRecord();
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(pinnedRecord)
+        .mockResolvedValueOnce(unpinnedRecord),
+      setSavedHierarchyPinnedState: jest.fn()
+        .mockResolvedValueOnce({ hierarchyData: pinnedRecord })
+        .mockResolvedValueOnce({ hierarchyData: unpinnedRecord }),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mounted.getCurrent().pinnedShortcuts).toEqual([]);
+
+    await act(async () => {
+      await mounted.getCurrent().setPinned("main", true);
+    });
+    expect(storage.setSavedHierarchyPinnedState).toHaveBeenNthCalledWith(1, "main", true);
+    expect(mounted.getCurrent().pinnedShortcuts.map(item => item.nodeId)).toEqual(["main"]);
+
+    await act(async () => {
+      await mounted.getCurrent().setPinned("main", false);
+    });
+    expect(storage.setSavedHierarchyPinnedState).toHaveBeenNthCalledWith(2, "main", false);
+    expect(mounted.getCurrent().pinnedShortcuts).toEqual([]);
+
+    mounted.unmount();
+  });
+
   test("groups reviewed notes by permanent ID and recalculates when notes change", async () => {
     const record = makeRecord();
     const note = {
