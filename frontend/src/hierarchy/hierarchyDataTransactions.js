@@ -177,6 +177,28 @@ export function moveHierarchyDataNode(record, nodeId, newParentId, position) {
     position
   );
 
+  // A supplied position is an explicit insertion instruction. The model's
+  // lower-level helper clamps out-of-range values for legacy callers, but a
+  // saved-record transaction must reject a mismatch rather than silently
+  // persist the item somewhere other than the requested position.
+  if (position !== undefined) {
+    const actualParentId = nextHierarchy.nodes[nodeId].parent_id;
+    const actualSiblings = actualParentId == null
+      ? nextHierarchy.root_ids
+      : nextHierarchy.nodes[actualParentId]?.children_ids;
+    const actualPosition = Array.isArray(actualSiblings)
+      ? actualSiblings.indexOf(nodeId)
+      : -1;
+
+    if (!Number.isInteger(position) || actualPosition !== position) {
+      throw new HierarchyDataTransactionError(
+        "The requested hierarchy insertion position is invalid.",
+        "INVALID_MOVE_POSITION",
+        { nodeId, requestedPosition: position, actualPosition }
+      );
+    }
+  }
+
   let nextAssociations = record.note_associations;
   if (record.note_associations) {
     const byNoteId = {};
