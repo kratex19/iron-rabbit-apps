@@ -6,7 +6,7 @@ jest.mock("@dnd-kit/core", () => {
   const React = jest.requireActual("react");
   return {
     DndContext: ({ children, onDragEnd }) => {
-      window.__homeHierarchyDragEnd = onDragEnd;
+      globalThis.__homeHierarchyDragEnd = onDragEnd;
       return React.createElement("div", { "data-testid": "mock-dnd-context" }, children);
     },
     closestCenter: jest.fn(),
@@ -113,7 +113,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    delete window.__homeHierarchyDragEnd;
+    delete globalThis.__homeHierarchyDragEnd;
   });
 
   test("renders recursive nodes and existing note tiles when accordion heads open", () => {
@@ -379,7 +379,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     }];
 
     act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
-    act(() => window.__homeHierarchyDragEnd({
+    act(() => globalThis.__homeHierarchyDragEnd({
       active: { id: "level-a" },
       over: { id: "level-b" },
       delta: { y: 12 },
@@ -406,7 +406,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     ];
 
     act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
-    act(() => window.__homeHierarchyDragEnd({
+    act(() => globalThis.__homeHierarchyDragEnd({
       active: { id: "level-a" },
       over: { id: "level-b" },
       delta: { y: -8 },
@@ -423,7 +423,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     ];
 
     act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
-    act(() => window.__homeHierarchyDragEnd({
+    act(() => globalThis.__homeHierarchyDragEnd({
       active: { id: "main-a" },
       over: { id: "__iron_rabbit_hierarchy_list__::root" },
       delta: { y: 10 },
@@ -437,10 +437,10 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => root.render(<HomeHierarchyTree tree={makeTree()} onMoveNode={onMoveNode} />));
 
     act(() => {
-      window.__homeHierarchyDragEnd({
+      globalThis.__homeHierarchyDragEnd({
         active: { id: "main-1" }, over: null, delta: { y: 0 },
       });
-      window.__homeHierarchyDragEnd({
+      globalThis.__homeHierarchyDragEnd({
         active: { id: "main-1" }, over: { id: "main-1" }, delta: { y: 0 },
       });
     });
@@ -457,7 +457,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
 
     act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
     await act(async () => {
-      window.__homeHierarchyDragEnd({
+      globalThis.__homeHierarchyDragEnd({
         active: { id: "main-a" },
         over: { id: "main-b" },
         delta: { y: 10 },
