@@ -38,6 +38,19 @@ describe("buildHierarchyGlitchContext", () => {
     expect(buildHierarchyGlitchContext(hierarchy, "main-1")).toBeNull();
   });
 
+  test("returns null when a node's stored ID does not match its nodes key", () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = add(hierarchy, T.MAIN, "Main", null, "main-1");
+    hierarchy = add(hierarchy, T.SUBCATEGORY, "Writing", "main-1", "sc-1");
+
+    hierarchy.nodes["sc-1"].id = "different-selected-id";
+    expect(buildHierarchyGlitchContext(hierarchy, "sc-1")).toBeNull();
+
+    hierarchy.nodes["sc-1"].id = "sc-1";
+    hierarchy.nodes["main-1"].id = "different-parent-id";
+    expect(buildHierarchyGlitchContext(hierarchy, "sc-1")).toBeNull();
+  });
+
   test("returns null for malformed input and circular ancestry", () => {
     expect(buildHierarchyGlitchContext(null, "node")).toBeNull();
     expect(buildHierarchyGlitchContext({ nodes: [] }, "node")).toBeNull();
