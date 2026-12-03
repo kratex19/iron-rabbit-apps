@@ -86,7 +86,7 @@ describe("HomeHierarchyIntegration", () => {
     act(() => root.render(
       <HomeHierarchyIntegration
         renderData={renderData}
-        noteItemProps={{ onEdit }}
+        noteItemProps={{ onEdit: callbacks.onEdit }}
         {...callbacks}
       />
     ));
