@@ -2,6 +2,44 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import HomeHierarchyTree from "./HomeHierarchyTree";
 
+jest.mock("@dnd-kit/core", () => {
+  const React = jest.requireActual("react");
+  return {
+    DndContext: ({ children, onDragEnd }) => {
+      window.__homeHierarchyDragEnd = onDragEnd;
+      return React.createElement("div", { "data-testid": "mock-dnd-context" }, children);
+    },
+    closestCenter: jest.fn(),
+    PointerSensor: function PointerSensor() {},
+    KeyboardSensor: function KeyboardSensor() {},
+    TouchSensor: function TouchSensor() {},
+    useSensor: () => ({}),
+    useSensors: (...sensors) => sensors,
+    useDroppable: () => ({ setNodeRef: jest.fn(), isOver: false }),
+  };
+});
+
+jest.mock("@dnd-kit/sortable", () => {
+  const React = jest.requireActual("react");
+  return {
+    SortableContext: ({ children }) => React.createElement(React.Fragment, null, children),
+    useSortable: () => ({
+      attributes: {},
+      listeners: {},
+      setNodeRef: jest.fn(),
+      setActivatorNodeRef: jest.fn(),
+      transform: null,
+      transition: undefined,
+      isDragging: false,
+    }),
+    verticalListSortingStrategy: jest.fn(),
+  };
+});
+
+jest.mock("@dnd-kit/utilities", () => ({
+  CSS: { Transform: { toString: () => undefined } },
+}));
+
 jest.mock("../notes/AccordionNoteItem", () => function MockAccordionNoteItem({
   note,
   onEdit,
@@ -75,6 +113,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    delete window.__homeHierarchyDragEnd;
   });
 
   test("renders recursive nodes and existing note tiles when accordion heads open", () => {
@@ -315,4 +354,120 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => root.render(<HomeHierarchyTree tree={null} />));
     expect(container.firstChild).toBeNull();
   });
+  test("exposes a dedicated drag handle without making the hierarchy row a drag handle", () => {
+    act(() => root.render(
+      <HomeHierarchyTree tree={makeTree()} onMoveNode={jest.fn()} />
+    ));
+
+    expect(container.querySelector('[data-testid="hierarchy-drag-handle-main-1"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-drag-handle-main-1"]')
+      .getAttribute("aria-label")).toBe("Move Work");
+  });
+
+  test("reports a same-parent reorder using the permanent ID and post-removal position", () => {
+    const onMoveNode = jest.fn().mockResolvedValue(undefined);
+    const tree = [{
+      ...makeTree()[0],
+      accordion_open: true,
+      children: [
+        { id: "level-a", type: "L", name: "First", depth: 1, notes: [], children: [] },
+        { id: "level-b", type: "L", name: "Second", depth: 1, notes: [], children: [] },
+      ],
+    }];
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
+    act(() => window.__homeHierarchyDragEnd({
+      active: { id: "level-a" },
+      over: { id: "level-b" },
+      delta: { y: 12 },
+    }));
+
+    expect(onMoveNode).toHaveBeenCalledWith("level-a", "main-1", 1);
+  });
+
+  test("reports a cross-parent drop on the target sibling's parent list", () => {
+    const onMoveNode = jest.fn().mockResolvedValue(undefined);
+    const tree = [
+      {
+        id: "main-a", type: "M", name: "A", depth: 0, accordion_open: true,
+        notes: [], children: [
+          { id: "level-a", type: "L", name: "Move me", depth: 1, notes: [], children: [] },
+        ],
+      },
+      {
+        id: "main-b", type: "M", name: "B", depth: 0, accordion_open: true,
+        notes: [], children: [
+          { id: "level-b", type: "L", name: "Target", depth: 1, notes: [], children: [] },
+        ],
+      },
+    ];
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
+    act(() => window.__homeHierarchyDragEnd({
+      active: { id: "level-a" },
+      over: { id: "level-b" },
+      delta: { y: -8 },
+    }));
+
+    expect(onMoveNode).toHaveBeenCalledWith("level-a", "main-b", 0);
+  });
+
+  test("uses the root drop area to append a Main Category", () => {
+    const onMoveNode = jest.fn().mockResolvedValue(undefined);
+    const tree = [
+      { id: "main-a", type: "M", name: "A", depth: 0, accordion_open: false, notes: [], children: [] },
+      { id: "main-b", type: "M", name: "B", depth: 0, accordion_open: false, notes: [], children: [] },
+    ];
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
+    act(() => window.__homeHierarchyDragEnd({
+      active: { id: "main-a" },
+      over: { id: "__iron_rabbit_hierarchy_list__::root" },
+      delta: { y: 10 },
+    }));
+
+    expect(onMoveNode).toHaveBeenCalledWith("main-a", null, 1);
+  });
+
+  test("ignores missing drop targets and self-drops", () => {
+    const onMoveNode = jest.fn();
+    act(() => root.render(<HomeHierarchyTree tree={makeTree()} onMoveNode={onMoveNode} />));
+
+    act(() => {
+      window.__homeHierarchyDragEnd({
+        active: { id: "main-1" }, over: null, delta: { y: 0 },
+      });
+      window.__homeHierarchyDragEnd({
+        active: { id: "main-1" }, over: { id: "main-1" }, delta: { y: 0 },
+      });
+    });
+
+    expect(onMoveNode).not.toHaveBeenCalled();
+  });
+
+  test("shows storage rejection feedback without silently retrying the move", async () => {
+    const onMoveNode = jest.fn().mockRejectedValue(new Error("STALE_HIERARCHY_SNAPSHOT"));
+    const tree = [
+      { id: "main-a", type: "M", name: "A", depth: 0, accordion_open: false, notes: [], children: [] },
+      { id: "main-b", type: "M", name: "B", depth: 0, accordion_open: false, notes: [], children: [] },
+    ];
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
+    await act(async () => {
+      window.__homeHierarchyDragEnd({
+        active: { id: "main-a" },
+        over: { id: "main-b" },
+        delta: { y: 10 },
+      });
+      await Promise.resolve();
+    });
+
+    expect(onMoveNode).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="home-hierarchy-move-error"]').textContent)
+      .toBe("STALE_HIERARCHY_SNAPSHOT");
+  });
+
 });
