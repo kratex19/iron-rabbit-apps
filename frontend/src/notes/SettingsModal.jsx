@@ -24,6 +24,7 @@ import HeaderPresetPicker from "./HeaderPresetPicker";
 import BackgroundPicker from "../components/BackgroundPicker";
 import { isCssBackground, bgObjToString, stringToBgObj, resolveBackgroundStyle } from "../utils/bgValue";
 import { computeStreak } from "../utils/cleanupStreak";
+import { CLEAR_ALL_DATA_DESCRIPTION } from "../storage/clearAllDataMessages";
 
 /**
  * App-level settings — brand (name/logo/header), backup/restore,
@@ -919,7 +920,7 @@ export default function SettingsModal({
               <Trash2 className="w-4 h-4 mr-1.5" /> Clear All Data
             </Button>
             <p className={`text-xs mt-1.5 text-center ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>
-              Permanently deletes all notes, templates and settings
+              {CLEAR_ALL_DATA_DESCRIPTION}
             </p>
           </div>
 
