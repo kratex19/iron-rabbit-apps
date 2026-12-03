@@ -169,6 +169,57 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-row-level-root"]')).not.toBeNull();
   });
 
+  test("resolves selected state separately for each hierarchy and loose note", () => {
+    const isNoteSelected = jest.fn(noteId => noteId === "note-sub" || noteId === "loose-selected");
+    const tree = [{
+      id: "main-selection",
+      type: "M",
+      name: "Selection",
+      depth: 0,
+      accordion_open: true,
+      notes: [{ id: "note-main", title: "Unselected main note" }],
+      children: [{
+        id: "sub-selection",
+        type: "SC",
+        name: "Selected subcategory",
+        depth: 1,
+        accordion_open: true,
+        notes: [{ id: "note-sub", title: "Selected sub note" }],
+        children: [],
+      }],
+    }];
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={tree}
+        uncategorizedNotes={[
+          { id: "loose-selected", title: "Selected loose note" },
+          { id: "loose-unselected", title: "Unselected loose note" },
+        ]}
+        unresolvedNotes={[
+          { id: "review-selected", title: "Selected review note" },
+        ]}
+        noteItemProps={{ selectMode: true, isNoteSelected }}
+      />
+    ));
+
+    expect(container.querySelector('[data-testid="mock-note-state-note-main"]').textContent)
+      .toBe("select-mode:not-selected");
+    expect(container.querySelector('[data-testid="mock-note-state-note-sub"]').textContent)
+      .toBe("select-mode:selected");
+    expect(container.querySelector('[data-testid="mock-note-state-loose-selected"]').textContent)
+      .toBe("select-mode:selected");
+    expect(container.querySelector('[data-testid="mock-note-state-loose-unselected"]').textContent)
+      .toBe("select-mode:not-selected");
+    expect(container.querySelector('[data-testid="mock-note-state-review-selected"]').textContent)
+      .toBe("select-mode:not-selected");
+    expect(isNoteSelected).toHaveBeenCalledWith("note-main");
+    expect(isNoteSelected).toHaveBeenCalledWith("note-sub");
+    expect(isNoteSelected).toHaveBeenCalledWith("loose-selected");
+    expect(isNoteSelected).toHaveBeenCalledWith("loose-unselected");
+    expect(isNoteSelected).toHaveBeenCalledWith("review-selected");
+  });
+
   test("renders Uncategorized notes in their own collapsible section", () => {
     const looseNote = { id: "loose-note", title: "Loose tile" };
 
