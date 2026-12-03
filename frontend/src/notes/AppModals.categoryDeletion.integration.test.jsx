@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 // Keep AppModals and the two deletion dialogs real. Everything unrelated to
 // this handoff is stubbed so the test exercises the actual modal wiring.
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("uuid", () => ({ v4: () => "test-uuid" }));
 jest.mock("@/components/ui/button", () => ({
   Button: ({ children, ...props }) => require("react").createElement("button", props, children),
 }), { virtual: true });
