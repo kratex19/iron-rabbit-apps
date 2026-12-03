@@ -75,6 +75,7 @@ import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
 import { buildHomeHierarchyRenderData } from "./hierarchy/homeHierarchyRenderAdapter";
+import { shouldUsePermanentHomeHierarchy } from "./hierarchy/homeHierarchyRendererSelection";
 import HomeHierarchyIntegration from "./hierarchy/HomeHierarchyIntegration";
 import HierarchyTrashModal from "./hierarchy/HierarchyTrashModal";
 import { performHierarchyTrashAction } from "./hierarchy/hierarchyTrashActions";
@@ -2908,14 +2909,12 @@ export default function NotesApp() {
     // Activate the permanent-ID renderer only in grouped List View and
     // only after a saved hierarchy tree exists. Keep the legacy renderer as
     // the safe fallback for empty/uninitialized hierarchy storage.
-    if (
-      groupByCategory &&
-      viewMode === "list" &&
-      filterBy !== "archived" &&
-      filterBy !== "trash" &&
-      Array.isArray(homeHierarchyRenderData.tree) &&
-      homeHierarchyRenderData.tree.length > 0
-    ) {
+    if (shouldUsePermanentHomeHierarchy({
+      groupByCategory,
+      viewMode,
+      filterBy,
+      tree: homeHierarchyRenderData.tree,
+    })) {
       const handleSavedHierarchyAccordion = async (nodeId, isOpen) => {
         try {
           await savedHierarchyRenderData.setAccordionOpen(nodeId, isOpen);
