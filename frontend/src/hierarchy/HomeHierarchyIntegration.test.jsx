@@ -2,6 +2,44 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import HomeHierarchyIntegration from "./HomeHierarchyIntegration";
 
+jest.mock("@dnd-kit/core", () => {
+  const React = jest.requireActual("react");
+  return {
+    DndContext: ({ children, onDragEnd }) => {
+      globalThis.__homeHierarchyIntegrationDragEnd = onDragEnd;
+      return React.createElement("div", null, children);
+    },
+    closestCenter: jest.fn(),
+    PointerSensor: function PointerSensor() {},
+    KeyboardSensor: function KeyboardSensor() {},
+    TouchSensor: function TouchSensor() {},
+    useSensor: () => ({}),
+    useSensors: (...sensors) => sensors,
+    useDroppable: () => ({ setNodeRef: jest.fn(), isOver: false }),
+  };
+});
+
+jest.mock("@dnd-kit/sortable", () => {
+  const React = jest.requireActual("react");
+  return {
+    SortableContext: ({ children }) => React.createElement(React.Fragment, null, children),
+    useSortable: () => ({
+      attributes: {},
+      listeners: {},
+      setNodeRef: jest.fn(),
+      setActivatorNodeRef: jest.fn(),
+      transform: null,
+      transition: undefined,
+      isDragging: false,
+    }),
+    verticalListSortingStrategy: jest.fn(),
+  };
+});
+
+jest.mock("@dnd-kit/utilities", () => ({
+  CSS: { Transform: { toString: () => undefined } },
+}));
+
 jest.mock("../notes/AccordionNoteItem", () => function MockAccordionNoteItem({
   note,
   onEdit,
@@ -27,6 +65,7 @@ describe("HomeHierarchyIntegration", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    delete globalThis.__homeHierarchyIntegrationDragEnd;
   });
 
   test("maps adapter tree and unresolved notes to the permanent-ID renderer", () => {
