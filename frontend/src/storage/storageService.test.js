@@ -638,6 +638,12 @@ describe("ID-based hierarchy storage", () => {
       id: "pencils",
     });
     hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Erasers",
+      parentId: "pencils",
+      id: "erasers",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
       type: T.MAIN,
       name: "Personal",
       id: "personal",
@@ -661,6 +667,13 @@ describe("ID-based hierarchy storage", () => {
             approved_type: T.LEVEL,
             legacy_node_id: "legacy-pencils",
             reviewed_path: ["School Supplies", "Writing", "Pencils"],
+            reviewed: true,
+          },
+          "note-erasers": {
+            hierarchy_node_id: "erasers",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-erasers",
+            reviewed_path: ["School Supplies", "Writing", "Pencils", "Erasers"],
             reviewed: true,
           },
         },
@@ -689,6 +702,7 @@ describe("ID-based hierarchy storage", () => {
     const saved = await StorageService.getHierarchyData();
     expect(saved.hierarchy.nodes.writing.parent_id).toBe("personal");
     expect(saved.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(saved.hierarchy.nodes.erasers.parent_id).toBe("pencils");
     expect(saved.hierarchy.nodes.main.children_ids).toEqual([]);
     expect(saved.hierarchy.nodes.personal.children_ids).toEqual(["writing"]);
     expect(saved.note_associations.by_note_id["note-writing"].reviewed_path)
@@ -697,6 +711,10 @@ describe("ID-based hierarchy storage", () => {
       .toEqual(["Personal", "Writing"]);
     expect(saved.note_associations.by_note_id["note-pencils"].reviewed_target_path)
       .toEqual(["Personal", "Writing", "Pencils"]);
+    expect(saved.note_associations.by_note_id["note-erasers"].reviewed_path)
+      .toEqual(["School Supplies", "Writing", "Pencils", "Erasers"]);
+    expect(saved.note_associations.by_note_id["note-erasers"].reviewed_target_path)
+      .toEqual(["Personal", "Writing", "Pencils", "Erasers"]);
 
     const beforeInvalidMove = saved;
     await expect(StorageService.moveSavedHierarchyNode("writing", "pencils"))
