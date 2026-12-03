@@ -100,6 +100,48 @@ describe("HierarchyGlitchReportDialog", () => {
     expect(container.querySelector('[data-testid="hierarchy-glitch-description"]').value).toBe("");
   });
 
+  test("opening a second report after closing the first resets item context and description", () => {
+    const onClose = jest.fn();
+    const secondContext = {
+      item_id: "level-22",
+      item_name: "Markers",
+      item_type: "L",
+      parent_id: "subcategory-art",
+      path: [
+        { id: "main-school", name: "School Supplies", type: "M", display_label: "M" },
+        { id: "subcategory-art", name: "Art", type: "SC", display_label: "SC" },
+        { id: "level-22", name: "Markers", type: "L", display_label: "L1" },
+      ],
+    };
+
+    act(() => root.render(
+      <HierarchyGlitchReportDialog context={context} onClose={onClose} />
+    ));
+
+    const firstDescription = container.querySelector('[data-testid="hierarchy-glitch-description"]');
+    act(() => {
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value"
+      ).set;
+      setValue.call(firstDescription, "The first report description.");
+      firstDescription.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(firstDescription.value).toBe("The first report description.");
+    expect(container.textContent).toContain("Pencils");
+
+    act(() => container.querySelector('[data-testid="hierarchy-glitch-cancel"]').click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    act(() => root.render(
+      <HierarchyGlitchReportDialog context={secondContext} onClose={onClose} />
+    ));
+
+    expect(container.textContent).toContain("Markers");
+    expect(container.textContent).not.toContain("Pencils");
+    expect(container.querySelector('[data-testid="hierarchy-glitch-description"]').value).toBe("");
+  });
+
   test("dialog dismissal uses the same close callback", () => {
     const onClose = jest.fn();
 
