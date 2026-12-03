@@ -51,6 +51,11 @@ function createIndexedDbHarness(records = {}) {
     succeed,
     failRequest,
     complete: () => transaction.oncomplete?.(),
+    abortWithError: error => {
+      transaction.error = error;
+      transaction.aborted = true;
+      transaction.onabort?.();
+    },
   };
 }
 
@@ -172,6 +177,26 @@ describe("reviewed note hierarchy association IndexedDB transaction", () => {
     expect(context.transaction.abort).toHaveBeenCalledTimes(1);
     expect(context.writes).toHaveLength(0);
     expect(context.saveAssociations).not.toHaveBeenCalled();
+    expect(context.notify).not.toHaveBeenCalled();
+  });
+
+  test("rejects and does not notify when IndexedDB aborts after the hierarchy write is queued", async () => {
+    const context = startTransaction();
+    const notes = makeNotes();
+
+    context.succeed("settings", "app_settings", { category_tree: {} });
+    context.succeed("hierarchy", "hierarchy_data", hierarchyRecord);
+    context.succeed("notes", "note-a", notes["note-a"]);
+    context.succeed("notes", "note-b", notes["note-b"]);
+
+    expect(context.writes).toHaveLength(1);
+    expect(context.notify).not.toHaveBeenCalled();
+
+    const transactionError = new Error("IndexedDB transaction aborted");
+    context.abortWithError(transactionError);
+
+    await expect(context.promise).rejects.toBe(transactionError);
+    expect(context.transaction.aborted).toBe(true);
     expect(context.notify).not.toHaveBeenCalled();
   });
 
