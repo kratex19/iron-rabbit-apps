@@ -1114,6 +1114,23 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(incoming);
   });
 
+  test("serializes Clear All Data after an in-flight hierarchy pin update", async () => {
+    const record = makeValidHierarchyRecord("School Supplies", "main-school");
+    await StorageService.saveHierarchyData(record);
+
+    const [pinResult, clearResult] = await Promise.all([
+      StorageService.setSavedHierarchyPinnedState("main-school", true),
+      StorageService.clearAllData(),
+    ]);
+
+    expect(pinResult).toMatchObject({
+      nodeId: "main-school",
+      pinned: true,
+    });
+    expect(clearResult).toBe(true);
+    await expect(StorageService.getHierarchyData()).resolves.toBeNull();
+  });
+
   test("Clear All Data clears the dedicated hierarchy store", async () => {
     await StorageService.saveHierarchyData({
       version: 1,
