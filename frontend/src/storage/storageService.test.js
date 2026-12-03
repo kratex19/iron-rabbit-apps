@@ -302,6 +302,63 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(before);
   });
 
+  test("does not notify or persist when the hierarchy Trash write fails, and the mutation queue recovers", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    const originalSetItem = Storage.prototype.setItem;
+    const failedWrite = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (String(key).endsWith("/hierarchy/hierarchy_data")) {
+        throw new Error("Simulated hierarchy persistence failure");
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    try {
+      await expect(StorageService.trashSavedHierarchyNode("writing"))
+        .rejects.toThrow("Simulated hierarchy persistence failure");
+      expect(failedWrite).toHaveBeenCalledTimes(1);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      failedWrite.mockRestore();
+    }
+
+    try {
+      await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
+      await expect(StorageService.setSavedHierarchyPinnedState("writing", true))
+        .resolves.toMatchObject({ nodeId: "writing", pinned: true });
+      expect(listener).toHaveBeenCalledTimes(1);
+      await expect(StorageService.getHierarchyData()).resolves.toMatchObject({
+        hierarchy: {
+          nodes: {
+            writing: { pinned: true },
+          },
+        },
+        trash: [],
+      });
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+  });
+
   test("Trash and Undo persist the complete permanent-ID record and notify readers once", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
