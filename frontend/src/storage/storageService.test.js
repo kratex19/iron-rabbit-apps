@@ -831,6 +831,52 @@ describe("ID-based hierarchy storage", () => {
     expect(saved.hierarchy.nodes["main-personal"].accordion_open).toBe(true);
   });
 
+  test("serializes a subtree move and a separate pin update without losing either change", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main-school",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "main-personal",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    const [moveResult, pinResult] = await Promise.all([
+      StorageService.moveSavedHierarchyNode("writing", "main-personal", 0),
+      StorageService.setSavedHierarchyPinnedState("main-school", true),
+    ]);
+
+    expect(moveResult).toMatchObject({
+      nodeId: "writing",
+      parentId: "main-personal",
+      position: 0,
+    });
+    expect(pinResult).toMatchObject({
+      nodeId: "main-school",
+      pinned: true,
+    });
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.writing.parent_id).toBe("main-personal");
+    expect(saved.hierarchy.nodes["main-personal"].children_ids).toEqual(["writing"]);
+    expect(saved.hierarchy.nodes["main-school"].pinned).toBe(true);
+    expect(saved.hierarchy.nodes["main-school"].children_ids).toEqual([]);
+  });
+
   test("broadcasts successful hierarchy saves to mounted readers", async () => {
     const listener = jest.fn();
     window.addEventListener("ir:hierarchy-data-changed", listener);
