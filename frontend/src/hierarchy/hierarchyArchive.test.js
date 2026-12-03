@@ -4,6 +4,7 @@ import {
   addHierarchyNode,
   trashHierarchyNode,
   restoreArchivedHierarchy,
+  getHierarchyDisplayLabel,
   validateHierarchy,
 } from "./hierarchyModel";
 
@@ -99,6 +100,71 @@ describe("Iron Rabbit hierarchy — archived restoration", () => {
     expect(restored.state.nodes.branch.parent_id).toBe(mainId);
     expect(restored.state.nodes["branch-main"].name).toBe("Research Main");
     expect(validateHierarchy(restored.state).valid).toBe(true);
+  });
+
+  test("restoring an archived Sublevel creates the complete temporary path and retains descendants", () => {
+    let original = makeHierarchy();
+    original = add(original, T.SUBLEVEL, "Specialty Hammers", "l1", "sl1");
+    original = add(original, T.SUBLEVEL, "Wooden Mallets", "sl1", "sl2");
+    const archived = trashHierarchyNode(original, "sl1");
+    const ids = ["restore-main", "restore-sc", "restore-level"];
+
+    const restored = restoreArchivedHierarchy(archived.state, archived.trashEntry, {
+      idFactory: () => ids.shift(),
+    });
+
+    const mainId = restored.restored_root_id;
+    const scId = restored.state.nodes[mainId].children_ids[0];
+    const levelId = restored.state.nodes[scId].children_ids[0];
+
+    expect(restored.state.nodes[mainId].name).toBe("M-Restore");
+    expect(restored.state.nodes[scId].name).toBe("SC-Restore");
+    expect(restored.state.nodes[levelId].name).toBe("L1-Restore");
+    expect(restored.state.nodes.sl1.name).toBe("SL1-Restore");
+    expect(restored.state.nodes.sl1.restore_metadata.original_name).toBe("Specialty Hammers");
+    expect(restored.state.nodes.sl1.parent_id).toBe(levelId);
+    expect(restored.state.nodes.sl2.name).toBe("Wooden Mallets");
+    expect(restored.state.nodes.sl2.parent_id).toBe("sl1");
+    expect(validateHierarchy(restored.state).valid).toBe(true);
+  });
+
+  test("restored temporary paths use the expected derived display labels", () => {
+    let original = makeHierarchy();
+    original = add(original, T.SUBLEVEL, "Specialty Hammers", "l1", "sl1");
+    const archived = trashHierarchyNode(original, "sl1");
+    const ids = ["restore-main", "restore-sc", "restore-level"];
+
+    const restored = restoreArchivedHierarchy(archived.state, archived.trashEntry, {
+      idFactory: () => ids.shift(),
+    });
+
+    const mainId = restored.restored_root_id;
+    const scId = restored.state.nodes[mainId].children_ids[0];
+    const levelId = restored.state.nodes[scId].children_ids[0];
+
+    expect(getHierarchyDisplayLabel(restored.state, mainId)).toBe("M");
+    expect(getHierarchyDisplayLabel(restored.state, scId)).toBe("SC");
+    expect(getHierarchyDisplayLabel(restored.state, levelId)).toBe("L1");
+    expect(getHierarchyDisplayLabel(restored.state, "sl1")).toBe("SL1");
+  });
+
+  test("a duplicate temporary container ID is rejected without partial mutation", () => {
+    const original = makeHierarchy();
+    const archived = trashHierarchyNode(original, "l1");
+    const snapshot = JSON.stringify(archived.state);
+    let calls = 0;
+
+    expect(() =>
+      restoreArchivedHierarchy(archived.state, archived.trashEntry, {
+        idFactory: () => {
+          calls += 1;
+          return "same-id";
+        },
+      })
+    ).toThrow();
+
+    expect(calls).toBe(2);
+    expect(JSON.stringify(archived.state)).toBe(snapshot);
   });
 
   test("a failed restoration does not partially modify the active hierarchy", () => {
