@@ -98,7 +98,7 @@ describe("HierarchyTrashModal", () => {
 
     expect(container.querySelector('[data-testid="hierarchy-trash-error"]').textContent)
       .toContain("Restore conflict");
-    expect(container.querySelector('[data-testid="hierarchy-trash-entry-0'])).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-trash-entry-0"]')).not.toBeNull();
   });
 
   test("displays loading and parent-provided errors", () => {
