@@ -3,6 +3,7 @@ import HomeHierarchyTree from "./HomeHierarchyTree";
 
 const EMPTY_RENDER_DATA = Object.freeze({
   tree: Object.freeze([]),
+  uncategorized_notes: Object.freeze([]),
   unresolved_notes: Object.freeze([]),
 });
 
@@ -18,6 +19,8 @@ export default function HomeHierarchyIntegration({
   renderData = EMPTY_RENDER_DATA,
   isDark = true,
   noteItemProps = {},
+  uncategorizedOpen = null,
+  onToggleUncategorized = null,
   onToggleAccordion = null,
   onToggleNodePin = null,
   onTrashNode = null,
@@ -32,6 +35,9 @@ export default function HomeHierarchyIntegration({
   return React.createElement(HomeHierarchyTree, {
     tree: safeRenderData.tree,
     unresolvedNotes: safeRenderData.unresolved_notes,
+    uncategorizedNotes: safeRenderData.uncategorized_notes,
+    uncategorizedOpen,
+    onToggleUncategorized,
     isDark,
     noteItemProps,
     onToggleAccordion,
