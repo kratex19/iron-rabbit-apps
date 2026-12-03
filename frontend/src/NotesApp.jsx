@@ -76,6 +76,7 @@ import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
 import { buildHomeHierarchyRenderData } from "./hierarchy/homeHierarchyRenderAdapter";
 import HomeHierarchyIntegration from "./hierarchy/HomeHierarchyIntegration";
+import HierarchyTrashModal from "./hierarchy/HierarchyTrashModal";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
 import { KIOSK_MODE_KEY } from "./notes/RestaurantsGaloreDashboardModal";
@@ -1262,6 +1263,7 @@ export default function NotesApp() {
   }, [deleteChoice]);
   const [recentAction, setRecentAction] = useState(null); // { type, count, undoSnap } | null
   const [archiveTrashOpen, setArchiveTrashOpen] = useState(false);
+  const [hierarchyTrashOpen, setHierarchyTrashOpen] = useState(false);
   const [quickAccessOpen, setQuickAccessOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
 
@@ -2929,6 +2931,21 @@ export default function NotesApp() {
           await savedHierarchyRenderData.reload();
         }
       };
+      const handleSavedHierarchyTrash = async (nodeId) => {
+        try {
+          await savedHierarchyRenderData.trashNode(nodeId);
+          setHierarchyTrashOpen(true);
+          toast.success("Moved to Hierarchy Trash", {
+            action: {
+              label: "View Trash",
+              onClick: () => setHierarchyTrashOpen(true),
+            },
+          });
+        } catch (error) {
+          toast.error(error?.message || "Could not move hierarchy item to Trash.");
+          await savedHierarchyRenderData.reload();
+        }
+      };
 
       return (
         <div data-testid="notes-grouped-permanent-hierarchy">
@@ -2941,6 +2958,7 @@ export default function NotesApp() {
             onMoveNode={savedHierarchyRenderData.moveNode}
             onToggleAccordion={handleSavedHierarchyAccordion}
             onToggleNodePin={handleSavedHierarchyPin}
+            onTrashNode={handleSavedHierarchyTrash}
             uncategorizedOpen={uncategorizedOpen}
             onToggleUncategorized={toggleUncategorized}
             noteItemProps={{
@@ -3462,6 +3480,19 @@ export default function NotesApp() {
 
       {/* Wall Mode kiosk lightbox — auto-launched on cold start when the
           user has opted in from the Restaurants Galore dashboard. */}
+      <HierarchyTrashModal
+        isOpen={hierarchyTrashOpen}
+        onClose={() => setHierarchyTrashOpen(false)}
+        trash={savedHierarchyRenderData.trash}
+        loading={savedHierarchyRenderData.loading}
+        error={savedHierarchyRenderData.error}
+        isDark={isDark}
+        onRestore={async (trashIndex) => {
+          await savedHierarchyRenderData.restoreTrashEntry(trashIndex);
+          toast.success("Hierarchy item restored.");
+        }}
+      />
+
       <PhotoLightbox
         open={kioskOpen}
         images={kioskImages}
