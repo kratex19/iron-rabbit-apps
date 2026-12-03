@@ -504,6 +504,10 @@ describe("SavedHierarchyTree", () => {
       .not.toBeNull();
     expect(container.querySelector('[data-testid="hierarchy-trash-confirmation"]').textContent)
       .toContain("School Supplies");
+    const noteExplanation = container.querySelector('[data-testid="hierarchy-trash-note-explanation"]');
+    expect(noteExplanation.textContent).toContain("Notes attached to this branch will remain intact");
+    expect(noteExplanation.textContent).toContain("temporarily detached");
+    expect(noteExplanation.textContent).toContain("restored if you restore the branch");
     expect(storage.trashSavedHierarchyNode).not.toHaveBeenCalled();
 
     await act(async () => {
