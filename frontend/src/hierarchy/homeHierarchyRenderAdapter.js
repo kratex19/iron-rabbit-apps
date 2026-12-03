@@ -17,6 +17,7 @@ import { buildNoteHierarchyRenderData } from "./noteHierarchyRenderAdapter";
  * @returns {{
  *   tree: Array<object>,
  *   pinned_notes: Array<object>,
+ *   uncategorized_notes: Array<object>,
  *   unresolved_notes: Array<object>,
  *   resolved_note_ids: Array<string>
  * }}
@@ -35,7 +36,25 @@ export function buildHomeHierarchyRenderData(
 
   const pinnedNotes = eligibleNotes.filter(note => note?.pinned === true);
   const categoryNotes = eligibleNotes.filter(note => note?.pinned !== true);
-  const noteData = buildNoteHierarchyRenderData(categoryNotes, hierarchyData);
+
+  // Preserve the legacy Home definition of Uncategorized: all three legacy
+  // category fields are empty. A malformed modern category_path is not
+  // silently classified as Uncategorized; it remains in Needs Review.
+  const isUncategorized = note => {
+    if (String(note?.category ?? "").trim()) return false;
+    if (String(note?.subcategory ?? "").trim()) return false;
+
+    if (!note || !Object.prototype.hasOwnProperty.call(note, "category_path")) {
+      return true;
+    }
+    if (!Array.isArray(note.category_path)) return false;
+
+    return !note.category_path.some(segment => String(segment ?? "").trim());
+  };
+
+  const uncategorizedNotes = categoryNotes.filter(isUncategorized);
+  const notesForReview = categoryNotes.filter(note => !isUncategorized(note));
+  const noteData = buildNoteHierarchyRenderData(notesForReview, hierarchyData);
 
   const attachNotes = nodes => nodes.map(node => ({
     ...node,
@@ -46,6 +65,7 @@ export function buildHomeHierarchyRenderData(
   return {
     tree: attachNotes(renderTree),
     pinned_notes: pinnedNotes,
+    uncategorized_notes: uncategorizedNotes,
     unresolved_notes: noteData.unresolved_notes,
     resolved_note_ids: noteData.resolved_note_ids,
   };
