@@ -22,7 +22,7 @@ Go to your Iron Rabbit repo on GitHub → **Settings → Secrets and variables �
 | Secret name | Value |
 |---|---|
 | `SIGNING_KEYSTORE_BASE64` | Paste the entire content of `signing.keystore.b64` |
-| `SIGNING_KEYSTORE_PASSWORD` | `SEGaPl5xmzYF` (from `signing-key-info.txt` — both keystore and key passwords are identical) |
+| `SIGNING_KEYSTORE_PASSWORD` | Store only as a GitHub Actions repository secret; never place the value in source control or documentation. |
 | `SIGNING_KEY_ALIAS` | `my-key-alias` |
 
 Once saved, GitHub only shows their names, never the values.
