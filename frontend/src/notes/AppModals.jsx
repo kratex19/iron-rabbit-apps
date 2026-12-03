@@ -66,6 +66,7 @@ import RecentActionPill from "./RecentActionPill";
 import ArchiveTrashModal from "./ArchiveTrashModal";
 import QuickAccessModal from "./QuickAccessModal";
 import BackupRestoreModal from "./BackupRestoreModal";
+import HierarchyGlitchReportDialog from "../hierarchy/HierarchyGlitchReportDialog";
 
 import StorageService from "../storage/storageService";
 import { useGroceryQuickAdd } from "../hooks/useGroceryQuickAdd";
@@ -594,6 +595,12 @@ export default function AppModals(p) {
         isOpen={p.backupOpen}
         onClose={() => p.setBackupOpen(false)}
         onDataChanged={p.fetchData}
+        isDark={p.isDark}
+      />
+
+      <HierarchyGlitchReportDialog
+        context={p.hierarchyGlitchContext}
+        onClose={p.onClearHierarchyGlitchContext}
         isDark={p.isDark}
       />
 
