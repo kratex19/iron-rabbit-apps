@@ -150,6 +150,42 @@ describe("read-only Home hierarchy render adapter", () => {
     expect(result.resolved_note_ids).toEqual([]);
   });
 
+  test("separates truly Uncategorized notes from Needs Review notes", () => {
+    const { hierarchyData, renderTree } = makeFixture();
+    const noPath = { id: "note-no-path", title: "No category fields" };
+    const emptyPath = {
+      id: "note-empty-path",
+      title: "Empty category path",
+      category: "",
+      subcategory: "",
+      category_path: ["", "  "],
+    };
+    const pinnedUncategorized = {
+      id: "note-pinned-uncategorized",
+      title: "Pinned loose note",
+      category_path: [],
+      pinned: true,
+    };
+    const malformedPath = {
+      id: "note-malformed-path",
+      title: "Malformed path needs review",
+      category: "",
+      subcategory: "",
+      category_path: null,
+    };
+
+    const result = buildHomeHierarchyRenderData(
+      renderTree,
+      [noPath, emptyPath, pinnedUncategorized, malformedPath],
+      hierarchyData
+    );
+
+    expect(result.uncategorized_notes).toEqual([noPath, emptyPath]);
+    expect(result.pinned_notes).toEqual([pinnedUncategorized]);
+    expect(result.unresolved_notes).toEqual([malformedPath]);
+    expect(result.resolved_note_ids).toEqual([]);
+  });
+
   test("keeps unreviewed or stale-path notes explicit and unresolved", () => {
     const { hierarchyData, renderTree } = makeFixture();
     const stale = {
