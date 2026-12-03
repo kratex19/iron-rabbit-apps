@@ -219,6 +219,24 @@ describe("getActiveNoteIdsUnderCategoryPath", () => {
     ]);
   });
 
+  test("root-category deletion includes every modern descendant but excludes sibling roots", () => {
+    const notes = [
+      { id: "root", category_path: ["Home"] },
+      { id: "child", category_path: ["Home", "School"] },
+      { id: "deep", category_path: ["Home", "School", "Art"] },
+      { id: "sibling", category_path: ["Work", "Office"] },
+      { id: "similar-root", category_path: ["Homestead", "Garden"] },
+      { id: "archived-child", category_path: ["Home", "School"], archived_at: "2026-12-01" },
+      { id: "trashed-child", category_path: ["Home", "School"], deleted_at: "2026-12-01" },
+    ];
+
+    expect(getActiveNoteIdsUnderCategoryPath(notes, ["Home"])).toEqual([
+      "root",
+      "child",
+      "deep",
+    ]);
+  });
+
   test("excludes archived and trashed notes from active deletion candidates", () => {
     const notes = [
       { id: "active", category_path: ["Home", "School"] },
