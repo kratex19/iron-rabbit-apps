@@ -80,6 +80,7 @@ import { shouldUsePermanentHomeHierarchy } from "./hierarchy/homeHierarchyRender
 import HomeHierarchyIntegration from "./hierarchy/HomeHierarchyIntegration";
 import HierarchyTrashModal from "./hierarchy/HierarchyTrashModal";
 import { performHierarchyTrashAction } from "./hierarchy/hierarchyTrashActions";
+import { buildHierarchyGlitchContext } from "./hierarchy/hierarchyGlitchContext";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
 import { KIOSK_MODE_KEY } from "./notes/RestaurantsGaloreDashboardModal";
@@ -1267,6 +1268,7 @@ export default function NotesApp() {
   const [recentAction, setRecentAction] = useState(null); // { type, count, undoSnap } | null
   const [archiveTrashOpen, setArchiveTrashOpen] = useState(false);
   const [hierarchyTrashOpen, setHierarchyTrashOpen] = useState(false);
+  const [hierarchyGlitchContext, setHierarchyGlitchContext] = useState(null);
   const [quickAccessOpen, setQuickAccessOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
 
@@ -2932,6 +2934,18 @@ export default function NotesApp() {
           await savedHierarchyRenderData.reload();
         }
       };
+      const handleReportHierarchyGlitch = useCallback((nodeId) => {
+        const context = buildHierarchyGlitchContext(
+          savedHierarchyRenderData.hierarchyData,
+          nodeId
+        );
+        if (!context) {
+          toast.error("Could not identify that hierarchy item for the glitch report.");
+          return;
+        }
+        setHierarchyGlitchContext(context);
+      }, [savedHierarchyRenderData.hierarchyData]);
+
       const handleSavedHierarchyTrash = async (nodeId) => {
         await performHierarchyTrashAction({
           nodeId,
@@ -2962,6 +2976,7 @@ export default function NotesApp() {
             onToggleAccordion={handleSavedHierarchyAccordion}
             onToggleNodePin={handleSavedHierarchyPin}
             onTrashNode={handleSavedHierarchyTrash}
+            onReportGlitch={handleReportHierarchyGlitch}
             uncategorizedOpen={uncategorizedOpen}
             onToggleUncategorized={toggleUncategorized}
             noteItemProps={{
@@ -3446,6 +3461,8 @@ export default function NotesApp() {
         clearStep={clearStep} setClearStep={setClearStep}
         // — handlers —
         isDark={isDark}
+        hierarchyGlitchContext={hierarchyGlitchContext}
+        onClearHierarchyGlitchContext={() => setHierarchyGlitchContext(null)}
         fetchData={fetchData}
         handleSaveNote={handleSaveNote}
         handleSaveInline={handleSaveInline}
