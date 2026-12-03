@@ -32,6 +32,7 @@ describe("HomeHierarchyIntegration", () => {
   test("maps adapter tree and unresolved notes to the permanent-ID renderer", () => {
     const resolvedNote = { id: "note-resolved", title: "Resolved note" };
     const unresolvedNote = { id: "note-unresolved", title: "Needs review" };
+    const uncategorizedNote = { id: "note-uncategorized", title: "Loose note" };
     const renderData = {
       tree: [{
         id: "main-work",
@@ -43,6 +44,7 @@ describe("HomeHierarchyIntegration", () => {
         children: [],
       }],
       pinned_notes: [],
+      uncategorized_notes: [uncategorizedNote],
       unresolved_notes: [unresolvedNote],
       resolved_note_ids: ["note-resolved"],
     };
@@ -55,9 +57,15 @@ describe("HomeHierarchyIntegration", () => {
       .not.toBeNull();
     expect(container.querySelector('[data-testid="integration-note-note-resolved"]'))
       .not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-uncategorized"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="integration-note-note-uncategorized"]'))
+      .not.toBeNull();
     expect(container.querySelector('[data-testid="home-hierarchy-unresolved-notes"]'))
       .not.toBeNull();
     expect(container.querySelector('[data-testid="integration-note-note-unresolved"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="integration-note-note-uncategorized"]'))
       .not.toBeNull();
   });
 
