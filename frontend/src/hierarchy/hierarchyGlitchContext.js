@@ -21,9 +21,15 @@ export function buildHierarchyGlitchContext(hierarchyData, nodeId) {
   const path = [];
   const visited = new Set();
   let cursor = selected;
+  let expectedId = nodeId;
 
   while (cursor) {
-    if (typeof cursor.id !== "string" || !cursor.id || visited.has(cursor.id)) {
+    if (
+      typeof cursor.id !== "string" ||
+      !cursor.id ||
+      cursor.id !== expectedId ||
+      visited.has(cursor.id)
+    ) {
       return null;
     }
     visited.add(cursor.id);
@@ -46,6 +52,7 @@ export function buildHierarchyGlitchContext(hierarchyData, nodeId) {
     const parentId = cursor.parent_id ?? null;
     if (parentId === null) break;
     if (typeof parentId !== "string" || !nodes[parentId]) return null;
+    expectedId = parentId;
     cursor = nodes[parentId];
   }
 
