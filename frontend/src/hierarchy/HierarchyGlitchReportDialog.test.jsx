@@ -125,7 +125,11 @@ describe("HierarchyGlitchReportDialog", () => {
 
     const description = container.querySelector('[data-testid="hierarchy-glitch-description"]');
     act(() => {
-      description.value = "The item moved under the wrong subcategory.";
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value"
+      ).set;
+      setValue.call(description, "The item moved under the wrong subcategory.");
       description.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
