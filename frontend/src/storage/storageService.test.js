@@ -1141,7 +1141,7 @@ describe("ID-based hierarchy storage", () => {
 
     const originalRemoveItem = Storage.prototype.removeItem;
     const removeItemSpy = jest.spyOn(Storage.prototype, "removeItem").mockImplementation(function (key) {
-      if (String(key).toLowerCase().includes("ironrabbit_settings")) {
+      if (String(key).toLowerCase().includes("ironrabbit/settings/")) {
         throw new Error("Simulated settings-store clear failure");
       }
       return originalRemoveItem.call(this, key);
