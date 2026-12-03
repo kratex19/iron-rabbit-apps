@@ -132,6 +132,32 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="mock-note-note-level"]')).not.toBeNull();
   });
 
+  test("retains the saved accordion state when a refreshed tree replaces the prior tree", () => {
+    const onToggleAccordion = jest.fn();
+    const initialTree = makeTree();
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={initialTree} onToggleAccordion={onToggleAccordion} />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
+
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
+
+    const refreshedTree = makeTree().map(node => ({
+      ...node,
+      accordion_open: true,
+    }));
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={refreshedTree} onToggleAccordion={onToggleAccordion} />
+    ));
+
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).not.toBeNull();
+  });
+
   test("persists accordion changes using the permanent node ID", () => {
     const onToggleAccordion = jest.fn();
     act(() => root.render(
