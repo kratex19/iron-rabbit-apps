@@ -1,18 +1,73 @@
 import React, { useEffect, useState } from "react";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  KeyboardSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import HierarchyRow from "./HierarchyRow";
 import AccordionNoteItem from "../notes/AccordionNoteItem";
 
 const EMPTY_TREE = Object.freeze([]);
 const EMPTY_NOTES = Object.freeze([]);
+const LIST_DROP_PREFIX = "__iron_rabbit_hierarchy_list__::";
 
-/**
- * Recursively creates a permanent-ID hierarchy node.
- *
- * This is a plain render helper rather than a self-recursive JSX component.
- * The distinction avoids a recursion bug in the app's visual-edit Babel
- * plugin while keeping the rendered hierarchy recursive.
- */
-function renderHomeHierarchyNode({
+function getListDropId(parentId) {
+  return `${LIST_DROP_PREFIX}${parentId == null ? "root" : parentId}`;
+}
+
+function renderHomeHierarchyNode(props) {
+  if (!props.node || typeof props.node.id !== "string" || !props.node.id) return null;
+  return React.createElement(SortableHomeHierarchyNode, props);
+}
+
+function HierarchySortableList({
+  parentId,
+  nodes,
+  renderNode,
+  isDark,
+}) {
+  const safeNodes = Array.isArray(nodes) ? nodes : [];
+  const ids = safeNodes
+    .filter(node => node && typeof node.id === "string" && node.id)
+    .map(node => node.id);
+  const { setNodeRef, isOver } = useDroppable({
+    id: getListDropId(parentId),
+    data: { parentId: parentId ?? null },
+  });
+
+  return React.createElement(
+    SortableContext,
+    { items: ids, strategy: verticalListSortingStrategy },
+    React.createElement(
+      "div",
+      {
+        ref: setNodeRef,
+        className: `min-w-0 space-y-2 rounded-md ${isOver ? (isDark ? "bg-indigo-500/10 ring-1 ring-indigo-400/50" : "bg-indigo-50 ring-1 ring-indigo-300") : ""}`,
+        "data-testid": parentId == null
+          ? "home-hierarchy-root-dropzone"
+          : `home-hierarchy-children-dropzone-${parentId}`,
+        "aria-label": parentId == null
+          ? "Main Category drop area"
+          : "Child hierarchy drop area",
+        style: safeNodes.length === 0 ? { minHeight: "0.75rem" } : undefined,
+      },
+      ...safeNodes.map(node => renderNode(node))
+    )
+  );
+}
+
+function SortableHomeHierarchyNode({
   node,
   isDark,
   noteItemProps,
@@ -22,8 +77,21 @@ function renderHomeHierarchyNode({
   onToggleNodePin,
   onTrashNode,
   onReportGlitch,
+  onMoveNode,
+  onMoveError,
 }) {
-  if (!node || typeof node.id !== "string" || !node.id) return null;
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: node.id,
+    disabled: typeof onMoveNode !== "function",
+  });
 
   const isAccordion = node.type === "M" || node.type === "SC";
   const hasOverride = Object.prototype.hasOwnProperty.call(
@@ -54,9 +122,14 @@ function renderHomeHierarchyNode({
     onTogglePin: onToggleNodePin,
     onTrash: onTrashNode,
     onReportGlitch,
+    dragHandleProps: typeof onMoveNode === "function"
+      ? { ...attributes, ...listeners }
+      : null,
+    dragHandleRef: setActivatorNodeRef,
   });
 
-  const contents = (!isAccordion || isOpen)
+  const showContents = !isAccordion || isOpen;
+  const contents = showContents
     ? React.createElement(
         "div",
         {
@@ -69,29 +142,40 @@ function renderHomeHierarchyNode({
           note,
           isDark,
         })),
-        ...children.map(child => renderHomeHierarchyNode({
-          node: child,
+        React.createElement(HierarchySortableList, {
+          parentId: node.id,
+          nodes: children,
           isDark,
-          noteItemProps,
-          accordionOverrides,
-          setAccordionOverrides,
-          onToggleAccordion,
-          onToggleNodePin,
-          onTrashNode,
-          onReportGlitch,
-        }))
+          renderNode: child => renderHomeHierarchyNode({
+            node: child,
+            isDark,
+            noteItemProps,
+            accordionOverrides,
+            setAccordionOverrides,
+            onToggleAccordion,
+            onToggleNodePin,
+            onTrashNode,
+            onReportGlitch,
+            onMoveNode,
+            onMoveError,
+          }),
+        })
       )
     : null;
 
   return React.createElement(
     "section",
     {
-      className: "min-w-0 space-y-2",
+      ref: setNodeRef,
+      className: `min-w-0 space-y-2 ${isDragging ? "opacity-40" : ""}`,
       "data-testid": `home-hierarchy-node-${node.id}`,
       "data-hierarchy-node-id": node.id,
       "data-hierarchy-node-type": node.type,
       style: {
         marginInlineStart: node.depth > 0 ? "1rem" : undefined,
+        transform: CSS.Transform.toString(transform),
+        transition,
+        zIndex: isDragging ? 20 : "auto",
       },
     },
     row,
@@ -99,16 +183,55 @@ function renderHomeHierarchyNode({
   );
 }
 
+function collectNodePositions(nodes, parentId = null, result = new Map()) {
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (!node || typeof node.id !== "string" || !node.id) return;
+    result.set(node.id, { parentId, index });
+    collectNodePositions(node.children, node.id, result);
+  });
+  return result;
+}
+
+function resolveDropPosition({ activeId, overId, deltaY, positions, tree }) {
+  const active = positions.get(activeId);
+  if (!active) return null;
+
+  if (overId.startsWith(LIST_DROP_PREFIX)) {
+    const encodedParent = overId.slice(LIST_DROP_PREFIX.length);
+    const parentId = encodedParent === "root" ? null : encodedParent;
+    const siblings = parentId == null
+      ? tree
+      : findNode(tree, parentId)?.children;
+    if (!Array.isArray(siblings)) return null;
+    const position = siblings.length -
+      (active.parentId === parentId && active.index < siblings.length ? 1 : 0);
+    return { parentId, position: Math.max(0, position) };
+  }
+
+  const target = positions.get(overId);
+  if (!target || activeId === overId) return null;
+  const insertAfter = Number(deltaY) > 0;
+  let position = target.index + (insertAfter ? 1 : 0);
+  if (active.parentId === target.parentId && active.index < target.index) {
+    position -= 1;
+  }
+  return { parentId: target.parentId, position: Math.max(0, position) };
+}
+
+function findNode(nodes, id) {
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    if (node?.id === id) return node;
+    const found = findNode(node?.children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
- * Render a permanent-ID Home tree without changing the live Home integration.
- *
- * Unresolved notes remain visible in a separate recovery/review area instead
- * of disappearing when an association is missing, stale, or unreviewed.
- *
- * @param {{tree?: object[], unresolvedNotes?: object[], isDark?: boolean,
- *   noteItemProps?: object, onToggleAccordion?: Function,
- *   onToggleNodePin?: Function, onTrashNode?: Function,
- *   onReportGlitch?: Function}} props
+ * Render the permanent-ID Home tree. Dragging is enabled only when the
+ * parent supplies the storage-backed onMoveNode callback. The renderer
+ * computes a destination intent; storage remains authoritative for
+ * compatibility, cycle checks, ordering, and persistence.
  */
 export default function HomeHierarchyTree({
   tree = EMPTY_TREE,
@@ -119,36 +242,86 @@ export default function HomeHierarchyTree({
   onToggleNodePin = null,
   onTrashNode = null,
   onReportGlitch = null,
+  onMoveNode = null,
+  onMoveError = null,
 }) {
   const [accordionOverrides, setAccordionOverrides] = useState({});
+  const [moveError, setMoveError] = useState("");
+
+  const safeTree = Array.isArray(tree) ? tree : null;
+  const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
+    ? unresolvedNotes.filter(note => note && typeof note.id === "string" && note.id)
+    : [];
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+    useSensor(KeyboardSensor)
+  );
 
   useEffect(() => {
     setAccordionOverrides({});
   }, [tree]);
 
-  if (!Array.isArray(tree)) return null;
+  if (!safeTree) return null;
 
-  const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
-    ? unresolvedNotes.filter(note => note && typeof note.id === "string" && note.id)
-    : [];
+  const handleDragEnd = event => {
+    const activeId = String(event?.active?.id ?? "");
+    const overId = String(event?.over?.id ?? "");
+    if (!activeId || !overId || activeId === overId ||
+        typeof onMoveNode !== "function") return;
 
-  return React.createElement(
+    const positions = collectNodePositions(safeTree);
+    const destination = resolveDropPosition({
+      activeId,
+      overId,
+      deltaY: event?.delta?.y,
+      positions,
+      tree: safeTree,
+    });
+    if (!destination) return;
+
+    setMoveError("");
+    try {
+      Promise.resolve(
+        onMoveNode(activeId, destination.parentId, destination.position)
+      ).catch(error => {
+        const message = error?.message || "The hierarchy item could not be moved.";
+        setMoveError(message);
+        onMoveError?.(error, activeId, destination.parentId, destination.position);
+      });
+    } catch (error) {
+      const message = error?.message || "The hierarchy item could not be moved.";
+      setMoveError(message);
+      onMoveError?.(error, activeId, destination.parentId, destination.position);
+    }
+  };
+
+  const renderNode = node => renderHomeHierarchyNode({
+    node,
+    isDark,
+    noteItemProps,
+    accordionOverrides,
+    setAccordionOverrides,
+    onToggleAccordion,
+    onToggleNodePin,
+    onTrashNode,
+    onReportGlitch,
+    onMoveNode,
+    onMoveError,
+  });
+
+  const treeContent = React.createElement(
     "div",
     {
       className: "min-w-0 space-y-3",
       "data-testid": "home-hierarchy-tree",
     },
-    ...tree.map(node => renderHomeHierarchyNode({
-      node,
+    React.createElement(HierarchySortableList, {
+      parentId: null,
+      nodes: safeTree,
       isDark,
-      noteItemProps,
-      accordionOverrides,
-      setAccordionOverrides,
-      onToggleAccordion,
-      onToggleNodePin,
-      onTrashNode,
-      onReportGlitch,
-    })),
+      renderNode,
+    }),
     safeUnresolvedNotes.length > 0
       ? React.createElement(
           "section",
@@ -172,5 +345,31 @@ export default function HomeHierarchyTree({
           }))
         )
       : null
+  );
+
+  return React.createElement(
+    DndContext,
+    {
+      sensors,
+      collisionDetection: closestCenter,
+      onDragStart: () => setMoveError(""),
+      onDragEnd: handleDragEnd,
+    },
+    React.createElement(
+      React.Fragment,
+      null,
+      treeContent,
+      moveError
+        ? React.createElement(
+            "div",
+            {
+              role: "alert",
+              className: `rounded-md border px-3 py-2 text-sm ${isDark ? "border-red-400/40 bg-red-500/10 text-red-200" : "border-red-300 bg-red-50 text-red-800"}`,
+              "data-testid": "home-hierarchy-move-error",
+            },
+            moveError
+          )
+        : null
+    )
   );
 }
