@@ -101,7 +101,7 @@ describe("HomeHierarchyIntegration", () => {
 
     expect(callbacks.onEdit).toHaveBeenCalledWith(note);
     expect(callbacks.onToggleAccordion).toHaveBeenCalledWith("main-bridge", false);
-    expect(callbacks.onToggleNodePin).toHaveBeenCalledWith("main-bridge", false);
+    expect(callbacks.onToggleNodePin).toHaveBeenCalledWith("main-bridge", true);
     expect(callbacks.onTrashNode).toHaveBeenCalledWith("main-bridge");
     expect(callbacks.onReportGlitch).toHaveBeenCalledWith("main-bridge");
   });
