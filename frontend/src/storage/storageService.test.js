@@ -907,19 +907,20 @@ describe("ID-based hierarchy storage", () => {
       },
     };
 
-    const [importResult, pinResult] = await Promise.all([
-      StorageService.importAllData(backupData, "replace"),
-      StorageService.setSavedHierarchyPinnedState("original-main", true),
+    const importPromise = StorageService.importAllData(backupData, "replace");
+    const pinPromise = StorageService.setSavedHierarchyPinnedState("original-main", true);
+
+    const [importResult] = await Promise.all([
+      importPromise,
+      expect(pinPromise).rejects.toMatchObject({
+        code: "HIERARCHY_NODE_NOT_FOUND",
+      }),
     ]);
 
     expect(importResult).toMatchObject({
       notesRestored: 0,
       templatesRestored: 0,
       filesRestored: 0,
-    });
-    expect(pinResult).toMatchObject({
-      nodeId: "original-main",
-      pinned: true,
     });
 
     const saved = await StorageService.getHierarchyData();
