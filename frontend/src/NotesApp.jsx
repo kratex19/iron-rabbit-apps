@@ -2950,7 +2950,7 @@ export default function NotesApp() {
               onFullScreen: openFullScreen,
               onTogglePin: handleTogglePin,
               selectMode: inSelectMode,
-              selected: false,
+              isNoteSelected: isSelected,
               onToggleSelect: toggleSelect,
               onSwipeSelect: handleSwipeSelect,
               highlightNoteId,
