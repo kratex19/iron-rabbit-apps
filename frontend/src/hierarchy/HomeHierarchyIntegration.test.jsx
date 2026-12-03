@@ -153,6 +153,54 @@ describe("HomeHierarchyIntegration", () => {
     expect(callbacks.onReportGlitch).toHaveBeenCalledWith("main-bridge");
   });
 
+  test("forwards Report a Glitch from a nested descendant using its permanent ID", () => {
+    const onReportGlitch = jest.fn();
+    const renderData = {
+      tree: [{
+        id: "main-nested",
+        type: "M",
+        name: "Work",
+        depth: 0,
+        accordion_open: true,
+        notes: [],
+        children: [{
+          id: "subcategory-nested",
+          type: "SC",
+          name: "Projects",
+          depth: 1,
+          accordion_open: true,
+          notes: [],
+          children: [{
+            id: "level-nested",
+            type: "L",
+            name: "Current",
+            depth: 2,
+            notes: [],
+            children: [],
+          }],
+        }],
+      }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        onReportGlitch={onReportGlitch}
+      />
+    ));
+
+    const reportButton = container.querySelector(
+      '[data-testid="hierarchy-report-glitch-level-nested"]'
+    );
+    expect(reportButton).not.toBeNull();
+
+    act(() => reportButton.click());
+
+    expect(onReportGlitch).toHaveBeenCalledTimes(1);
+    expect(onReportGlitch).toHaveBeenCalledWith("level-nested");
+  });
+
   test("renders an empty safe tree when render data is omitted or invalid", () => {
     act(() => root.render(<HomeHierarchyIntegration renderData={null} />));
 
