@@ -51,6 +51,22 @@ describe("buildHierarchyGlitchContext", () => {
     expect(buildHierarchyGlitchContext(hierarchy, "sc-1")).toBeNull();
   });
 
+  test("returns null for invalid parent pointers and malformed ancestor records", () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = add(hierarchy, T.MAIN, "Main", null, "main-1");
+    hierarchy = add(hierarchy, T.SUBCATEGORY, "Writing", "main-1", "sc-1");
+
+    hierarchy.nodes["sc-1"].parent_id = 42;
+    expect(buildHierarchyGlitchContext(hierarchy, "sc-1")).toBeNull();
+
+    hierarchy.nodes["sc-1"].parent_id = "main-1";
+    hierarchy.nodes["main-1"] = { name: "Malformed ancestor", parent_id: null };
+    expect(buildHierarchyGlitchContext(hierarchy, "sc-1")).toBeNull();
+
+    hierarchy.nodes["main-1"] = "not-a-node";
+    expect(buildHierarchyGlitchContext(hierarchy, "sc-1")).toBeNull();
+  });
+
   test("returns null for malformed input and circular ancestry", () => {
     expect(buildHierarchyGlitchContext(null, "node")).toBeNull();
     expect(buildHierarchyGlitchContext({ nodes: [] }, "node")).toBeNull();
