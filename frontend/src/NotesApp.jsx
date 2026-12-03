@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 import StorageService from "./storage/storageService";
+import { CLEAR_ALL_DATA_FAILURE_MESSAGE } from "./storage/clearAllDataMessages";
 import notificationService, { isInFocusWindow } from "./notifications/notificationService";
 import NoteTile from "./components/NoteTile";
 import AccordionBody from "./components/AccordionBody";
@@ -899,7 +900,7 @@ export default function NotesApp() {
       fetchData();
     } catch (err) {
       console.error("Clear error:", err);
-      toast.error("Failed to clear data");
+      toast.error(CLEAR_ALL_DATA_FAILURE_MESSAGE, { duration: 7000 });
       setClearStep(0);
     }
   };
