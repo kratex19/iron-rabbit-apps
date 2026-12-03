@@ -17,6 +17,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import HierarchyRow from "./HierarchyRow";
 import AccordionNoteItem from "../notes/AccordionNoteItem";
+import CategoryHeader from "../notes/CategoryHeader";
 
 const EMPTY_TREE = Object.freeze([]);
 const EMPTY_NOTES = Object.freeze([]);
@@ -236,6 +237,9 @@ function findNode(nodes, id) {
 export default function HomeHierarchyTree({
   tree = EMPTY_TREE,
   unresolvedNotes = EMPTY_NOTES,
+  uncategorizedNotes = EMPTY_NOTES,
+  uncategorizedOpen: controlledUncategorizedOpen = null,
+  onToggleUncategorized = null,
   isDark = true,
   noteItemProps = {},
   onToggleAccordion = null,
@@ -247,11 +251,24 @@ export default function HomeHierarchyTree({
 }) {
   const [accordionOverrides, setAccordionOverrides] = useState({});
   const [moveError, setMoveError] = useState("");
+  const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
 
   const safeTree = Array.isArray(tree) ? tree : null;
   const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
     ? unresolvedNotes.filter(note => note && typeof note.id === "string" && note.id)
     : [];
+  const safeUncategorizedNotes = Array.isArray(uncategorizedNotes)
+    ? uncategorizedNotes.filter(note => note && typeof note.id === "string" && note.id)
+    : [];
+  const isUncategorizedOpen = typeof controlledUncategorizedOpen === "boolean"
+    ? controlledUncategorizedOpen
+    : localUncategorizedOpen;
+  const handleToggleUncategorized = () => {
+    if (typeof controlledUncategorizedOpen !== "boolean") {
+      setLocalUncategorizedOpen(current => !current);
+    }
+    onToggleUncategorized?.();
+  };
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
@@ -322,6 +339,41 @@ export default function HomeHierarchyTree({
       isDark,
       renderNode,
     }),
+    safeUncategorizedNotes.length > 0
+      ? React.createElement(
+          "section",
+          {
+            className: `rounded-lg border p-1 mt-2 ${isDark ? "border-white/10" : "border-gray-200"}`,
+            "data-testid": "home-hierarchy-uncategorized",
+            "aria-label": "Uncategorized notes",
+          },
+          React.createElement(
+            "div",
+            { className: "px-1 pt-1 pb-1" },
+            React.createElement(CategoryHeader, {
+              title: "Uncategorized",
+              notes: safeUncategorizedNotes,
+              isDark,
+              onToggle: handleToggleUncategorized,
+              isOpen: isUncategorizedOpen,
+            })
+          ),
+          isUncategorizedOpen
+            ? React.createElement(
+                "div",
+                { "data-testid": "home-hierarchy-uncategorized-notes" },
+                ...safeUncategorizedNotes.map((note, index) =>
+                  React.createElement(AccordionNoteItem, {
+                    key: `${note.id}-uncategorized-${index}`,
+                    ...noteItemProps,
+                    note,
+                    isDark,
+                  })
+                )
+              )
+            : null
+        )
+      : null,
     safeUnresolvedNotes.length > 0
       ? React.createElement(
           "section",
