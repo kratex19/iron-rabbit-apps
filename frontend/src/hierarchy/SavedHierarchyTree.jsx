@@ -542,6 +542,9 @@ export default function SavedHierarchyTree({
           <p className="text-sm">
             Move <strong>{pendingNode?.name || "this hierarchy item"}</strong> and its descendants to Trash?
           </p>
+          <p className="mt-2 text-xs opacity-75" data-testid="hierarchy-trash-note-explanation">
+            Notes attached to this branch will remain intact. Their hierarchy links will be temporarily detached while the branch is in Trash and restored if you restore the branch.
+          </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
