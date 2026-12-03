@@ -892,6 +892,42 @@ describe("ID-based hierarchy storage", () => {
     }
   });
 
+  test("serializes backup replacement with a concurrent hierarchy mutation", async () => {
+    const originalRecord = makeValidHierarchyRecord("Original Main", "original-main");
+    await StorageService.saveHierarchyData(originalRecord);
+
+    const backupRecord = makeValidHierarchyRecord("Restored Main", "restored-main");
+    const backupData = {
+      app: "Iron Rabbit",
+      data: {
+        notes: [],
+        templates: [],
+        files: {},
+        hierarchy_data: backupRecord,
+      },
+    };
+
+    const [importResult, pinResult] = await Promise.all([
+      StorageService.importAllData(backupData, "replace"),
+      StorageService.setSavedHierarchyPinnedState("original-main", true),
+    ]);
+
+    expect(importResult).toMatchObject({
+      notesRestored: 0,
+      templatesRestored: 0,
+      filesRestored: 0,
+    });
+    expect(pinResult).toMatchObject({
+      nodeId: "original-main",
+      pinned: true,
+    });
+
+    const saved = await StorageService.getHierarchyData();
+    // Calls are serialized in submission order: the replacement runs first,
+    // then the queued pin sees the restored hierarchy and safely rejects.
+    expect(saved).toEqual(backupRecord);
+  });
+
   test("broadcasts hierarchy replacement after backup restore", async () => {
     const listener = jest.fn();
     window.addEventListener("ir:hierarchy-data-changed", listener);
