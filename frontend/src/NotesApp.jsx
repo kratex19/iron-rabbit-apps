@@ -75,6 +75,7 @@ import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
 import { buildHomeHierarchyRenderData } from "./hierarchy/homeHierarchyRenderAdapter";
+import HomeHierarchyIntegration from "./hierarchy/HomeHierarchyIntegration";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
 import { KIOSK_MODE_KEY } from "./notes/RestaurantsGaloreDashboardModal";
@@ -96,10 +97,9 @@ export default function NotesApp() {
   const [settings, setSettings] = useState(null);
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
   const [categories, setCategories] = useState({});
-  // Independent ID-based hierarchy state. Loaded read-only; not connected to Home rendering yet.
+  // Independent permanent-ID hierarchy state. Home rendering uses it only
+  // when a saved hierarchy tree exists; legacy rendering remains the fallback.
   const savedHierarchyRenderData = useSavedHierarchyRenderData(undefined, notes);
-  // Reserved for the next integration phase; deliberately does not alter legacy categories or UI.
-  void savedHierarchyRenderData;
   const [storageInfo, setStorageInfo] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -2240,8 +2240,6 @@ export default function NotesApp() {
     processedNotes,
     filterBy,
   ]);
-  void homeHierarchyRenderData;
-
   const { grouped, uncategorized } = useMemo(() => {
     const map = new Map();
     const uncat = [];
@@ -2901,6 +2899,65 @@ export default function NotesApp() {
             )}
           </Droppable>
         </DragDropContext>
+      );
+    }
+
+    // Activate the permanent-ID renderer only in grouped List View and
+    // only after a saved hierarchy tree exists. Keep the legacy renderer as
+    // the safe fallback for empty/uninitialized hierarchy storage.
+    if (
+      groupByCategory &&
+      viewMode === "list" &&
+      filterBy !== "archived" &&
+      filterBy !== "trash" &&
+      Array.isArray(homeHierarchyRenderData.tree) &&
+      homeHierarchyRenderData.tree.length > 0
+    ) {
+      const handleSavedHierarchyAccordion = async (nodeId, isOpen) => {
+        try {
+          await savedHierarchyRenderData.setAccordionOpen(nodeId, isOpen);
+        } catch (error) {
+          toast.error(error?.message || "Could not save hierarchy section state.");
+          await savedHierarchyRenderData.reload();
+        }
+      };
+      const handleSavedHierarchyPin = async (nodeId, isPinned) => {
+        try {
+          await savedHierarchyRenderData.setPinned(nodeId, isPinned);
+        } catch (error) {
+          toast.error(error?.message || "Could not update hierarchy pin.");
+          await savedHierarchyRenderData.reload();
+        }
+      };
+
+      return (
+        <div data-testid="notes-grouped-permanent-hierarchy">
+          {renderPinnedCategoriesHeader("pinned-categories-rail")}
+          {renderPinnedSubcategoriesRail()}
+          <HomeHierarchyIntegration
+            renderData={homeHierarchyRenderData}
+            isDark={isDark}
+            hierarchySnapshot={savedHierarchyRenderData.hierarchyData}
+            onMoveNode={savedHierarchyRenderData.moveNode}
+            onToggleAccordion={handleSavedHierarchyAccordion}
+            onToggleNodePin={handleSavedHierarchyPin}
+            uncategorizedOpen={uncategorizedOpen}
+            onToggleUncategorized={toggleUncategorized}
+            noteItemProps={{
+              onEdit: openEditModal,
+              onDelete: handleDeleteNote,
+              onShare: openShareModal,
+              onFullScreen: openFullScreen,
+              onTogglePin: handleTogglePin,
+              selectMode: inSelectMode,
+              selected: false,
+              onToggleSelect: toggleSelect,
+              onSwipeSelect: handleSwipeSelect,
+              highlightNoteId,
+              onClearHighlight: clearHighlight,
+            }}
+          />
+        </div>
       );
     }
 
