@@ -78,6 +78,8 @@ export default function HierarchyRow({
   onTogglePin = null,
   onTrash = null,
   onReportGlitch = null,
+  dragHandleProps = null,
+  dragHandleRef = null,
 }) {
   if (!node || !TYPE_STYLES[node.type]) return null;
 
@@ -133,7 +135,8 @@ export default function HierarchyRow({
   const BugIcon = LucideIcons.Bug;
   const PinIcon = LucideIcons.Pin || LucideIcons.Star;
   const hasActions = canTrash || canReportGlitch || canTogglePin;
-  const rowClassName = hasActions ? className.replace("w-full", "min-w-0 flex-1") : className;
+  const hasDragHandle = !!dragHandleProps;
+  const rowClassName = (hasActions || hasDragHandle) ? className.replace("w-full", "min-w-0 flex-1") : className;
   const actionButtonClass = `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`;
 
   const rowControl = canToggle ? (
@@ -152,10 +155,25 @@ export default function HierarchyRow({
     </div>
   );
 
-  if (!hasActions) return rowControl;
+  if (!hasActions && !hasDragHandle) return rowControl;
 
   return (
     <div className="flex min-w-0 items-center gap-1" data-testid={`hierarchy-row-actions-${node.id}`}>
+      {hasDragHandle && (
+        <button
+          type="button"
+          ref={dragHandleRef}
+          {...dragHandleProps}
+          className={actionButtonClass}
+          aria-label={`Move ${node.name}`}
+          title={`Move ${node.name}`}
+          data-testid={`hierarchy-drag-handle-${node.id}`}
+        >
+          {LucideIcons.GripVertical ? (
+            <LucideIcons.GripVertical className="h-4 w-4" aria-hidden="true" />
+          ) : "⋮⋮"}
+        </button>
+      )}
       {rowControl}
       {canTogglePin && (
         <button
