@@ -105,6 +105,11 @@ function createIndexedDbHarness() {
     succeed,
     failRequest,
     complete: () => transaction.oncomplete?.(),
+    abortWithError: error => {
+      transaction.error = error;
+      transaction.aborted = true;
+      transaction.onabort?.();
+    },
   };
 }
 
@@ -167,6 +172,28 @@ describe("atomic permanent-ID note reassignment transaction", () => {
     expect(context.notify).toHaveBeenCalledTimes(1);
     expect(note.category_path).toEqual(["Work"]);
     expect(note.category).toBe("Work");
+  });
+
+  test("rejects and does not notify when IndexedDB aborts after the hierarchy write is queued", async () => {
+    const context = startTransaction();
+    const { note, hierarchyData } = makeRecords();
+    const abortError = new Error("reassignment transaction aborted");
+
+    context.succeed("notes", "note-a", note);
+    context.succeed("hierarchy", "hierarchy_data", hierarchyData);
+
+    expect(context.writes).toHaveLength(1);
+    expect(context.writes[0]).toMatchObject({
+      store: "hierarchy",
+      key: "hierarchy_data",
+    });
+    expect(context.notify).not.toHaveBeenCalled();
+
+    context.abortWithError(abortError);
+
+    await expect(context.promise).rejects.toBe(abortError);
+    expect(context.transaction.aborted).toBe(true);
+    expect(context.notify).not.toHaveBeenCalled();
   });
 
   test("aborts without a write when the note version changed after Home rendered", async () => {
