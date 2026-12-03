@@ -386,6 +386,51 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     })).resolves.toMatchObject({ hierarchyData: next });
   });
 
+  test("refreshes reviewed target paths for every associated depth in a moved subtree", () => {
+    const record = makeRecord();
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Erasers",
+      parentId: "pencils",
+      id: "erasers",
+    });
+    record.note_associations.by_note_id["note-erasers"] = {
+      hierarchy_node_id: "erasers",
+      approved_type: T.LEVEL,
+      legacy_node_id: "legacy-erasers",
+      reviewed_path: ["School Supplies", "Writing", "Pencils", "Erasers"],
+      reviewed: true,
+    };
+    const original = JSON.parse(JSON.stringify(record));
+
+    const result = moveHierarchyDataNode(record, "writing", "personal", 0);
+    const next = result.hierarchyData;
+    const associations = next.note_associations.by_note_id;
+
+    expect(next.hierarchy.nodes.writing.id).toBe("writing");
+    expect(next.hierarchy.nodes.pencils.parent_id).toBe("writing");
+    expect(next.hierarchy.nodes.erasers.parent_id).toBe("pencils");
+
+    expect(associations["note-writing"]).toMatchObject({
+      hierarchy_node_id: "writing",
+      reviewed_path: ["School Supplies", "Writing"],
+      reviewed_target_path: ["Personal", "Writing"],
+    });
+    expect(associations["note-pencils"]).toMatchObject({
+      hierarchy_node_id: "pencils",
+      reviewed_path: ["School Supplies", "Writing", "Pencils"],
+      reviewed_target_path: ["Personal", "Writing", "Pencils"],
+    });
+    expect(associations["note-erasers"]).toMatchObject({
+      hierarchy_node_id: "erasers",
+      reviewed_path: ["School Supplies", "Writing", "Pencils", "Erasers"],
+      reviewed_target_path: ["Personal", "Writing", "Pencils", "Erasers"],
+    });
+    expect(associations["note-personal"])
+      .toEqual(original.note_associations.by_note_id["note-personal"]);
+    expect(record).toEqual(original);
+  });
+
   test("moving a descendant refreshes only that node's reviewed association", () => {
     const record = makeRecord();
     const original = JSON.parse(JSON.stringify(record));
