@@ -140,6 +140,9 @@ function SortableHomeHierarchyNode({
         ...notes.map(note => React.createElement(AccordionNoteItem, {
           key: note.id,
           ...noteItemProps,
+          selected: typeof noteItemProps.isNoteSelected === "function"
+            ? noteItemProps.isNoteSelected(note.id)
+            : noteItemProps.selected,
           note,
           isDark,
         })),
@@ -366,6 +369,9 @@ export default function HomeHierarchyTree({
                   React.createElement(AccordionNoteItem, {
                     key: `${note.id}-uncategorized-${index}`,
                     ...noteItemProps,
+                    selected: typeof noteItemProps.isNoteSelected === "function"
+                      ? noteItemProps.isNoteSelected(note.id)
+                      : noteItemProps.selected,
                     note,
                     isDark,
                   })
@@ -392,6 +398,9 @@ export default function HomeHierarchyTree({
           ...safeUnresolvedNotes.map((note, index) => React.createElement(AccordionNoteItem, {
             key: `${note.id}-${index}`,
             ...noteItemProps,
+            selected: typeof noteItemProps.isNoteSelected === "function"
+              ? noteItemProps.isNoteSelected(note.id)
+              : noteItemProps.selected,
             note,
             isDark,
           }))
