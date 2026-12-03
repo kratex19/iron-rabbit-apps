@@ -2934,7 +2934,7 @@ export default function NotesApp() {
           await savedHierarchyRenderData.reload();
         }
       };
-      const handleReportHierarchyGlitch = useCallback((nodeId) => {
+      const handleReportHierarchyGlitch = (nodeId) => {
         const context = buildHierarchyGlitchContext(
           savedHierarchyRenderData.hierarchyData,
           nodeId
@@ -2944,7 +2944,7 @@ export default function NotesApp() {
           return;
         }
         setHierarchyGlitchContext(context);
-      }, [savedHierarchyRenderData.hierarchyData]);
+      };
 
       const handleSavedHierarchyTrash = async (nodeId) => {
         await performHierarchyTrashAction({
