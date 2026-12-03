@@ -169,6 +169,53 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-row-level-root"]')).not.toBeNull();
   });
 
+  test("renders Uncategorized notes in their own collapsible section", () => {
+    const looseNote = { id: "loose-note", title: "Loose tile" };
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={[]}
+        uncategorizedNotes={[looseNote]}
+      />
+    ));
+
+    const section = container.querySelector(
+      '[data-testid="home-hierarchy-uncategorized"]'
+    );
+    expect(section).not.toBeNull();
+    expect(section.getAttribute("aria-label")).toBe("Uncategorized notes");
+    expect(section.querySelector('[data-testid="mock-note-loose-note"]'))
+      .not.toBeNull();
+
+    act(() => section.querySelector('[data-testid="category-toggle-Uncategorized"]').click());
+
+    expect(container.querySelector('[data-testid="home-hierarchy-uncategorized"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-uncategorized-notes"]'))
+      .toBeNull();
+  });
+
+  test("supports controlled Uncategorized collapse state and callback", () => {
+    const onToggleUncategorized = jest.fn();
+    const looseNote = { id: "controlled-loose-note", title: "Controlled loose tile" };
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={[]}
+        uncategorizedNotes={[looseNote]}
+        uncategorizedOpen={false}
+        onToggleUncategorized={onToggleUncategorized}
+      />
+    ));
+
+    expect(container.querySelector('[data-testid="home-hierarchy-uncategorized-notes"]'))
+      .toBeNull();
+
+    act(() => container.querySelector('[data-testid="category-toggle-Uncategorized"]').click());
+
+    expect(onToggleUncategorized).toHaveBeenCalledTimes(1);
+  });
+
   test("renders unresolved notes in a separate recovery area with existing note actions", () => {
     const onEdit = jest.fn();
     const unresolved = {
