@@ -422,6 +422,64 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("does not restore or notify when the hierarchy Undo write fails, and the mutation queue recovers", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+    await StorageService.trashSavedHierarchyNode("writing");
+    const trashedRecord = await StorageService.getHierarchyData();
+
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    const originalSetItem = Storage.prototype.setItem;
+    const failedWrite = jest.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (String(key).endsWith("/hierarchy/hierarchy_data")) {
+        throw new Error("Simulated hierarchy Undo persistence failure");
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    try {
+      await expect(StorageService.restoreSavedHierarchyTrashEntry(0))
+        .rejects.toThrow("Simulated hierarchy Undo persistence failure");
+      expect(failedWrite).toHaveBeenCalledTimes(1);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      failedWrite.mockRestore();
+    }
+
+    try {
+      await expect(StorageService.getHierarchyData()).resolves.toEqual(trashedRecord);
+      await expect(StorageService.setSavedHierarchyPinnedState("main", true))
+        .resolves.toMatchObject({ nodeId: "main", pinned: true });
+      expect(listener).toHaveBeenCalledTimes(1);
+      await expect(StorageService.getHierarchyData()).resolves.toMatchObject({
+        hierarchy: {
+          nodes: {
+            main: { pinned: true },
+          },
+        },
+        trash: trashedRecord.trash,
+      });
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+  });
+
   test("an association conflict prevents the storage Undo write", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
