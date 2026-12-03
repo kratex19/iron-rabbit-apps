@@ -77,6 +77,7 @@ import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRender
 import { buildHomeHierarchyRenderData } from "./hierarchy/homeHierarchyRenderAdapter";
 import HomeHierarchyIntegration from "./hierarchy/HomeHierarchyIntegration";
 import HierarchyTrashModal from "./hierarchy/HierarchyTrashModal";
+import { performHierarchyTrashAction } from "./hierarchy/hierarchyTrashActions";
 import PhotoLightbox from "./components/PhotoLightbox";
 import YearlyWrapStoryModal from "./components/YearlyWrapStoryModal";
 import { KIOSK_MODE_KEY } from "./notes/RestaurantsGaloreDashboardModal";
@@ -2932,19 +2933,21 @@ export default function NotesApp() {
         }
       };
       const handleSavedHierarchyTrash = async (nodeId) => {
-        try {
-          await savedHierarchyRenderData.trashNode(nodeId);
-          setHierarchyTrashOpen(true);
-          toast.success("Moved to Hierarchy Trash", {
+        await performHierarchyTrashAction({
+          nodeId,
+          trashNode: savedHierarchyRenderData.trashNode,
+          openTrash: () => setHierarchyTrashOpen(true),
+          showSuccess: () => toast.success("Moved to Hierarchy Trash", {
             action: {
               label: "View Trash",
               onClick: () => setHierarchyTrashOpen(true),
             },
-          });
-        } catch (error) {
-          toast.error(error?.message || "Could not move hierarchy item to Trash.");
-          await savedHierarchyRenderData.reload();
-        }
+          }),
+          showError: (error) => toast.error(
+            error?.message || "Could not move hierarchy item to Trash."
+          ),
+          reload: savedHierarchyRenderData.reload,
+        });
       };
 
       return (
