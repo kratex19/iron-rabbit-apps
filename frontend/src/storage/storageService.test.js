@@ -1131,6 +1131,41 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toBeNull();
   });
 
+  test("Clear All Data stops and does not notify when a later store clear fails", async () => {
+    const note = { id: "clear-failure-note", title: "Earlier store" };
+    const settings = { theme: "dark", marker: "settings-survives-failure" };
+    const hierarchy = makeValidHierarchyRecord("School Supplies", "main-school");
+    await StorageService.saveNote(note);
+    await StorageService.saveSettings(settings);
+    await StorageService.saveHierarchyData(hierarchy);
+
+    const originalRemoveItem = Storage.prototype.removeItem;
+    const removeItemSpy = jest.spyOn(Storage.prototype, "removeItem").mockImplementation(function (key) {
+      if (String(key).toLowerCase().includes("ironrabbit_settings")) {
+        throw new Error("Simulated settings-store clear failure");
+      }
+      return originalRemoveItem.call(this, key);
+    });
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+
+    try {
+      await expect(StorageService.clearAllData()).rejects.toThrow(
+        "Simulated settings-store clear failure"
+      );
+
+      // The notes store was cleared before the settings-store failure.
+      await expect(StorageService.getNote(note.id)).resolves.toBeNull();
+      // Later stores were not reached, and readers were not told the clear completed.
+      await expect(StorageService.getSettings()).resolves.toMatchObject(settings);
+      await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchy);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+      removeItemSpy.mockRestore();
+    }
+  });
+
   test("Clear All Data clears the dedicated hierarchy store", async () => {
     await StorageService.saveHierarchyData({
       version: 1,
