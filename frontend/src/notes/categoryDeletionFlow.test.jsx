@@ -45,8 +45,16 @@ jest.mock("@hello-pangea/dnd", () => {
 jest.mock("@/components/ui/alert-dialog", () => {
   const ReactActual = require("react");
   return {
-    AlertDialog: ({ open, children }) => open
-      ? ReactActual.createElement("div", { "data-testid": "mock-alert-dialog" }, children)
+    AlertDialog: ({ open, onOpenChange, children }) => open
+      ? ReactActual.createElement("div", { "data-testid": "mock-alert-dialog" }, [
+          children,
+          ReactActual.createElement("button", {
+            key: "dismiss",
+            type: "button",
+            "data-testid": "mock-alert-dialog-dismiss",
+            onClick: () => onOpenChange?.(false),
+          }, "Dismiss dialog"),
+        ])
       : null,
     AlertDialogContent: ({ children, ...props }) => ReactActual.createElement("div", props, children),
     AlertDialogDescription: ({ children, ...props }) => ReactActual.createElement("div", props, children),
@@ -64,6 +72,7 @@ jest.mock("@/components/ui/alert-dialog", () => {
 
 import CategoryGroup from "./CategoryGroup";
 import CategoryDeleteWarningDialog from "./CategoryDeleteWarningDialog";
+import DeleteChoiceDialog from "./DeleteChoiceDialog";
 import RecentActionPill from "./RecentActionPill";
 import {
   captureNoteCategorySnapshot,
@@ -194,5 +203,144 @@ describe("pinned nested-subcategory deletion UI flow", () => {
     expect(container.querySelector('[data-testid="pinned-paths"]').textContent)
       .toBe("Home / School; Home / School / Art; Work / Office");
     expect(container.querySelector('[data-testid="recent-action-pill"]')).toBeNull();
+  });
+});
+
+
+function CategoryDeleteHandoffHarness() {
+  const [warning, setWarning] = useState({
+    path: ["Home", "School"],
+    ids: ["note-home-school"],
+  });
+  const [pendingCategoryDelete, setPendingCategoryDelete] = useState(null);
+  const [deleteChoice, setDeleteChoice] = useState(null);
+  const [lastArchive, setLastArchive] = useState("none");
+
+  const continueToDeleteChoice = () => {
+    if (!warning) return;
+    setPendingCategoryDelete({ path: warning.path });
+    setDeleteChoice({ ids: warning.ids });
+    setWarning(null);
+  };
+
+  const cancelDeleteChoice = () => {
+    setDeleteChoice(null);
+    setPendingCategoryDelete(null);
+  };
+
+  const archive = () => {
+    setLastArchive(JSON.stringify({
+      ids: deleteChoice?.ids || [],
+      path: pendingCategoryDelete?.path || null,
+    }));
+    setDeleteChoice(null);
+    setPendingCategoryDelete(null);
+  };
+
+  return (
+    <div>
+      <CategoryDeleteWarningDialog
+        isOpen={warning !== null}
+        onClose={() => setWarning(null)}
+        targetLabel="School"
+        targetKind="subcategory"
+        count={warning?.ids?.length || 0}
+        onMoveToUncategorized={() => setWarning(null)}
+        onContinueToTrash={continueToDeleteChoice}
+        isDark={false}
+      />
+      <DeleteChoiceDialog
+        isOpen={deleteChoice !== null}
+        onClose={cancelDeleteChoice}
+        count={deleteChoice?.ids?.length || 0}
+        onArchive={archive}
+        onTrash={archive}
+        isDark={false}
+      />
+      <button
+        type="button"
+        data-testid="open-unrelated-delete"
+        onClick={() => setDeleteChoice({ ids: ["unrelated-note"] })}
+      >
+        Open unrelated delete
+      </button>
+      <div data-testid="last-archive">{lastArchive}</div>
+      <div data-testid="pending-category-path">
+        {pendingCategoryDelete?.path?.join(" / ") || "none"}
+      </div>
+    </div>
+  );
+}
+
+describe("category deletion warning-to-chooser handoff", () => {
+  let container;
+  let root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test("Continue opens the Archive/Trash chooser with the selected category handoff", () => {
+    act(() => root.render(<CategoryDeleteHandoffHarness />));
+
+    const continueButton = container.querySelector('[data-testid="category-delete-warning-continue"]');
+    expect(continueButton).not.toBeNull();
+
+    act(() => continueButton.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).toBeNull();
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="pending-category-path"]').textContent)
+      .toBe("Home / School");
+  });
+
+  test("cancel clears the pending category path before an unrelated delete", () => {
+    act(() => root.render(<CategoryDeleteHandoffHarness />));
+
+    act(() => {
+      container.querySelector('[data-testid="category-delete-warning-continue"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
+
+    act(() => {
+      container.querySelector('[data-testid="mock-alert-dialog-dismiss"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).toBeNull();
+    expect(container.querySelector('[data-testid="pending-category-path"]').textContent).toBe("none");
+
+    act(() => {
+      container.querySelector('[data-testid="open-unrelated-delete"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    act(() => {
+      container.querySelector('[data-testid="delete-choice-archive"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="last-archive"]').textContent)
+      .toBe(JSON.stringify({ ids: ["unrelated-note"], path: null }));
+  });
+
+  test("a repeated Continue action cannot reopen or duplicate the handoff after the warning closes", () => {
+    act(() => root.render(<CategoryDeleteHandoffHarness />));
+
+    act(() => {
+      container.querySelector('[data-testid="category-delete-warning-continue"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).toBeNull();
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="pending-category-path"]').textContent)
+      .toBe("Home / School");
   });
 });
