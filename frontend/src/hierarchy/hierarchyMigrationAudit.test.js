@@ -57,6 +57,34 @@ describe("legacy hierarchy migration audit", () => {
     expect(audit.results[0].legacy_node_id).toBe("garden");
   });
 
+  test("does not fall back to valid legacy fields when a nonempty modern path is unresolved", () => {
+    const audit = buildLegacyHierarchyMigrationAudit({
+      legacyTree: {
+        Home: {
+          id: "home",
+          children: {
+            Garden: { id: "garden", children: {} },
+          },
+        },
+      },
+      notes: [{
+        id: "n1",
+        category_path: ["Missing Modern Path"],
+        category: "Home",
+        subcategory: "Garden",
+      }],
+    });
+
+    expect(audit.results[0]).toMatchObject({
+      note_id: "n1",
+      path: ["Missing Modern Path"],
+      status: "PATH_NOT_FOUND",
+    });
+    expect(audit.results[0].legacy_node_id).toBeUndefined();
+    expect(audit.matched_count).toBe(0);
+    expect(audit.unresolved_count).toBe(1);
+  });
+
   test("reports uncategorized notes separately from unresolved paths", () => {
     const audit = buildLegacyHierarchyMigrationAudit({
       legacyTree: {},
