@@ -73,6 +73,19 @@ describe("isolated recursive hierarchy tree", () => {
     expect(container.querySelector('[data-hierarchy-node-id="level"]')).toBeNull();
   });
 
+  test("keeps Subcategory descendants collapsed while its Main Category is open", () => {
+    act(() => {
+      root.render(<HierarchyTree tree={makeTree(true, false)} />);
+    });
+
+    expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="level"]')).not.toBeNull();
+    expect(container.querySelector('[data-hierarchy-node-id="subcategory"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-row-subcategory"]')
+      .getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector('[data-hierarchy-node-id="sublevel"]')).toBeNull();
+  });
+
   test("renders every recursive level when its accordion ancestors are open", () => {
     act(() => {
       root.render(<HierarchyTree tree={makeTree(true, true)} />);
