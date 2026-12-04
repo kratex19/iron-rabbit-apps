@@ -75,7 +75,7 @@ describe("isolated recursive hierarchy tree", () => {
 
   test("keeps Subcategory descendants collapsed while its Main Category is open", () => {
     act(() => {
-      root.render(<HierarchyTree tree={makeTree(true, false)} />);
+      root.render(<HierarchyTree tree={makeTree(true, false)} onToggle={() => {}} />);
     });
 
     expect(container.querySelector('[data-hierarchy-node-id="main"]')).not.toBeNull();
