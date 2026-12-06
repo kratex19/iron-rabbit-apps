@@ -216,6 +216,22 @@ async def wait_for_lifecycle(
     )
 
 
+async def wait_for_category_path(
+    page: Page, note_id: str, expected_path: list[str]
+) -> dict:
+    deadline = asyncio.get_running_loop().time() + 8
+    latest = None
+    while asyncio.get_running_loop().time() < deadline:
+        latest = await read_note(page, note_id)
+        if latest and latest.get("category_path", []) == expected_path:
+            return latest
+        await asyncio.sleep(0.15)
+    raise AssertionError(
+        f"Timed out waiting for {note_id}.category_path to equal "
+        f"{expected_path!r}; last record: {latest!r}"
+    )
+
+
 async def prepare_page(
     browser,
     base_url: str,
@@ -310,6 +326,90 @@ async def test_trash_persists_in_indexeddb(browser, base_url: str) -> None:
         assert restored.get("category_path") == ["Projects"], (
             f"Undo unexpectedly rewrote the category path: {restored!r}"
         )
+    finally:
+        await context.close()
+
+
+async def test_move_subcategory_to_uncategorized_and_undo_restores_pins(
+    browser, base_url: str
+) -> None:
+    target = make_note(
+        "browser-uncategorize-pinned-target", "Pinned Projects note", "Work"
+    )
+    target["subcategory"] = "Projects"
+    target["category_path"] = ["Work", "Projects"]
+    context, page = await prepare_page(
+        browser,
+        base_url,
+        [target],
+        pinned_subcategory_paths=[["Work", "Projects"]],
+    )
+    try:
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        subgroup = page.locator('[data-testid="nested-subgroup-1-Projects"]')
+        await subgroup.wait_for()
+        assert await subgroup.locator(
+            '[data-testid="subcategory-pin-Projects"]'
+        ).get_attribute("aria-label") == "Unpin subcategory Projects"
+
+        await subgroup.locator(
+            '[data-testid="subcategory-delete-Projects"]'
+        ).click()
+        warning = page.locator(
+            '[data-testid="category-delete-warning-dialog"]'
+        )
+        await warning.wait_for()
+        warning_text = await warning.inner_text()
+        assert "Projects" in warning_text, warning_text
+        assert "1 note" in warning_text, warning_text
+
+        # Exercise the actual NotesApp Move to Uncategorized handler.
+        await page.locator(
+            '[data-testid="category-delete-warning-move-uncategorized"]'
+        ).click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        moved = await wait_for_category_path(page, target["id"], [])
+        assert moved.get("category") in (None, ""), (
+            f"Move to Uncategorized retained the category: {moved!r}"
+        )
+        assert moved.get("subcategory") in (None, ""), (
+            f"Move to Uncategorized retained the subcategory: {moved!r}"
+        )
+        settings_after_move = await read_settings(page)
+        assert ["Work", "Projects"] not in settings_after_move.get(
+            "pinned_subcategory_paths", []
+        ), (
+            "Move to Uncategorized did not remove the pinned shortcut: "
+            f"{settings_after_move!r}"
+        )
+
+        # Undo must restore the note's complete hierarchy path and its pin.
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        restored = await wait_for_category_path(
+            page, target["id"], ["Work", "Projects"]
+        )
+        assert restored.get("category") == "Work", (
+            f"Undo did not restore the category field: {restored!r}"
+        )
+        assert restored.get("subcategory") == "Projects", (
+            f"Undo did not restore the subcategory field: {restored!r}"
+        )
+        settings_after_undo = await read_settings(page)
+        assert ["Work", "Projects"] in settings_after_undo.get(
+            "pinned_subcategory_paths", []
+        ), (
+            "Undo did not restore the pinned subcategory shortcut: "
+            f"{settings_after_undo!r}"
+        )
+
+        # Verify the restored shortcut renders in the real pinned rail after reload.
+        await page.evaluate("localStorage.setItem('ir_pinned_subs_open', '1')")
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        await page.locator('[data-testid="pinned-sub-item-Projects"]').wait_for()
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        await page.locator('[data-testid="nested-subgroup-1-Projects"]').wait_for()
     finally:
         await context.close()
 
@@ -419,6 +519,10 @@ async def run(base_url: str) -> None:
             print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
             await test_trash_persists_in_indexeddb(browser, base_url)
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
+            await test_move_subcategory_to_uncategorized_and_undo_restores_pins(
+                browser, base_url
+            )
+            print("PASS: Move to Uncategorized and Undo restore the pinned subcategory in IndexedDB and UI")
             await test_pinned_subcategory_remains_deletable(browser, base_url)
             print("PASS: pinned subcategory remains in its hierarchy and opens the correct delete warning and chooser")
         finally:
