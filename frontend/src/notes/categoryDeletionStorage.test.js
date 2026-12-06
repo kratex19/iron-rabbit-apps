@@ -1,4 +1,4 @@
-import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
+import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
 
 const makeAtomicCategoryMove = (records, onMove = () => {}) => jest.fn(async (id, path, updatedAt) => {
   const note = records.get(id);
@@ -727,5 +727,31 @@ describe("applyStoredNoteLifecycle", () => {
       transitionNote,
     })).rejects.toThrow("lifecycle storage adapter");
     expect(transitionNote).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("getCurrentNoteIdsUnderCategoryPath", () => {
+  test("refreshes category membership so notes added while the warning is open are included", async () => {
+    const storage = {
+      getAllNotes: jest.fn(async () => [
+        { id: "note-existing", category_path: ["Home", "School"] },
+        { id: "note-added-during-warning", category_path: ["Home", "School", "Art"] },
+        { id: "note-sibling", category_path: ["Home", "Office"] },
+        { id: "note-archived", category_path: ["Home", "School"], archived_at: "2026-12-01" },
+      ]),
+    };
+
+    await expect(getCurrentNoteIdsUnderCategoryPath(storage, ["Home", "School"]))
+      .resolves.toEqual(["note-existing", "note-added-during-warning"]);
+    expect(storage.getAllNotes).toHaveBeenCalledTimes(1);
+  });
+
+  test("rejects when current category membership cannot be verified", async () => {
+    const failure = new Error("IndexedDB unavailable");
+    const storage = { getAllNotes: jest.fn().mockRejectedValue(failure) };
+
+    await expect(getCurrentNoteIdsUnderCategoryPath(storage, ["Home"]))
+      .rejects.toBe(failure);
   });
 });
