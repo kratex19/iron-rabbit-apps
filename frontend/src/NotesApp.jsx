@@ -1455,14 +1455,28 @@ export default function NotesApp() {
     }
   };
 
-  const handleCategoryWarningContinue = () => {
+  const handleCategoryWarningContinue = async () => {
     const cur = categoryDeleteWarning;
-    setCategoryDeleteWarning(null);
     if (!cur) return;
-    // Hand off to the standard Archive/Trash chooser. Stash the pending
-    // path so post-action we also clean pinned refs.
+
+    // Refresh category membership at confirmation time. A note may have
+    // been created or moved into this path while the warning was open.
+    // The storage transaction still revalidates each ID before changing it.
+    let latestNotes;
+    try {
+      latestNotes = await StorageService.getAllNotes();
+    } catch (err) {
+      console.error("Could not refresh notes before category deletion:", err);
+      toast.error("Could not verify the category's notes. Please try again.");
+      return;
+    }
+    const latestIds = getActiveNoteIdsUnderCategoryPath(latestNotes, cur.path);
+
+    // Hand off the refreshed IDs to the standard Archive/Trash chooser.
+    // Stash the pending path so post-action we also clean pinned refs.
+    setCategoryDeleteWarning(null);
     setPendingCategoryDelete({ path: cur.path });
-    setDeleteChoice({ ids: cur.ids });
+    setDeleteChoice({ ids: latestIds });
   };
 
   const handleTogglePin = async (noteId) => {
