@@ -55,7 +55,11 @@ def make_note(note_id: str, title: str, category: str) -> dict:
     }
 
 
-async def seed_test_database(page: Page, notes: list[dict]) -> None:
+async def seed_test_database(
+    page: Page,
+    notes: list[dict],
+    pinned_subcategory_paths: list[list[str]] | None = None,
+) -> None:
     settings = {
         "id": "app_settings",
         "theme_preference": "dark",
@@ -66,6 +70,7 @@ async def seed_test_database(page: Page, notes: list[dict]) -> None:
         "view_mode": "list",
         "sort_by": "newest",
         "trash_retention_days": 7,
+        "pinned_subcategory_paths": pinned_subcategory_paths or [],
     }
 
     await page.evaluate(
@@ -190,7 +195,12 @@ async def wait_for_lifecycle(
     )
 
 
-async def prepare_page(browser, base_url: str, notes: list[dict]):
+async def prepare_page(
+    browser,
+    base_url: str,
+    notes: list[dict],
+    pinned_subcategory_paths: list[list[str]] | None = None,
+):
     context = await browser.new_context(service_workers="block")
     page = await context.new_page()
 
@@ -207,7 +217,7 @@ async def prepare_page(browser, base_url: str, notes: list[dict]):
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
     await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
-    await seed_test_database(page, notes)
+    await seed_test_database(page, notes, pinned_subcategory_paths)
     await page.reload(wait_until="domcontentloaded")
     await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
     return context, page
@@ -271,6 +281,52 @@ async def test_trash_persists_in_indexeddb(browser, base_url: str) -> None:
         await context.close()
 
 
+async def test_pinned_subcategory_remains_deletable(browser, base_url: str) -> None:
+    target = make_note(
+        "browser-pinned-subcategory-target", "Pinned Projects note", "Work"
+    )
+    target["subcategory"] = "Projects"
+    target["category_path"] = ["Work", "Projects"]
+    context, page = await prepare_page(
+        browser,
+        base_url,
+        [target],
+        pinned_subcategory_paths=[["Work", "Projects"]],
+    )
+    try:
+        # The pinned item must remain in its original hierarchy and retain
+        # the same delete control as an unpinned subcategory.
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        subgroup = page.locator('[data-testid="nested-subgroup-1-Projects"]')
+        await subgroup.wait_for()
+        pin_button = subgroup.locator('[data-testid="subcategory-pin-Projects"]')
+        assert await pin_button.get_attribute("aria-label") == (
+            "Unpin subcategory Projects"
+        ), "Fixture did not render Projects as pinned"
+
+        delete_button = subgroup.locator(
+            '[data-testid="subcategory-delete-Projects"]'
+        )
+        await delete_button.wait_for()
+        await delete_button.click()
+
+        warning = page.locator(
+            '[data-testid="category-delete-warning-dialog"]'
+        )
+        await warning.wait_for()
+        warning_text = await warning.inner_text()
+        assert "subcategory" in warning_text.lower(), warning_text
+        assert "Projects" in warning_text, warning_text
+        assert "1 note" in warning_text, warning_text
+
+        await page.locator(
+            '[data-testid="category-delete-warning-continue"]'
+        ).click()
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+    finally:
+        await context.close()
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -288,6 +344,8 @@ async def run(base_url: str) -> None:
             print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
             await test_trash_persists_in_indexeddb(browser, base_url)
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
+            await test_pinned_subcategory_remains_deletable(browser, base_url)
+            print("PASS: pinned subcategory remains in its hierarchy and opens the correct delete warning and chooser")
         finally:
             await browser.close()
 
