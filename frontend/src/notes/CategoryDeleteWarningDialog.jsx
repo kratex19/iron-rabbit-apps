@@ -36,7 +36,7 @@ export default function CategoryDeleteWarningDialog({
     }
   };
   return (
-    <AlertDialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+    <AlertDialog open={isOpen} onOpenChange={(o) => !o && !isProcessing && onClose()}>
       <AlertDialogContent
         className={`${isDark ? "bg-[#0B1221] border-white/10" : "bg-white border-gray-200"}`}
         data-testid="category-delete-warning-dialog"
