@@ -6,6 +6,7 @@ import {
   moveNoteToUncategorized,
   restoreNoteCategorySnapshot,
   getActiveNoteIdsUnderCategoryPath,
+  createEmptyCategoryRemovalUndoAction,
 } from "./categoryDeletionHelpers";
 
 describe("isCategoryPathUnder", () => {
@@ -137,6 +138,39 @@ describe("pinned category deletion and Undo", () => {
     }, ["Home", "School"])).toEqual({ patch: null, pinSnap: null });
     expect(removePinnedRefsForPath({}, [])).toEqual({ patch: null, pinSnap: null });
     expect(restorePinnedRefs({}, null)).toEqual({});
+  });
+});
+
+
+describe("empty category removal Undo handoff", () => {
+  test("creates a pin-only Undo action with an empty note snapshot", () => {
+    const pinSnap = {
+      pinned_categories: [{ value: "Home", index: 0 }],
+      category_order: [],
+      sticky_categories: [],
+      pinned_subcategory_paths: [{ path: ["Home", "School"], index: 1 }],
+    };
+
+    const action = createEmptyCategoryRemovalUndoAction([" Home ", " School "], pinSnap);
+
+    expect(action).toEqual({
+      type: "category_removed",
+      count: 1,
+      label: "School",
+      undoSnap: new Map(),
+      pinSnap,
+    });
+  });
+
+  test("does not create an Undo action when no pinned references were removed", () => {
+    expect(createEmptyCategoryRemovalUndoAction(["Home", "School"], null)).toBeNull();
+    expect(createEmptyCategoryRemovalUndoAction(["Home", "School"], undefined)).toBeNull();
+  });
+
+  test("rejects an empty category path even when a pin snapshot is supplied", () => {
+    expect(createEmptyCategoryRemovalUndoAction([], {
+      pinned_categories: [{ value: "Home", index: 0 }],
+    })).toBeNull();
   });
 });
 
