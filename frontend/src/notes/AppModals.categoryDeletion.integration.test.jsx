@@ -119,7 +119,7 @@ jest.mock("../quickguide/QuickGuideProvider", () => ({
 
 import AppModals from "./AppModals";
 
-function AppModalsDeletionHarness({ archiveAction } = {}) {
+function AppModalsDeletionHarness({ archiveAction, trashAction } = {}) {
   const [warning, setWarning] = useState(null);
   const [deleteChoice, setDeleteChoice] = useState(null);
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState(null);
@@ -168,6 +168,21 @@ function AppModalsDeletionHarness({ archiveAction } = {}) {
       setPendingCategoryDelete(null);
     },
     performTrash: async (ids) => {
+      try {
+        if (trashAction) await trashAction(ids);
+      } catch (err) {
+        // Match NotesApp's category-lifecycle recovery handoff.
+        if (pendingCategoryDelete?.path) {
+          setPendingCategoryDelete(null);
+          setWarning({
+            path: pendingCategoryDelete.path,
+            ids,
+            label: pendingCategoryDelete.path[pendingCategoryDelete.path.length - 1],
+            kind: pendingCategoryDelete.path.length === 1 ? "category" : "subcategory",
+          });
+        }
+        throw err;
+      }
       setResult(JSON.stringify({
         action: "trash",
         ids,
@@ -271,6 +286,44 @@ describe("AppModals category deletion handoff", () => {
     expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="delete-choice-archive"]').disabled).toBe(false);
     expect(container.querySelector('[data-testid="delete-choice-trash"]').disabled).toBe(false);
+  });
+
+  test("keeps an ordinary Trash chooser open when storage rejects", async () => {
+    const trashAction = jest.fn(async () => {
+      throw new Error("storage unavailable");
+    });
+    act(() => root.render(<AppModalsDeletionHarness trashAction={trashAction} />));
+
+    click('[data-testid="open-unrelated-delete"]');
+    await act(async () => {
+      container.querySelector('[data-testid="delete-choice-trash"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(trashAction).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="delete-choice-archive"]').disabled).toBe(false);
+    expect(container.querySelector('[data-testid="delete-choice-trash"]').disabled).toBe(false);
+  });
+
+  test("returns to the category warning when category Trash fails", async () => {
+    const trashAction = jest.fn(async () => {
+      throw new Error("category lifecycle unavailable");
+    });
+    act(() => root.render(<AppModalsDeletionHarness trashAction={trashAction} />));
+
+    click('[data-testid="open-category-warning"]');
+    click('[data-testid="category-delete-warning-continue"]');
+    await act(async () => {
+      container.querySelector('[data-testid="delete-choice-trash"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(trashAction).toHaveBeenCalledWith(["note-1", "note-2"]);
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).toBeNull();
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]').textContent).toContain("2 notes");
+    expect(container.querySelector('[data-testid="pending-category-path"]').textContent).toBe("none");
   });
 
   test("returns to the category warning when category Archive fails", async () => {
