@@ -80,7 +80,7 @@ describe("CategoryDeleteWarningDialog async actions", () => {
   test.each([
     ["continue to trash", "continue", "category-delete-warning-continue"],
     ["move to Uncategorized", "move", "category-delete-warning-move-uncategorized"],
-  ])("keeps the warning open and disables both actions while %s is pending", async (_label, actionType, actionTestId) => {
+  ])("keeps the warning open and disables all controls while %s is pending", async (_label, actionType, actionTestId) => {
     let resolveAction;
     const pendingAction = new Promise((resolve) => {
       resolveAction = resolve;
@@ -92,9 +92,11 @@ describe("CategoryDeleteWarningDialog async actions", () => {
     const actionButton = container.querySelector(`[data-testid="${actionTestId}"]`);
     const continueButton = container.querySelector('[data-testid="category-delete-warning-continue"]');
     const moveButton = container.querySelector('[data-testid="category-delete-warning-move-uncategorized"]');
+    const cancelButton = container.querySelector('[data-testid="category-delete-warning-cancel"]');
     expect(actionButton).not.toBeNull();
     expect(continueButton).not.toBeNull();
     expect(moveButton).not.toBeNull();
+    expect(cancelButton).not.toBeNull();
 
     const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
     await act(async () => {
@@ -107,6 +109,7 @@ describe("CategoryDeleteWarningDialog async actions", () => {
     expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
     expect(continueButton.disabled).toBe(true);
     expect(moveButton.disabled).toBe(true);
+    expect(cancelButton.disabled).toBe(true);
 
     await act(async () => {
       resolveAction();
@@ -116,5 +119,6 @@ describe("CategoryDeleteWarningDialog async actions", () => {
     expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="category-delete-warning-continue"]').disabled).toBe(false);
     expect(container.querySelector('[data-testid="category-delete-warning-move-uncategorized"]').disabled).toBe(false);
+    expect(container.querySelector('[data-testid="category-delete-warning-cancel"]').disabled).toBe(false);
   });
 });
