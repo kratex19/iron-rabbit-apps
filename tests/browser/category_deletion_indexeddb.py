@@ -206,7 +206,7 @@ async def prepare_page(browser, base_url: str, notes: list[dict]):
     # Establish the localhost origin and let localforage initialize its
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
-    await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+    await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
     await seed_test_database(page, notes)
     await page.reload(wait_until="domcontentloaded")
     await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
