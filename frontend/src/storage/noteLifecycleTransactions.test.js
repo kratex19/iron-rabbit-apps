@@ -498,6 +498,36 @@ describe("restoreNoteCategoryIfUnchangedInIndexedDb", () => {
     expect(records.get(original.id)).toEqual(original);
   });
 
+  test("rejects a synchronous category rollback put exception and preserves the Uncategorized note", async () => {
+    const original = {
+      id: "note-category-rollback-sync-put-failure",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "operation-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB rollback put threw synchronously");
+    const { db, calls } = makeIndexedDb(records, { putThrowError: putError });
+
+    await expect(restoreNoteCategoryIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      snapshot: {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School"],
+      },
+      expectedUpdatedAt: "operation-time",
+      originalUpdatedAt: "before-operation",
+      hadOriginalUpdatedAt: true,
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
 });
 
 
