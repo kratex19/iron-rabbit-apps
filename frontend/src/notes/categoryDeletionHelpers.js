@@ -75,6 +75,21 @@ const categoryPathKey = (path) =>
     .filter(Boolean)
     .join("\u241E");
 
+export const createEmptyCategoryRemovalUndoAction = (rawPath, pinSnap) => {
+  const path = (Array.isArray(rawPath) ? rawPath : [])
+    .map((segment) => String(segment || "").trim())
+    .filter(Boolean);
+  if (path.length === 0 || !pinSnap) return null;
+
+  return {
+    type: "category_removed",
+    count: 1,
+    label: path[path.length - 1],
+    undoSnap: new Map(),
+    pinSnap,
+  };
+};
+
 export const restorePinnedRefs = (settings, pinSnap) => {
   if (!pinSnap) return {};
 
