@@ -392,6 +392,157 @@ async def test_hierarchy_trash_and_restore_persist_in_indexeddb(
         await context.close()
 
 
+
+async def seed_missing_parent_restore_fixture(page: Page) -> None:
+    """Seed a child and its parent as separate Trash entries."""
+    record = {
+        "version": 1,
+        "hierarchy": {
+            "version": 1,
+            "root_ids": ["main", "trigger"],
+            "nodes": {
+                "main": make_node("main", "M", "School Supplies", None, 0, []),
+                "trigger": make_node("trigger", "M", "Trash Test Trigger", None, 1, []),
+            },
+        },
+        # The child intentionally precedes its missing parent in Trash.
+        "trash": [
+            {
+                "root_id": "child",
+                "original_parent_id": "parent",
+                "original_position": 0,
+                "nodes": {
+                    "child": make_node("child", "L", "Child Item", "parent", 0, []),
+                },
+                "trashed_at": now_iso(),
+            },
+            {
+                "root_id": "parent",
+                "original_parent_id": None,
+                "original_position": 2,
+                "nodes": {
+                    "parent": make_node("parent", "M", "Parent Category", None, 2, []),
+                },
+                "trashed_at": now_iso(),
+            },
+        ],
+        "retainedMetadata": {"source": "missing-parent-browser-test"},
+        "note_associations": {"version": 1, "by_note_id": {}},
+    }
+    await page.evaluate(
+        """async ({ databaseName, record }) => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction("hierarchy", "readwrite");
+            tx.objectStore("hierarchy").put(record, "hierarchy_data");
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error("Fixture seed aborted"));
+          });
+          db.close();
+        }""",
+        {"databaseName": DATABASE_NAME, "record": record},
+    )
+
+
+async def test_missing_parent_restore_keeps_trash_entry(
+    browser, base_url: str
+) -> None:
+    context, page = await prepare_page(browser, base_url)
+    try:
+        await seed_missing_parent_restore_fixture(page)
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+        await page.locator('[data-testid="home-hierarchy-node-trigger"]').wait_for(
+            timeout=10000
+        )
+
+        # Trash a harmless active fixture node to open the actual Trash modal.
+        await page.locator('[data-testid="hierarchy-trash-trigger"]').click()
+        modal = page.locator('[data-testid="hierarchy-trash-modal"]')
+        await modal.wait_for(timeout=10000)
+
+        child_entry = page.locator('[data-testid="hierarchy-trash-entry-0"]')
+        parent_entry = page.locator('[data-testid="hierarchy-trash-entry-1"]')
+        await child_entry.wait_for(timeout=10000)
+        await parent_entry.wait_for(timeout=10000)
+        assert await child_entry.get_attribute("data-hierarchy-root-id") == "child"
+        assert await parent_entry.get_attribute("data-hierarchy-root-id") == "parent"
+
+        before_failed_restore = await read_hierarchy_record(page)
+        assert before_failed_restore is not None
+        before_hierarchy = before_failed_restore["hierarchy"]
+        before_trash = before_failed_restore["trash"]
+
+        # The parent is absent from the active tree. The failed restore must
+        # leave the hierarchy and Trash array unchanged.
+        await page.locator('[data-testid="hierarchy-trash-restore-0"]').click()
+        error = page.locator('[data-testid="hierarchy-trash-error"]')
+        await error.wait_for(timeout=10000)
+        error_text = await error.inner_text()
+        assert "parent" in error_text.lower(), error_text
+
+        after_failed_restore = await read_hierarchy_record(page)
+        assert after_failed_restore["hierarchy"] == before_hierarchy, (
+            "Failed child restore partially changed the active hierarchy"
+        )
+        assert after_failed_restore["trash"] == before_trash, (
+            "Failed child restore removed or modified a Trash entry"
+        )
+        assert await child_entry.count() == 1, (
+            "Child Trash entry disappeared after restore failed"
+        )
+        assert "child" not in after_failed_restore["hierarchy"]["nodes"]
+        assert "parent" not in after_failed_restore["hierarchy"]["nodes"]
+
+        # Restore the parent first; the child remains at Trash index zero.
+        await page.locator('[data-testid="hierarchy-trash-restore-1"]').click()
+        await page.wait_for_function(
+            """() => document.querySelector(
+              '[data-testid="hierarchy-trash-entry-1"]'
+            )?.getAttribute("data-hierarchy-root-id") === "trigger" """,
+            timeout=10000,
+        )
+        after_parent_restore = await read_hierarchy_record(page)
+        assert "parent" in after_parent_restore["hierarchy"]["nodes"]
+        assert after_parent_restore["hierarchy"]["nodes"]["parent"]["parent_id"] is None
+        assert after_parent_restore["trash"][0]["root_id"] == "child"
+
+        await page.locator('[data-testid="hierarchy-trash-restore-0"]').click()
+        await page.locator(
+            '[data-testid="hierarchy-trash-empty"]'
+        ).wait_for(timeout=10000)
+
+        restored = await read_hierarchy_record(page)
+        assert restored["hierarchy"]["nodes"]["parent"]["id"] == "parent"
+        assert restored["hierarchy"]["nodes"]["child"]["id"] == "child"
+        assert restored["hierarchy"]["nodes"]["child"]["parent_id"] == "parent"
+        remaining_roots = {entry["root_id"] for entry in restored["trash"]}
+        assert "child" not in remaining_roots
+        assert "parent" not in remaining_roots
+        assert await page.locator(
+            '[data-testid="hierarchy-trash-error"]'
+        ).count() == 0, "Successful retry left a stale restore error visible"
+
+        await page.keyboard.press("Escape")
+        await page.locator('[data-testid="home-hierarchy-node-parent"]').wait_for(
+            timeout=10000
+        )
+        print(
+            "PASS: missing-parent restore fails atomically, preserves the Trash "
+            "entry and UI error, then succeeds after restoring the parent first"
+        )
+    finally:
+        await context.close()
+
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -406,6 +557,9 @@ async def run(base_url: str) -> None:
         browser = await playwright.chromium.launch(args=["--no-sandbox"])
         try:
             await test_hierarchy_trash_and_restore_persist_in_indexeddb(
+                browser, base_url
+            )
+            await test_missing_parent_restore_keeps_trash_entry(
                 browser, base_url
             )
         finally:
