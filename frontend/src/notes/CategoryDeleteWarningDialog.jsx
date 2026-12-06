@@ -68,6 +68,7 @@ export default function CategoryDeleteWarningDialog({
         </AlertDialogHeader>
         <AlertDialogFooter className="flex-col sm:flex-row gap-2">
           <AlertDialogCancel
+            disabled={isProcessing}
             className={isDark ? "border-white/10 text-slate-300 hover:bg-white/5" : ""}
             data-testid="category-delete-warning-cancel"
           >
