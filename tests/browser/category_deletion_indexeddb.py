@@ -297,6 +297,66 @@ async def test_archive_and_undo_preserve_newer_edits(browser, base_url: str) -> 
         await context.close()
 
 
+async def test_category_delete_includes_note_added_while_warning_is_open(
+    browser, base_url: str
+) -> None:
+    original = make_note(
+        "browser-category-concurrency-original", "Original category note", "Projects"
+    )
+    added = make_note(
+        "browser-category-concurrency-added", "Added during warning", "Projects"
+    )
+    context, page = await prepare_page(browser, base_url, [original])
+    try:
+        await page.locator('[data-testid="category-toggle-Projects"]').click()
+        await page.locator('[data-testid="category-delete-Projects"]').click()
+        warning = page.locator('[data-testid="category-delete-warning-dialog"]')
+        await warning.wait_for()
+        warning_text = await warning.inner_text()
+        assert "1 note" in warning_text, warning_text
+
+        # Simulate another active note entering the category after the warning
+        # captured its affected-note list but before the user confirms deletion.
+        await page.evaluate(
+            """async ({ databaseName, note }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction("notes", "readwrite");
+                tx.objectStore("notes").put(note, note.id);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Concurrent note insert aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME, "note": added},
+        )
+
+        await page.locator(
+            '[data-testid="category-delete-warning-continue"]'
+        ).click()
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        await wait_for_lifecycle(
+            page, original["id"], "deleted_at", should_be_set=True
+        )
+        newly_added = await wait_for_lifecycle(
+            page, added["id"], "deleted_at", should_be_set=True
+        )
+        assert newly_added.get("category_path") == ["Projects"], (
+            "Category deletion unexpectedly rewrote the concurrently added "
+            f"note's path: {newly_added!r}"
+        )
+    finally:
+        await context.close()
+
+
 async def test_trash_persists_in_indexeddb(browser, base_url: str) -> None:
     target = make_note("browser-trash-target", "Trash target", "Projects")
     context, page = await prepare_page(browser, base_url, [target])
@@ -881,6 +941,9 @@ async def run(base_url: str) -> None:
             )
             print("PASS: archiving a subcategory archives direct and deep descendants only; Undo restores paths")
             await test_trash_persists_in_indexeddb(browser, base_url)
+            print("PASS: category Trash persists in IndexedDB without rewriting category_path")
+            await test_category_delete_includes_note_added_while_warning_is_open(browser, base_url)
+            print("PASS: category deletion includes notes added while its warning is open")
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
             await test_move_subcategory_to_uncategorized_and_undo_restores_pins(
                 browser, base_url
