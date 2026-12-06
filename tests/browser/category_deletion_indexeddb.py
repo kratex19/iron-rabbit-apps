@@ -6,8 +6,8 @@ This test uses a fresh Playwright browser context and a test-only IndexedDB
 database named "IronRabbit". It exercises the real Notes app UI and then reads
 the persisted note records directly from the browser's IndexedDB.
 
-The app must already be running locally. This script never connects to a
-production URL unless one is explicitly supplied (the default is localhost).
+The app must already be running locally. The script rejects non-localhost
+base URLs and blocks outbound requests to non-local hosts.
 
 Usage:
     python tests/browser/category_deletion_indexeddb.py
@@ -30,9 +30,6 @@ from playwright.async_api import async_playwright, Page
 
 
 DATABASE_NAME = "IronRabbit"
-OBJECT_STORES = ("notes", "settings", "templates", "files", "metadata", "hierarchy")
-
-
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -72,7 +69,7 @@ async def seed_test_database(page: Page, notes: list[dict]) -> None:
     }
 
     await page.evaluate(
-        """async ({ databaseName, objectStores, notes, settings }) => {
+        """async ({ databaseName, notes, settings }) => {
           // The caller has already opened the local app in this fresh
           // browser context, so its localforage connection may be active.
           // Reuse the newly-created test database rather than deleting it
@@ -196,6 +193,16 @@ async def wait_for_lifecycle(
 async def prepare_page(browser, base_url: str, notes: list[dict]):
     context = await browser.new_context(service_workers="block")
     page = await context.new_page()
+
+    async def block_non_local_requests(route):
+        request_host = urlparse(route.request.url).hostname
+        if request_host in ("127.0.0.1", "localhost", "::1"):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await context.route("**/*", block_non_local_requests)
+
     # Establish the localhost origin and let localforage initialize its
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
