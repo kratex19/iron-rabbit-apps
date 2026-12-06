@@ -71,7 +71,7 @@ import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
-import { applyStoredNoteLifecycle, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1421,8 +1421,21 @@ export default function NotesApp() {
   const handleCategoryWarningMove = async () => {
     const cur = categoryDeleteWarning;
     if (!cur) return;
+
+    // Refresh membership at action time so notes added or moved into this
+    // category while the warning was open are included. Fail closed if the
+    // current note list cannot be verified.
+    let latestIds;
     try {
-      const { undoSnap, pinSnap } = await moveIdsToUncategorized(cur.ids, cur.path);
+      latestIds = await getCurrentNoteIdsUnderCategoryPath(StorageService, cur.path);
+    } catch (err) {
+      console.error("Could not refresh notes before moving category to Uncategorized:", err);
+      toast.error("Could not verify the category's notes. Please try again.");
+      return;
+    }
+
+    try {
+      const { undoSnap, pinSnap } = await moveIdsToUncategorized(latestIds, cur.path);
       // Close only after storage and pinned-reference cleanup both succeed.
       setCategoryDeleteWarning(null);
       haptic("tap");
