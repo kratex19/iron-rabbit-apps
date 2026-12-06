@@ -136,6 +136,27 @@ async def read_note(page: Page, note_id: str) -> dict | None:
     )
 
 
+async def read_settings(page: Page) -> dict:
+    return await page.evaluate(
+        """async ({ databaseName }) => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const value = await new Promise((resolve, reject) => {
+            const tx = db.transaction("settings", "readonly");
+            const request = tx.objectStore("settings").get("app_settings");
+            request.onsuccess = () => resolve(request.result ?? {});
+            request.onerror = () => reject(request.error);
+          });
+          db.close();
+          return value;
+        }""",
+        {"databaseName": DATABASE_NAME},
+    )
+
+
 async def edit_note_content_in_indexeddb(page: Page, note_id: str) -> None:
     await page.evaluate(
         """async ({ databaseName, noteId }) => {
@@ -335,6 +356,48 @@ async def test_pinned_subcategory_remains_deletable(browser, base_url: str) -> N
             '[data-testid="category-delete-warning-continue"]'
         ).click()
         await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        trashed = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=True
+        )
+        assert trashed.get("category_path") == ["Work", "Projects"], (
+            f"Trash unexpectedly rewrote the nested category path: {trashed!r}"
+        )
+        settings_after_trash = await read_settings(page)
+        assert ["Work", "Projects"] not in settings_after_trash.get(
+            "pinned_subcategory_paths", []
+        ), (
+            "Deleting the pinned subcategory did not remove its pinned shortcut: "
+            f"{settings_after_trash!r}"
+        )
+
+        # Undo must restore both the note lifecycle and its pinned shortcut.
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        restored = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=False
+        )
+        assert restored.get("archived_at") in (None, ""), (
+            f"Undo left the nested note archived: {restored!r}"
+        )
+        assert restored.get("category_path") == ["Work", "Projects"], (
+            f"Undo did not preserve the original nested category path: {restored!r}"
+        )
+        settings_after_undo = await read_settings(page)
+        assert ["Work", "Projects"] in settings_after_undo.get(
+            "pinned_subcategory_paths", []
+        ), (
+            "Undo did not restore the pinned subcategory shortcut: "
+            f"{settings_after_undo!r}"
+        )
+
+        # The pinned rail is user-collapsed by default. Open it on the next
+        # mount and verify the restored shortcut is visible in the real UI.
+        await page.evaluate("localStorage.setItem('ir_pinned_subs_open', '1')")
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        await page.locator('[data-testid="pinned-sub-item-Projects"]').wait_for()
     finally:
         await context.close()
 
