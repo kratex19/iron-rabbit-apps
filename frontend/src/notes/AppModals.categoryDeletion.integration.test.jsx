@@ -135,6 +135,7 @@ function AppModalsDeletionHarness({ archiveAction } = {}) {
     setCategoryDeleteWarning: setWarning,
     deleteChoice,
     setDeleteChoice,
+    pendingCategoryDelete,
     setPendingCategoryDelete,
     handleCategoryWarningMove: jest.fn(),
     handleCategoryWarningContinue: () => {
