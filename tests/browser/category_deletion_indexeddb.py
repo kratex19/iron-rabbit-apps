@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""
+Iron Rabbit — isolated browser verification for category-scoped Archive/Trash.
+
+This test uses a fresh Playwright browser context and a test-only IndexedDB
+database named "IronRabbit". It exercises the real Notes app UI and then reads
+the persisted note records directly from the browser's IndexedDB.
+
+The app must already be running locally. This script never connects to a
+production URL unless one is explicitly supplied (the default is localhost).
+
+Usage:
+    python tests/browser/category_deletion_indexeddb.py
+    python tests/browser/category_deletion_indexeddb.py --base-url http://127.0.0.1:3000
+
+Requires:
+    pip install playwright
+    python -m playwright install chromium
+
+No app source, production database, or live service is modified.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+from playwright.async_api import async_playwright, Page
+
+
+DATABASE_NAME = "IronRabbit"
+OBJECT_STORES = ("notes", "settings", "templates", "files", "metadata", "hierarchy")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def make_note(note_id: str, title: str, category: str) -> dict:
+    now = now_iso()
+    return {
+        "id": note_id,
+        "title": title,
+        "content": f"Test content for {title}",
+        "color": "purple",
+        "category": category,
+        "subcategory": "",
+        "category_path": [category],
+        "order": 1,
+        "created_at": now,
+        "updated_at": now,
+        "last_viewed": now,
+        "archived_at": None,
+        "deleted_at": None,
+        "pinned": False,
+        "tags": [],
+    }
+
+
+async def seed_test_database(page: Page, notes: list[dict]) -> None:
+    settings = {
+        "id": "app_settings",
+        "theme_preference": "dark",
+        "theme_chooser_seen": True,
+        "tour_completed": True,
+        "quick_access_wizard_seen": True,
+        "category_tree": {},
+        "view_mode": "list",
+        "sort_by": "newest",
+        "trash_retention_days": 7,
+    }
+
+    await page.evaluate(
+        """async ({ databaseName, objectStores, notes, settings }) => {
+          const deleteExisting = () => new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(databaseName);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+            request.onblocked = () => reject(new Error("Test IndexedDB deletion was blocked"));
+          });
+          await deleteExisting();
+
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName, 1);
+            request.onupgradeneeded = () => {
+              for (const storeName of objectStores) {
+                if (!request.result.objectStoreNames.contains(storeName)) {
+                  request.result.createObjectStore(storeName);
+                }
+              }
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(objectStores, "readwrite");
+            const noteStore = tx.objectStore("notes");
+            for (const note of notes) noteStore.put(note, note.id);
+            tx.objectStore("settings").put(settings, "app_settings");
+            // Skip the one-time server migration. This test intentionally has
+            // no backend dependency and uses only the records seeded above.
+            tx.objectStore("metadata").put(true, "migrated_from_backend");
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error("Seed transaction aborted"));
+          });
+          db.close();
+        }""",
+        {
+            "databaseName": DATABASE_NAME,
+            "objectStores": list(OBJECT_STORES),
+            "notes": notes,
+            "settings": settings,
+        },
+    )
+
+
+async def read_note(page: Page, note_id: str) -> dict | None:
+    return await page.evaluate(
+        """async ({ databaseName, noteId }) => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const value = await new Promise((resolve, reject) => {
+            const tx = db.transaction("notes", "readonly");
+            const request = tx.objectStore("notes").get(noteId);
+            request.onsuccess = () => resolve(request.result ?? null);
+            request.onerror = () => reject(request.error);
+          });
+          db.close();
+          return value;
+        }""",
+        {"databaseName": DATABASE_NAME, "noteId": note_id},
+    )
+
+
+async def edit_note_content_in_indexeddb(page: Page, note_id: str) -> None:
+    await page.evaluate(
+        """async ({ databaseName, noteId }) => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction("notes", "readwrite");
+            const store = tx.objectStore("notes");
+            const get = store.get(noteId);
+            get.onsuccess = () => {
+              const note = get.result;
+              if (!note) {
+                tx.abort();
+                reject(new Error("Note disappeared before edit-preservation check"));
+                return;
+              }
+              note.content = "Edited after lifecycle action";
+              note.updated_at = new Date().toISOString();
+              store.put(note, noteId);
+            };
+            get.onerror = () => reject(get.error);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error || new Error("Edit transaction aborted"));
+          });
+          db.close();
+        }""",
+        {"databaseName": DATABASE_NAME, "noteId": note_id},
+    )
+
+
+async def open_category_delete_warning(page: Page, category: str) -> None:
+    await page.locator(f'[data-testid="category-toggle-{category}"]').click()
+    await page.locator(f'[data-testid="category-delete-{category}"]').click()
+    await page.locator('[data-testid="category-delete-warning-dialog"]').wait_for()
+    await page.locator('[data-testid="category-delete-warning-continue"]').click()
+    await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+
+
+async def wait_for_lifecycle(
+    page: Page, note_id: str, field: str, *, should_be_set: bool
+) -> dict:
+    deadline = asyncio.get_running_loop().time() + 8
+    latest = None
+    while asyncio.get_running_loop().time() < deadline:
+        latest = await read_note(page, note_id)
+        value = latest.get(field) if latest else None
+        if bool(value) is should_be_set:
+            return latest
+        await asyncio.sleep(0.15)
+    raise AssertionError(
+        f"Timed out waiting for {note_id}.{field} to be "
+        f"{'set' if should_be_set else 'empty'}; last record: {latest!r}"
+    )
+
+
+async def prepare_page(browser, base_url: str, notes: list[dict]):
+    context = await browser.new_context(service_workers="block")
+    page = await context.new_page()
+    await seed_test_database(page, notes)
+    await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+    await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+    return context, page
+
+
+async def test_archive_and_undo_preserve_newer_edits(browser, base_url: str) -> None:
+    target = make_note("browser-archive-target", "Archive target", "Work")
+    unrelated = make_note("browser-archive-unrelated", "Unrelated note", "Personal")
+    context, page = await prepare_page(browser, base_url, [target, unrelated])
+    try:
+        await open_category_delete_warning(page, "Work")
+        await page.locator('[data-testid="delete-choice-archive"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        archived = await wait_for_lifecycle(
+            page, target["id"], "archived_at", should_be_set=True
+        )
+        assert archived.get("deleted_at") in (None, ""), (
+            f"Archive should not set deleted_at: {archived!r}"
+        )
+        untouched = await read_note(page, unrelated["id"])
+        assert untouched and not untouched.get("archived_at") and not untouched.get("deleted_at"), (
+            f"Note outside the deleted category was changed: {untouched!r}"
+        )
+
+        # Simulate a later content edit while the note remains archived.
+        # Undo must restore lifecycle state without replacing that newer text.
+        await edit_note_content_in_indexeddb(page, target["id"])
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        restored = await wait_for_lifecycle(
+            page, target["id"], "archived_at", should_be_set=False
+        )
+        assert restored.get("deleted_at") in (None, ""), (
+            f"Undo left the note in Trash: {restored!r}"
+        )
+        assert restored.get("content") == "Edited after lifecycle action", (
+            f"Undo overwrote newer note content: {restored!r}"
+        )
+    finally:
+        await context.close()
+
+
+async def test_trash_persists_in_indexeddb(browser, base_url: str) -> None:
+    target = make_note("browser-trash-target", "Trash target", "Projects")
+    context, page = await prepare_page(browser, base_url, [target])
+    try:
+        await open_category_delete_warning(page, "Projects")
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        trashed = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=True
+        )
+        assert trashed.get("archived_at") in (None, ""), (
+            f"Trash should not leave archived_at set: {trashed!r}"
+        )
+        assert trashed.get("category_path") == ["Projects"], (
+            f"Lifecycle action unexpectedly rewrote the category path: {trashed!r}"
+        )
+    finally:
+        await context.close()
+
+
+async def run(base_url: str) -> None:
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Invalid --base-url: {base_url!r}")
+    if parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError(
+            "Safety stop: this browser test only accepts localhost URLs; "
+            "it must not run against production or another remote service."
+        )
+
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(args=["--no-sandbox"])
+        try:
+            await test_archive_and_undo_preserve_newer_edits(browser, base_url)
+            print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
+            await test_trash_persists_in_indexeddb(browser, base_url)
+            print("PASS: category Trash persists in IndexedDB without rewriting category_path")
+        finally:
+            await browser.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base-url",
+        default="http://127.0.0.1:3000",
+        help="Local frontend URL (localhost only; default: http://127.0.0.1:3000)",
+    )
+    args = parser.parse_args()
+    asyncio.run(run(args.base_url.rstrip("/")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
