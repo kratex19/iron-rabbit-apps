@@ -108,8 +108,14 @@ describe("DeleteChoiceDialog async actions", () => {
     expect(container.querySelector('[data-testid="delete-choice-cancel"]').disabled).toBe(false);
   });
 
-  test("does not auto-close when an action rejects", async () => {
-    const action = jest.fn(() => Promise.reject(new Error("storage unavailable")));
+  test("remains open when the parent handles an unsuccessful action", async () => {
+    const action = jest.fn(async () => {
+      try {
+        await Promise.reject(new Error("storage unavailable"));
+      } catch {
+        // AppModals owns the error notification and leaves the chooser open.
+      }
+    });
     render(action);
 
     await act(async () => {
