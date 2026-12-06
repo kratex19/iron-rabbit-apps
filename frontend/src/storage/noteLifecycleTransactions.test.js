@@ -331,6 +331,31 @@ describe("moveNoteToUncategorizedInIndexedDb", () => {
     expect(records.get(original.id)).toEqual(original);
   });
 
+  test("rejects a synchronous Uncategorized put exception and preserves the original category", async () => {
+    const original = {
+      id: "note-uncategorize-sync-put-failure",
+      title: "Keep original title",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      updated_at: "before-operation",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB put threw synchronously");
+    const { db, calls } = makeIndexedDb(records, { putThrowError: putError });
+
+    await expect(moveNoteToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      targetPath: ["Home", "School"],
+      updatedAt: () => "operation-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
   test("skips notes moved outside the target category", async () => {
     const records = new Map([["note-moved", {
       id: "note-moved",
