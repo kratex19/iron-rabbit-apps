@@ -175,12 +175,13 @@ export const moveNoteToUncategorizedInIndexedDb = ({
       const request = store.get(noteId);
 
       request.onsuccess = () => {
-        const note = request.result;
-        if (!note || note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
-          return;
-        }
+        try {
+          const note = request.result;
+          if (!note || note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
+            return;
+          }
 
-        previous = {
+          previous = {
           category: note.category || "",
           subcategory: note.subcategory || "",
           category_path: Array.isArray(note.category_path) ? note.category_path.slice() : [],
@@ -192,14 +193,24 @@ export const moveNoteToUncategorizedInIndexedDb = ({
           },
           enumerable: false,
         });
-        const timestamp = updatedAt();
-        store.put({
-          ...note,
-          category: "",
-          subcategory: "",
-          category_path: [],
-          ...(timestamp ? { updated_at: timestamp } : {}),
-        }, noteId);
+          const timestamp = updatedAt();
+          store.put({
+            ...note,
+            category: "",
+            subcategory: "",
+            category_path: [],
+            ...(timestamp ? { updated_at: timestamp } : {}),
+          }, noteId);
+        } catch (error) {
+          // Request callbacks run after the transaction-setup try/catch.
+          // Abort explicitly and preserve the original callback exception.
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the original callback error.
+          }
+        }
       };
 
       request.onerror = () => {
