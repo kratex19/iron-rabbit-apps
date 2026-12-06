@@ -73,29 +73,26 @@ async def seed_test_database(page: Page, notes: list[dict]) -> None:
 
     await page.evaluate(
         """async ({ databaseName, objectStores, notes, settings }) => {
-          const deleteExisting = () => new Promise((resolve, reject) => {
-            const request = indexedDB.deleteDatabase(databaseName);
-            request.onsuccess = () => resolve();
-            request.onerror = () => reject(request.error);
-            request.onblocked = () => reject(new Error("Test IndexedDB deletion was blocked"));
-          });
-          await deleteExisting();
-
+          // The caller has already opened the local app in this fresh
+          // browser context, so its localforage connection may be active.
+          // Reuse the newly-created test database rather than deleting it
+          // underneath an open connection.
           const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open(databaseName, 1);
-            request.onupgradeneeded = () => {
-              for (const storeName of objectStores) {
-                if (!request.result.objectStoreNames.contains(storeName)) {
-                  request.result.createObjectStore(storeName);
-                }
-              }
-            };
+            const request = indexedDB.open(databaseName);
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
           });
+          const requiredStores = ["notes", "settings", "metadata"];
+          for (const storeName of requiredStores) {
+            if (!db.objectStoreNames.contains(storeName)) {
+              db.close();
+              throw new Error("App did not initialize required IndexedDB store: " + storeName);
+            }
+          }
 
           await new Promise((resolve, reject) => {
-            const tx = db.transaction(objectStores, "readwrite");
+            const tx = db.transaction(requiredStores, "readwrite");
+            for (const storeName of requiredStores) tx.objectStore(storeName).clear();
             const noteStore = tx.objectStore("notes");
             for (const note of notes) noteStore.put(note, note.id);
             tx.objectStore("settings").put(settings, "app_settings");
@@ -110,7 +107,6 @@ async def seed_test_database(page: Page, notes: list[dict]) -> None:
         }""",
         {
             "databaseName": DATABASE_NAME,
-            "objectStores": list(OBJECT_STORES),
             "notes": notes,
             "settings": settings,
         },
@@ -200,8 +196,12 @@ async def wait_for_lifecycle(
 async def prepare_page(browser, base_url: str, notes: list[dict]):
     context = await browser.new_context(service_workers="block")
     page = await context.new_page()
-    await seed_test_database(page, notes)
+    # Establish the localhost origin and let localforage initialize its
+    # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+    await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+    await seed_test_database(page, notes)
+    await page.reload(wait_until="domcontentloaded")
     await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
     return context, page
 
