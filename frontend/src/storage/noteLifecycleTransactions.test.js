@@ -10,7 +10,7 @@ import {
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-const makeIndexedDb = (records, { putError = null } = {}) => {
+const makeIndexedDb = (records, { putError = null, putThrowError = null } = {}) => {
   const calls = [];
   const db = {
     transaction: jest.fn((storeName, mode) => {
@@ -28,13 +28,19 @@ const makeIndexedDb = (records, { putError = null } = {}) => {
               calls.push({ type: "get", key, transaction });
               queueMicrotask(() => {
                 request.result = records.has(key) ? clone(records.get(key)) : undefined;
-                request.onsuccess?.();
+                try {
+                  request.onsuccess?.();
+                } catch {
+                  // IndexedDB reports event-listener exceptions separately;
+                  // the transaction is not assumed to abort automatically.
+                }
                 if (!transaction.aborted) transaction.oncomplete?.();
               });
               return request;
             }),
             put: jest.fn((value, key) => {
               calls.push({ type: "put", key, value: clone(value), transaction });
+              if (putThrowError) throw putThrowError;
               records.set(key, clone(value));
               if (putError) {
                 transaction.error = putError;
@@ -200,6 +206,32 @@ describe("transitionNoteLifecycleInIndexedDb", () => {
       targetPath: ["Home"],
       action: "trash",
     })).rejects.toThrow("IndexedDB unavailable");
+  });
+
+  test("rejects a synchronous put exception and does not report a successful transition", async () => {
+    const original = {
+      id: "note-sync-put-failure",
+      title: "Keep original title",
+      category_path: ["Home", "School"],
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "before-operation",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB put threw synchronously");
+    const { db, calls } = makeIndexedDb(records, { putThrowError: putError });
+
+    await expect(transitionNoteLifecycleInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      targetPath: ["Home"],
+      action: "trash",
+      now: fixedNow,
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
   });
 
   test("rejects a failed put and rolls back the uncommitted note change", async () => {
