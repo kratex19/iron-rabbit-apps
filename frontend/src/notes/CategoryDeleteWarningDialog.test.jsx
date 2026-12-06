@@ -10,7 +10,15 @@ jest.mock("@/components/ui/alert-dialog", () => {
       ? ReactActual.createElement(
           DialogContext.Provider,
           { value: { onOpenChange } },
-          ReactActual.createElement("div", { "data-testid": "alert-dialog" }, children)
+          ReactActual.createElement("div", { "data-testid": "alert-dialog" }, [
+            children,
+            ReactActual.createElement("button", {
+              key: "dismiss",
+              type: "button",
+              "data-testid": "mock-dismiss-dialog",
+              onClick: () => onOpenChange?.(false),
+            }, "Dismiss dialog"),
+          ])
         )
       : null,
     AlertDialogContent: ({ children, ...props }) => ReactActual.createElement("div", props, children),
@@ -75,6 +83,35 @@ describe("CategoryDeleteWarningDialog async actions", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+  });
+
+  test("cannot be dismissed while an async action is pending", async () => {
+    let resolveAction;
+    const pendingAction = new Promise((resolve) => {
+      resolveAction = resolve;
+    });
+    const action = jest.fn(() => pendingAction);
+
+    act(() => root.render(<DialogHarness action={action} actionType="continue" />));
+
+    const continueButton = container.querySelector('[data-testid="category-delete-warning-continue"]');
+    await act(async () => {
+      continueButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
+    act(() => {
+      container.querySelector('[data-testid="mock-dismiss-dialog"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
+
+    await act(async () => {
+      resolveAction();
+      await pendingAction;
+    });
+    expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
   });
 
   test.each([
