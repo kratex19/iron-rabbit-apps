@@ -69,33 +69,45 @@ export const transitionNoteLifecycleInIndexedDb = ({
       const request = store.get(noteId);
 
       request.onsuccess = () => {
-        const note = request.result;
-        if (
-          !note
-          || note.archived_at
-          || note.deleted_at
-          || !noteIsUnderCategoryPath(note, targetPath)
-        ) return;
+        try {
+          const note = request.result;
+          if (
+            !note
+            || note.archived_at
+            || note.deleted_at
+            || !noteIsUnderCategoryPath(note, targetPath)
+          ) return;
 
-        const timestamp = now();
-        previous = {
-          archived_at: note.archived_at || null,
-          deleted_at: note.deleted_at || null,
-        };
-        const expectedLifecycle = action === "archive"
-          ? { archived_at: timestamp, deleted_at: null }
-          : { archived_at: null, deleted_at: timestamp };
-        Object.defineProperty(previous, "_expectedLifecycle", {
-          value: expectedLifecycle,
-          enumerable: false,
-        });
-        const updated = {
-          ...note,
-          ...expectedLifecycle,
-          updated_at: timestamp,
-        };
+          const timestamp = now();
+          previous = {
+            archived_at: note.archived_at || null,
+            deleted_at: note.deleted_at || null,
+          };
+          const expectedLifecycle = action === "archive"
+            ? { archived_at: timestamp, deleted_at: null }
+            : { archived_at: null, deleted_at: timestamp };
+          Object.defineProperty(previous, "_expectedLifecycle", {
+            value: expectedLifecycle,
+            enumerable: false,
+          });
+          const updated = {
+            ...note,
+            ...expectedLifecycle,
+            updated_at: timestamp,
+          };
 
-        store.put(updated, noteId);
+          store.put(updated, noteId);
+        } catch (error) {
+          // Exceptions thrown in an IndexedDB request callback are outside
+          // the surrounding transaction-setup try/catch. Abort explicitly
+          // and reject with the original error so no false success is reported.
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the original callback error.
+          }
+        }
       };
 
       request.onerror = () => {
