@@ -6,9 +6,7 @@
  * module does not own UI state, notifications, or navigation.
  */
 import {
-  captureNoteCategorySnapshot,
   getActiveNoteIdsUnderCategoryPath,
-  moveNoteToUncategorized,
   restoreNoteCategorySnapshot,
 } from "./categoryDeletionHelpers";
 
@@ -30,17 +28,6 @@ const normalizeCategoryPath = (path) =>
     .map((segment) => String(segment || "").trim())
     .filter(Boolean);
 
-const noteIsUnderCategoryPath = (note, targetPath) => {
-  const target = normalizeCategoryPath(targetPath);
-  if (target.length === 0) return false;
-  const modern = normalizeCategoryPath(note?.category_path);
-  const current = modern.length > 0
-    ? modern
-    : normalizeCategoryPath([note?.category, note?.subcategory]);
-  return current.length >= target.length
-    && target.every((segment, index) => current[index] === segment);
-};
-
 export const moveStoredNotesToUncategorized = async ({
   storage,
   ids,
@@ -48,19 +35,16 @@ export const moveStoredNotesToUncategorized = async ({
   cleanupPinnedRefs,
   updatedAt = new Date().toISOString(),
 }) => {
+  const categoryPath = normalizeCategoryPath(path);
+  if (categoryPath.length === 0) {
+    throw new TypeError("A non-empty category path is required");
+  }
   if (
     !storage
-    || typeof storage.getNote !== "function"
-    || typeof storage.saveNote !== "function"
-    || (
-      path !== undefined
-      && (
-        typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function"
-        || typeof storage.restoreNoteCategoryIfUnchanged !== "function"
-      )
-    )
+    || typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function"
+    || typeof storage.restoreNoteCategoryIfUnchanged !== "function"
   ) {
-    throw new TypeError("A storage adapter with category move support is required");
+    throw new TypeError("A storage adapter with atomic category move support is required");
   }
   if (typeof cleanupPinnedRefs !== "function") {
     throw new TypeError("A pin-cleanup function is required");
@@ -70,68 +54,46 @@ export const moveStoredNotesToUncategorized = async ({
   const rollbackTimestamps = new Map();
   try {
     for (const id of Array.isArray(ids) ? ids : []) {
-      // With a category scope, storage checks current membership and clears
-      // category fields atomically. Do not split this into getNote/saveNote.
-      if (path !== undefined) {
-        const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(id, path, updatedAt);
-        if (!previous) continue;
-        const categorySnapshot = {
-          category: previous.category || "",
-          subcategory: previous.subcategory || "",
-          category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
-        };
-        // User Undo may happen much later than the original move. Carry the
-        // operation timestamp with the snapshot so Undo cannot restore an old
-        // category over a note that has since been edited while Uncategorized.
-        Object.defineProperty(categorySnapshot, "_expectedUpdatedAt", {
-          value: updatedAt,
-          enumerable: false,
-        });
-        undoSnap.set(id, categorySnapshot);
-        if (previous._rollbackTimestamp) {
-          rollbackTimestamps.set(id, previous._rollbackTimestamp);
-        }
-        continue;
-      }
-
-      const previous = await storage.getNote(id);
-      if (!previous || !noteIsUnderCategoryPath(previous, path)) continue;
-
-      undoSnap.set(id, captureNoteCategorySnapshot(previous));
-      rollbackTimestamps.set(id, {
-        hadUpdatedAt: Object.prototype.hasOwnProperty.call(previous, "updated_at"),
-        updatedAt: previous.updated_at,
+      // Storage revalidates current category membership and clears category
+      // fields atomically. Never split this into a read followed by a write.
+      const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(
+        id,
+        categoryPath,
+        updatedAt,
+      );
+      if (!previous) continue;
+      const categorySnapshot = {
+        category: previous.category || "",
+        subcategory: previous.subcategory || "",
+        category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
+      };
+      // User Undo may happen much later than the original move. Carry the
+      // operation timestamp with the snapshot so Undo cannot restore an old
+      // category over a note that has since been edited while Uncategorized.
+      Object.defineProperty(categorySnapshot, "_expectedUpdatedAt", {
+        value: updatedAt,
+        enumerable: false,
       });
-      await storage.saveNote(moveNoteToUncategorized(previous, updatedAt));
+      undoSnap.set(id, categorySnapshot);
+      if (previous._rollbackTimestamp) {
+        rollbackTimestamps.set(id, previous._rollbackTimestamp);
+      }
     }
 
-    const pinSnap = await cleanupPinnedRefs(path);
+    const pinSnap = await cleanupPinnedRefs(categoryPath);
     return { undoSnap, pinSnap };
   } catch (error) {
     const rollbackErrors = [];
     for (const [id, snapshot] of Array.from(undoSnap.entries()).reverse()) {
       try {
-        if (path !== undefined) {
-          // Atomic compare-and-restore: do not overwrite a later category or
-          // content edit made after this operation moved the note.
-          await storage.restoreNoteCategoryIfUnchanged(
-            id,
-            snapshot,
-            rollbackTimestamps.get(id),
-            updatedAt,
-          );
-          continue;
-        }
-        const current = await storage.getNote(id);
-        if (!current) continue;
-        const restored = restoreNoteCategorySnapshot(current, snapshot);
-        const timestamp = rollbackTimestamps.get(id);
-        if (timestamp?.hadUpdatedAt) {
-          restored.updated_at = timestamp.updatedAt;
-        } else {
-          delete restored.updated_at;
-        }
-        await storage.saveNote(restored);
+        // Atomic compare-and-restore: do not overwrite a later category or
+        // content edit made after this operation moved the note.
+        await storage.restoreNoteCategoryIfUnchanged(
+          id,
+          snapshot,
+          rollbackTimestamps.get(id),
+          updatedAt,
+        );
       } catch (rollbackError) {
         rollbackErrors.push({ id, error: rollbackError });
       }
