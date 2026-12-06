@@ -515,9 +515,12 @@ async def test_missing_parent_restore_keeps_trash_entry(
         assert after_parent_restore["trash"][0]["root_id"] == "child"
 
         await page.locator('[data-testid="hierarchy-trash-restore-0"]').click()
-        await page.locator(
-            '[data-testid="hierarchy-trash-empty"]'
-        ).wait_for(timeout=10000)
+        await page.wait_for_function(
+            """() => document.querySelector(
+              '[data-testid="hierarchy-trash-entry-0"]'
+            )?.getAttribute("data-hierarchy-root-id") === "trigger" """,
+            timeout=10000,
+        )
 
         restored = await read_hierarchy_record(page)
         assert restored["hierarchy"]["nodes"]["parent"]["id"] == "parent"
