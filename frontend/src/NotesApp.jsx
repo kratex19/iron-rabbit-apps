@@ -1420,10 +1420,11 @@ export default function NotesApp() {
 
   const handleCategoryWarningMove = async () => {
     const cur = categoryDeleteWarning;
-    setCategoryDeleteWarning(null);
     if (!cur) return;
     try {
       const { undoSnap, pinSnap } = await moveIdsToUncategorized(cur.ids, cur.path);
+      // Close only after storage and pinned-reference cleanup both succeed.
+      setCategoryDeleteWarning(null);
       haptic("tap");
       // Auto-expand the Uncategorized bucket so the user immediately
       // sees the moved notes land there.
