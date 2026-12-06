@@ -411,6 +411,36 @@ describe("restoreNoteCategoryIfUnchangedInIndexedDb", () => {
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(records.get(changed.id)).toEqual(changed);
   });
+  test("rejects a failed category rollback put and preserves the Uncategorized note", async () => {
+    const original = {
+      id: "note-category-rollback-put-failure",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "operation-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB put failed");
+    const { db, calls } = makeIndexedDb(records, { putError });
+
+    await expect(restoreNoteCategoryIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      snapshot: {
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School"],
+      },
+      expectedUpdatedAt: "operation-time",
+      originalUpdatedAt: "before-operation",
+      hadOriginalUpdatedAt: true,
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
 });
 
 
@@ -550,6 +580,40 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(records.get(current.id)).toEqual(current);
   });
+  test("rejects a failed category Undo put and preserves the Uncategorized note", async () => {
+    const original = {
+      id: "note-category-undo-put-failure",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "move-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const { db, calls } = makeIndexedDb(records, {
+      putError: new Error("IndexedDB put failed"),
+    });
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    Object.defineProperty(snapshot, "_expectedUpdatedAt", {
+      value: "move-time",
+      enumerable: false,
+    });
+
+    await expect(restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      snapshot,
+      updatedAt: () => "undo-time",
+    })).rejects.toThrow("IndexedDB put failed");
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
 });
 
 
@@ -633,6 +697,37 @@ describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
 
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
   });
+  test("rejects a failed lifecycle Undo put and preserves the archived note", async () => {
+    const original = {
+      id: "note-lifecycle-undo-put-failure",
+      archived_at: "archive-operation-time",
+      deleted_at: null,
+      updated_at: "archive-operation-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB put failed");
+    const { db, calls } = makeIndexedDb(records, { putError });
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: {
+        archived_at: "archive-operation-time",
+        deleted_at: null,
+      },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      previous,
+      updatedAt: () => "undo-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
 });
 
 
@@ -690,4 +785,24 @@ describe("updateSettingsAtomicallyInIndexedDb", () => {
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(records.get("app_settings")).toEqual({ theme: "dark" });
   });
+  test("rejects a failed settings put and preserves the original settings", async () => {
+    const original = {
+      pinned_categories: ["Home"],
+      custom_packs: ["Camping"],
+      theme: "dark",
+    };
+    const records = new Map([["app_settings", original]]);
+    const putError = new Error("IndexedDB put failed");
+    const { db, calls } = makeIndexedDb(records, { putError });
+
+    await expect(updateSettingsAtomicallyInIndexedDb({
+      dbInfo: { db, storeName: "settings" },
+      update: (current) => ({ ...current, pinned_categories: [] }),
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get("app_settings")).toEqual(original);
+  });
+
 });
