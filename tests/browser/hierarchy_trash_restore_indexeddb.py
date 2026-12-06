@@ -362,9 +362,7 @@ async def test_hierarchy_trash_and_restore_persist_in_indexeddb(
             restored_record["note_associations"]["by_note_id"]
         ) == {"note-writing", "note-pencils"}
 
-        await modal.get_by_role("button", name="Close").click() if (
-            await modal.get_by_role("button", name="Close").count()
-        ) else page.keyboard.press("Escape")
+        await page.keyboard.press("Escape")
         await expand_main_category(page)
         await page.get_by_text(
             "Browser Test — Writing Note", exact=True
