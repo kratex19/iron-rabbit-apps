@@ -70,6 +70,7 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
+import { createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
 import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
 import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
@@ -389,15 +390,8 @@ export default function NotesApp() {
           const pinSnap = await cleanupPinnedRefsForPath(path);
           toast.success(`"${path[path.length - 1]}" removed`);
           fetchData();
-          if (pinSnap) {
-            setRecentAction({
-              type: "category_removed",
-              count: 1,
-              label: path[path.length - 1],
-              undoSnap: new Map(),
-              pinSnap,
-            });
-          }
+          const undoAction = createEmptyCategoryRemovalUndoAction(path, pinSnap);
+          if (undoAction) setRecentAction(undoAction);
         } catch (err) {
           console.error("Category pin cleanup failed:", err);
           toast.error("Could not remove the category's pinned shortcuts. Please try again.");
