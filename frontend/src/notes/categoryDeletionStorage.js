@@ -35,10 +35,6 @@ export const moveStoredNotesToUncategorized = async ({
   cleanupPinnedRefs,
   updatedAt = new Date().toISOString(),
 }) => {
-  const categoryPath = normalizeCategoryPath(path);
-  if (categoryPath.length === 0) {
-    throw new TypeError("A non-empty category path is required");
-  }
   if (
     !storage
     || typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function"
@@ -48,6 +44,11 @@ export const moveStoredNotesToUncategorized = async ({
   }
   if (typeof cleanupPinnedRefs !== "function") {
     throw new TypeError("A pin-cleanup function is required");
+  }
+
+  const categoryPath = normalizeCategoryPath(path);
+  if (categoryPath.length === 0) {
+    throw new TypeError("A non-empty category path is required");
   }
 
   const undoSnap = new Map();
