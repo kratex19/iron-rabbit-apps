@@ -277,6 +277,18 @@ async def test_trash_persists_in_indexeddb(browser, base_url: str) -> None:
         assert trashed.get("category_path") == ["Projects"], (
             f"Lifecycle action unexpectedly rewrote the category path: {trashed!r}"
         )
+
+        # Undo must restore the trashed note to the active lifecycle state.
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        restored = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=False
+        )
+        assert restored.get("archived_at") in (None, ""), (
+            f"Undo left the note archived: {restored!r}"
+        )
+        assert restored.get("category_path") == ["Projects"], (
+            f"Undo unexpectedly rewrote the category path: {restored!r}"
+        )
     finally:
         await context.close()
 
