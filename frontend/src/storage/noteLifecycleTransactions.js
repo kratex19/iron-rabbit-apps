@@ -281,25 +281,36 @@ export const restoreNoteCategoryIfUnchangedInIndexedDb = ({
       const store = transaction.objectStore(dbInfo.storeName);
       const request = store.get(noteId);
       request.onsuccess = () => {
-        const note = request.result;
-        if (
-          !note
-          || (Array.isArray(note.category_path) && note.category_path.length > 0)
-          || note.category
-          || note.subcategory
-          || note.updated_at !== expectedUpdatedAt
-        ) return;
+        try {
+          const note = request.result;
+          if (
+            !note
+            || (Array.isArray(note.category_path) && note.category_path.length > 0)
+            || note.category
+            || note.subcategory
+            || note.updated_at !== expectedUpdatedAt
+          ) return;
 
-        const updated = {
-          ...note,
-          category: snapshot.category || "",
-          subcategory: snapshot.subcategory || "",
-          category_path: snapshot.category_path.slice(),
-        };
-        if (hadOriginalUpdatedAt) updated.updated_at = originalUpdatedAt;
-        else delete updated.updated_at;
-        store.put(updated, noteId);
-        restored = true;
+          const updated = {
+            ...note,
+            category: snapshot.category || "",
+            subcategory: snapshot.subcategory || "",
+            category_path: snapshot.category_path.slice(),
+          };
+          if (hadOriginalUpdatedAt) updated.updated_at = originalUpdatedAt;
+          else delete updated.updated_at;
+          store.put(updated, noteId);
+          restored = true;
+        } catch (error) {
+          // Request callbacks run after the transaction-setup try/catch.
+          // Abort explicitly and preserve the original callback exception.
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the original callback error.
+          }
+        }
       };
       request.onerror = () => {
         try {
