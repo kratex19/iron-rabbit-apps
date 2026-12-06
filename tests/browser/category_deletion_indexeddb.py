@@ -308,15 +308,42 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
     )
     context, page = await prepare_page(browser, base_url, [original])
     try:
+        # Simulate a note entering the category after the app loaded but
+        # before the user opens its delete warning. The warning must query
+        # current storage rather than trust the potentially stale React list.
+        await page.evaluate(
+            """async ({ databaseName, note }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction("notes", "readwrite");
+                tx.objectStore("notes").put(note, note.id);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Pre-warning note insert aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME, "note": added},
+        )
+
         await page.locator('[data-testid="category-toggle-Projects"]').click()
         await page.locator('[data-testid="category-delete-Projects"]').click()
         warning = page.locator('[data-testid="category-delete-warning-dialog"]')
         await warning.wait_for()
         warning_text = await warning.inner_text()
-        assert "1 note" in warning_text, warning_text
+        assert "2 notes" in warning_text, warning_text
 
-        # Simulate another active note entering the category after the warning
+        # Simulate a third active note entering the category after the warning
         # captured its affected-note list but before the user confirms deletion.
+        added_during_warning = make_note(
+            "browser-category-concurrency-added-during-warning",
+            "Added during warning",
+            "Projects",
+        )
         await page.evaluate(
             """async ({ databaseName, note }) => {
               const db = await new Promise((resolve, reject) => {
@@ -333,7 +360,7 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
               });
               db.close();
             }""",
-            {"databaseName": DATABASE_NAME, "note": added},
+            {"databaseName": DATABASE_NAME, "note": added_during_warning},
         )
 
         await page.locator(
@@ -346,13 +373,17 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
         await wait_for_lifecycle(
             page, original["id"], "deleted_at", should_be_set=True
         )
-        newly_added = await wait_for_lifecycle(
+        newly_added_before_warning = await wait_for_lifecycle(
             page, added["id"], "deleted_at", should_be_set=True
         )
-        assert newly_added.get("category_path") == ["Projects"], (
-            "Category deletion unexpectedly rewrote the concurrently added "
-            f"note's path: {newly_added!r}"
+        newly_added_during_warning = await wait_for_lifecycle(
+            page, added_during_warning["id"], "deleted_at", should_be_set=True
         )
+        for newly_added in (newly_added_before_warning, newly_added_during_warning):
+            assert newly_added.get("category_path") == ["Projects"], (
+                "Category deletion unexpectedly rewrote a concurrently added "
+                f"note's path: {newly_added!r}"
+            )
     finally:
         await context.close()
 
