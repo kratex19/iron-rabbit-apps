@@ -701,6 +701,40 @@ describe("restoreNoteCategoryForUndoInIndexedDb", () => {
     expect(records.get(original.id)).toEqual(original);
   });
 
+  test("rejects a synchronous category Undo put exception and preserves the Uncategorized note", async () => {
+    const original = {
+      id: "note-category-undo-sync-put-failure",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "move-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB category Undo put threw synchronously");
+    const { db, calls } = makeIndexedDb(records, { putThrowError: putError });
+    const snapshot = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    Object.defineProperty(snapshot, "_expectedUpdatedAt", {
+      value: "move-time",
+      enumerable: false,
+    });
+
+    await expect(restoreNoteCategoryForUndoInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      snapshot,
+      updatedAt: () => "undo-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
+
 });
 
 
