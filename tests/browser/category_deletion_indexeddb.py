@@ -527,6 +527,134 @@ async def test_delete_subcategory_includes_deep_descendants_and_undo_restores_pa
         await context.close()
 
 
+async def test_trash_subcategory_includes_deep_descendants_and_undo_restores_paths(
+    browser, base_url: str
+) -> None:
+    direct = make_note(
+        "browser-trash-projects-direct", "Projects direct trash note", "Work"
+    )
+    direct["subcategory"] = "Projects"
+    direct["category_path"] = ["Work", "Projects"]
+
+    deep = make_note(
+        "browser-trash-projects-deep", "Planning deep trash note", "Work"
+    )
+    deep["subcategory"] = "Projects"
+    deep["category_path"] = ["Work", "Projects", "Planning"]
+
+    sibling = make_note(
+        "browser-trash-design-sibling", "Design sibling trash note", "Work"
+    )
+    sibling["subcategory"] = "Design"
+    sibling["category_path"] = ["Work", "Design"]
+
+    context, page = await prepare_page(
+        browser,
+        base_url,
+        [direct, deep, sibling],
+        pinned_subcategory_paths=[["Work", "Projects"]],
+    )
+    try:
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        projects = page.locator('[data-testid="nested-subgroup-1-Projects"]')
+        await projects.wait_for()
+        await projects.locator('[data-testid="nested-subgroup-toggle-Projects"]').click()
+        await page.locator('[data-testid="nested-subgroup-2-Planning"]').wait_for()
+
+        await projects.locator(
+            '[data-testid="subcategory-delete-Projects"]'
+        ).click()
+        warning = page.locator(
+            '[data-testid="category-delete-warning-dialog"]'
+        )
+        await warning.wait_for()
+        warning_text = await warning.inner_text()
+        assert "Projects" in warning_text, warning_text
+        assert "2 notes" in warning_text, warning_text
+
+        await page.locator(
+            '[data-testid="category-delete-warning-continue"]'
+        ).click()
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        trashed_direct = await wait_for_lifecycle(
+            page, direct["id"], "deleted_at", should_be_set=True
+        )
+        trashed_deep = await wait_for_lifecycle(
+            page, deep["id"], "deleted_at", should_be_set=True
+        )
+        for note in (trashed_direct, trashed_deep):
+            assert note.get("archived_at") in (None, ""), (
+                f"Trash left a descendant archived: {note!r}"
+            )
+        assert trashed_direct.get("category_path") == ["Work", "Projects"], (
+            f"Trash rewrote the direct descendant path: {trashed_direct!r}"
+        )
+        assert trashed_deep.get("category_path") == [
+            "Work", "Projects", "Planning"
+        ], f"Trash rewrote the deep descendant path: {trashed_deep!r}"
+
+        untouched_sibling = await read_note(page, sibling["id"])
+        assert untouched_sibling and not untouched_sibling.get("deleted_at"), (
+            f"Trashing Projects changed its sibling Design note: {untouched_sibling!r}"
+        )
+        assert untouched_sibling.get("category_path") == ["Work", "Design"], (
+            f"Trashing Projects rewrote its sibling path: {untouched_sibling!r}"
+        )
+        settings_after_trash = await read_settings(page)
+        assert ["Work", "Projects"] not in settings_after_trash.get(
+            "pinned_subcategory_paths", []
+        ), (
+            "Trashing Projects did not remove its pinned shortcut: "
+            f"{settings_after_trash!r}"
+        )
+
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        restored_direct = await wait_for_lifecycle(
+            page, direct["id"], "deleted_at", should_be_set=False
+        )
+        restored_deep = await wait_for_lifecycle(
+            page, deep["id"], "deleted_at", should_be_set=False
+        )
+        assert restored_direct.get("category_path") == ["Work", "Projects"], (
+            f"Undo did not restore the direct descendant path: {restored_direct!r}"
+        )
+        assert restored_deep.get("category_path") == [
+            "Work", "Projects", "Planning"
+        ], f"Undo did not restore the deep descendant path: {restored_deep!r}"
+
+        still_untouched_sibling = await read_note(page, sibling["id"])
+        assert still_untouched_sibling and not still_untouched_sibling.get(
+            "deleted_at"
+        ), (
+            f"Undo changed the unrelated sibling note: {still_untouched_sibling!r}"
+        )
+        assert still_untouched_sibling.get("category_path") == [
+            "Work", "Design"
+        ], f"Undo changed the sibling hierarchy path: {still_untouched_sibling!r}"
+        settings_after_undo = await read_settings(page)
+        assert ["Work", "Projects"] in settings_after_undo.get(
+            "pinned_subcategory_paths", []
+        ), (
+            "Undo did not restore the Projects pinned shortcut: "
+            f"{settings_after_undo!r}"
+        )
+
+        await page.evaluate("localStorage.setItem('ir_pinned_subs_open', '1')")
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        await page.locator('[data-testid="pinned-sub-item-Projects"]').wait_for()
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        projects = page.locator('[data-testid="nested-subgroup-1-Projects"]')
+        await projects.wait_for()
+        await projects.locator('[data-testid="nested-subgroup-toggle-Projects"]').click()
+        await page.locator('[data-testid="nested-subgroup-2-Planning"]').wait_for()
+    finally:
+        await context.close()
+
+
 async def test_pinned_subcategory_remains_deletable(browser, base_url: str) -> None:
     target = make_note(
         "browser-pinned-subcategory-target", "Pinned Projects note", "Work"
@@ -640,6 +768,10 @@ async def run(base_url: str) -> None:
                 browser, base_url
             )
             print("PASS: deleting a subcategory moves direct and deep descendants only; Undo restores paths and pin")
+            await test_trash_subcategory_includes_deep_descendants_and_undo_restores_paths(
+                browser, base_url
+            )
+            print("PASS: trashing a subcategory moves direct and deep descendants only; Undo restores paths and pin")
             await test_pinned_subcategory_remains_deletable(browser, base_url)
             print("PASS: pinned subcategory remains in its hierarchy and opens the correct delete warning and chooser")
         finally:
