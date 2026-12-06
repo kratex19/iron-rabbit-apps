@@ -530,12 +530,17 @@ export default function AppModals(p) {
         onArchive={async () => {
           const ids = p.deleteChoice?.ids || [];
           const fromBulk = p.deleteChoice?.fromBulk;
-          p.setDeleteChoice(null);
+          const pendingCategoryPath = p.pendingCategoryDelete?.path;
           try {
             await p.performArchive(ids);
+            p.setDeleteChoice(null);
             if (fromBulk) p.clearSelection();
           } catch (err) {
             console.error("Archive action failed:", err);
+            // Category lifecycle failures reopen the category warning in
+            // NotesApp; close this chooser so the recovery prompt is visible.
+            // For ordinary note failures, keep the chooser open for retry.
+            if (pendingCategoryPath) p.setDeleteChoice(null);
             toast.error(
               err?.rollbackErrors?.length
                 ? "Archive failed and some notes could not be restored automatically. Please review your notes before retrying."
@@ -547,15 +552,20 @@ export default function AppModals(p) {
         onTrash={async () => {
           const ids = p.deleteChoice?.ids || [];
           const fromBulk = p.deleteChoice?.fromBulk;
-          p.setDeleteChoice(null);
+          const pendingCategoryPath = p.pendingCategoryDelete?.path;
           try {
             await p.performTrash(ids);
+            p.setDeleteChoice(null);
             if (fromBulk) p.clearSelection();
           } catch (err) {
             console.error("Trash action failed:", err);
+            // Category lifecycle failures reopen the category warning in
+            // NotesApp; close this chooser so the recovery prompt is visible.
+            // For ordinary note failures, keep the chooser open for retry.
+            if (pendingCategoryPath) p.setDeleteChoice(null);
             toast.error(
               err?.rollbackErrors?.length
-                ? "Moving to Trash failed and some notes could not be restored automatically. Please review your notes before retrying."
+                ? "Moving to Trash failed and some notes could not be restored automatically. Please review them before retrying."
                 : "Could not move the selected notes to Trash. Please check storage and try again."
             );
             p.fetchData();
