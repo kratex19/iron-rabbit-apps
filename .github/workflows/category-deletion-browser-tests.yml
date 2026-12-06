@@ -85,6 +85,9 @@ jobs:
       - name: Run real-browser IndexedDB category deletion tests
         run: python tests/browser/category_deletion_indexeddb.py --base-url http://127.0.0.1:3000
 
+      - name: Run real-browser permanent hierarchy Trash/Restore tests
+        run: python tests/browser/hierarchy_trash_restore_indexeddb.py --base-url http://127.0.0.1:3000
+
       - name: Show frontend log if browser test fails
         if: failure()
         run: |
