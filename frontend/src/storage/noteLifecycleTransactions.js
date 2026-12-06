@@ -377,36 +377,47 @@ export const restoreNoteCategoryForUndoInIndexedDb = ({
       const store = transaction.objectStore(dbInfo.storeName);
       const request = store.get(noteId);
       request.onsuccess = () => {
-        const note = request.result;
-        if (!note) return;
+        try {
+          const note = request.result;
+          if (!note) return;
 
-        const currentPath = Array.isArray(note.category_path) ? note.category_path : [];
-        const alreadyRestored = (
-          note.category === (snapshot.category || "")
-          && note.subcategory === (snapshot.subcategory || "")
-          && currentPath.length === snapshot.category_path.length
-          && currentPath.every((part, index) => part === snapshot.category_path[index])
-        );
-        if (alreadyRestored) {
+          const currentPath = Array.isArray(note.category_path) ? note.category_path : [];
+          const alreadyRestored = (
+            note.category === (snapshot.category || "")
+            && note.subcategory === (snapshot.subcategory || "")
+            && currentPath.length === snapshot.category_path.length
+            && currentPath.every((part, index) => part === snapshot.category_path[index])
+          );
+          if (alreadyRestored) {
+            restored = true;
+            return;
+          }
+
+          if (currentPath.length > 0 || note.category || note.subcategory) return;
+          // The note must still be in the exact Uncategorized state created by
+          // this move. A later content edit also changes updated_at, so an old
+          // Undo cannot overwrite a newer user action.
+          if (note.updated_at !== snapshot._expectedUpdatedAt) return;
+
+          const timestamp = updatedAt();
+          store.put({
+            ...note,
+            category: snapshot.category || "",
+            subcategory: snapshot.subcategory || "",
+            category_path: snapshot.category_path.slice(),
+            ...(timestamp ? { updated_at: timestamp } : {}),
+          }, noteId);
           restored = true;
-          return;
+        } catch (error) {
+          // IndexedDB request callbacks execute outside the transaction-setup
+          // try/catch. Abort and reject with the original callback exception.
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the original callback error.
+          }
         }
-
-        if (currentPath.length > 0 || note.category || note.subcategory) return;
-        // The note must still be in the exact Uncategorized state created by
-        // this move. A later content edit also changes updated_at, so an old
-        // Undo cannot overwrite a newer user action.
-        if (note.updated_at !== snapshot._expectedUpdatedAt) return;
-
-        const timestamp = updatedAt();
-        store.put({
-          ...note,
-          category: snapshot.category || "",
-          subcategory: snapshot.subcategory || "",
-          category_path: snapshot.category_path.slice(),
-          ...(timestamp ? { updated_at: timestamp } : {}),
-        }, noteId);
-        restored = true;
       };
       request.onerror = () => {
         try {
