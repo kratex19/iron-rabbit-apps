@@ -944,7 +944,6 @@ async def run(base_url: str) -> None:
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
             await test_category_delete_includes_note_added_while_warning_is_open(browser, base_url)
             print("PASS: category deletion includes notes added while its warning is open")
-            print("PASS: category Trash persists in IndexedDB without rewriting category_path")
             await test_move_subcategory_to_uncategorized_and_undo_restores_pins(
                 browser, base_url
             )
