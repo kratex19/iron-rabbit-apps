@@ -45,7 +45,7 @@ jest.mock("@/components/ui/alert-dialog", () => {
 
 import CategoryDeleteWarningDialog from "./CategoryDeleteWarningDialog";
 
-function DialogHarness({ action }) {
+function DialogHarness({ action, actionType = "continue" }) {
   const [isOpen, setIsOpen] = useState(true);
 
   return (
@@ -55,8 +55,8 @@ function DialogHarness({ action }) {
       targetLabel="School"
       targetKind="subcategory"
       count={2}
-      onMoveToUncategorized={jest.fn()}
-      onContinueToTrash={action}
+      onMoveToUncategorized={actionType === "move" ? action : jest.fn()}
+      onContinueToTrash={actionType === "continue" ? action : jest.fn()}
       isDark={false}
     />
   );
@@ -77,23 +77,28 @@ describe("CategoryDeleteWarningDialog async actions", () => {
     container.remove();
   });
 
-  test("keeps the warning open and disables both actions while confirmation is pending", async () => {
+  test.each([
+    ["continue to trash", "continue", "category-delete-warning-continue"],
+    ["move to Uncategorized", "move", "category-delete-warning-move-uncategorized"],
+  ])("keeps the warning open and disables both actions while %s is pending", async (_label, actionType, actionTestId) => {
     let resolveAction;
     const pendingAction = new Promise((resolve) => {
       resolveAction = resolve;
     });
     const action = jest.fn(() => pendingAction);
 
-    act(() => root.render(<DialogHarness action={action} />));
+    act(() => root.render(<DialogHarness action={action} actionType={actionType} />));
 
+    const actionButton = container.querySelector(`[data-testid="${actionTestId}"]`);
     const continueButton = container.querySelector('[data-testid="category-delete-warning-continue"]');
     const moveButton = container.querySelector('[data-testid="category-delete-warning-move-uncategorized"]');
+    expect(actionButton).not.toBeNull();
     expect(continueButton).not.toBeNull();
     expect(moveButton).not.toBeNull();
 
     const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
     await act(async () => {
-      continueButton.dispatchEvent(clickEvent);
+      actionButton.dispatchEvent(clickEvent);
       await Promise.resolve();
     });
 
