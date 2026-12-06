@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Archive, Trash2, X } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -14,10 +14,25 @@ export default function DeleteChoiceDialog({
   isOpen, onClose, count = 1, retentionLabel = "7 days",
   onArchive, onTrash, isDark,
 }) {
+  const [isProcessing, setIsProcessing] = useState(false);
   const plural = count === 1 ? "" : "s";
   const noun = count === 1 ? "this note" : `${count} notes`;
+
+  const runAction = async (event, action) => {
+    // The parent closes this dialog only after its async operation succeeds.
+    // Prevent Radix's default auto-close and block duplicate submissions.
+    event.preventDefault();
+    if (isProcessing) return;
+    setIsProcessing(true);
+    try {
+      await action?.();
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   return (
-    <AlertDialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+    <AlertDialog open={isOpen} onOpenChange={(o) => !o && !isProcessing && onClose()}>
       <AlertDialogContent
         className={`${isDark ? "bg-[#0B1221] border-white/10" : "bg-white border-gray-200"}`}
         data-testid="delete-choice-dialog"
@@ -40,20 +55,23 @@ export default function DeleteChoiceDialog({
         </AlertDialogHeader>
         <AlertDialogFooter className="flex-col sm:flex-row gap-2">
           <AlertDialogCancel
+            disabled={isProcessing}
             className={isDark ? "border-white/10 text-slate-300 hover:bg-white/5" : ""}
             data-testid="delete-choice-cancel"
           >
             <X className="w-4 h-4 mr-1.5" /> Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            onClick={onArchive}
+            disabled={isProcessing}
+            onClick={(event) => runAction(event, onArchive)}
             className={`${isDark ? "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30" : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300"}`}
             data-testid="delete-choice-archive"
           >
             <Archive className="w-4 h-4 mr-1.5" /> Archive
           </AlertDialogAction>
           <AlertDialogAction
-            onClick={onTrash}
+            disabled={isProcessing}
+            onClick={(event) => runAction(event, onTrash)}
             className="bg-red-500 hover:bg-red-600 text-white"
             data-testid="delete-choice-trash"
           >
