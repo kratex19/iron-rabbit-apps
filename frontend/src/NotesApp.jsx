@@ -2025,10 +2025,10 @@ export default function NotesApp() {
     }
   };
 
-  // Toggle a subcategory's pinned state. Pinned subcategories are
-  // removed from their parent hierarchy and rendered inside the Green
-  // "Pinned N subcategories" rail at the top of the page. Path is
-  // stored as an array of strings; comparisons use a joined key.
+  // Toggle a subcategory's pinned state. Pinned subcategories remain
+  // in their original hierarchy; the Green "Pinned N subcategories" rail
+  // displays shortcuts to them. Path is stored as an array of strings;
+  // comparisons use a joined key.
   const handleTogglePinSubcategory = async (path) => {
     try {
       const arr = Array.isArray(path) ? path : [];
