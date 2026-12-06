@@ -266,6 +266,30 @@ describe("moveStoredNotesToUncategorized", () => {
     });
   });
 
+  test("rejects a missing or empty category path before reading or cleaning storage", async () => {
+    const storage = {
+      getNote: jest.fn(),
+      saveNote: jest.fn(),
+      moveNoteToUncategorizedIfCategoryMatches: jest.fn(),
+      restoreNoteCategoryIfUnchanged: jest.fn(),
+    };
+    const cleanupPinnedRefs = jest.fn();
+
+    for (const path of [undefined, [], [" ", ""]]) {
+      await expect(moveStoredNotesToUncategorized({
+        storage,
+        ids: ["note-1"],
+        path,
+        cleanupPinnedRefs,
+      })).rejects.toThrow("non-empty category path");
+    }
+
+    expect(storage.getNote).not.toHaveBeenCalled();
+    expect(storage.saveNote).not.toHaveBeenCalled();
+    expect(storage.moveNoteToUncategorizedIfCategoryMatches).not.toHaveBeenCalled();
+    expect(cleanupPinnedRefs).not.toHaveBeenCalled();
+  });
+
   test("rejects missing storage and cleanup adapters before doing work", async () => {
     await expect(moveStoredNotesToUncategorized({
       storage: {},
