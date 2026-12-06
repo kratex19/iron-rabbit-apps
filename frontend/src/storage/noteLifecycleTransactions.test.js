@@ -272,6 +272,33 @@ describe("moveNoteToUncategorizedInIndexedDb", () => {
     expect(original.ui_brightness).toEqual({ text: 0.7, bg: 0.4 });
   });
 
+  test("rejects a failed Uncategorized put and preserves the original category", async () => {
+    const original = {
+      id: "note-uncategorize-put-failure",
+      title: "Keep original title",
+      content: "Keep original content",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+      updated_at: "before-operation",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB put failed");
+    const { db, calls } = makeIndexedDb(records, { putError });
+
+    await expect(moveNoteToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: original.id,
+      targetPath: ["Home", "School"],
+      updatedAt: () => "operation-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[1].transaction).toBe(calls[2].transaction);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
   test("skips notes moved outside the target category", async () => {
     const records = new Map([["note-moved", {
       id: "note-moved",
