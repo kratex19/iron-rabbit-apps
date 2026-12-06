@@ -757,6 +757,45 @@ describe("updateSettingsAtomicallyInIndexedDb", () => {
     expect(calls[1].transaction).toBe(calls[2].transaction);
   });
 
+  test("preserves a settings change committed before the transaction reads the record", async () => {
+    const records = new Map([["app_settings", {
+      pinned_categories: ["Home"],
+      custom_packs: ["Camping"],
+      theme: "dark",
+    }]]);
+    const { db, calls } = makeIndexedDb(records);
+
+    // Model another settings writer committing before this transaction's
+    // queued IndexedDB get request is serviced.
+    const updatePromise = updateSettingsAtomicallyInIndexedDb({
+      dbInfo: { db, storeName: "settings" },
+      update: (current) => ({
+        ...current,
+        pinned_categories: [],
+      }),
+    });
+    records.set("app_settings", {
+      ...records.get("app_settings"),
+      theme: "light",
+      pack_pins: ["custom-camping"],
+    });
+
+    await expect(updatePromise).resolves.toEqual({
+      pinned_categories: [],
+      custom_packs: ["Camping"],
+      theme: "light",
+      pack_pins: ["custom-camping"],
+    });
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(records.get("app_settings")).toEqual({
+      pinned_categories: [],
+      custom_packs: ["Camping"],
+      theme: "light",
+      pack_pins: ["custom-camping"],
+    });
+  });
+
   test("persists an updater that mutates and returns the current record", async () => {
     const records = new Map([["app_settings", { theme: "light", pinned_categories: ["Home"] }]]);
     const { db, calls } = makeIndexedDb(records);
