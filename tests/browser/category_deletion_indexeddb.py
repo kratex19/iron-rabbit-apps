@@ -952,6 +952,73 @@ async def test_pinned_subcategory_remains_deletable(browser, base_url: str) -> N
         await context.close()
 
 
+async def test_note_moved_out_while_warning_is_open_is_not_deleted(
+    browser, base_url: str
+) -> None:
+    target = make_note(
+        "browser-category-moved-out-during-warning",
+        "Moved out during warning",
+        "Projects",
+    )
+    context, page = await prepare_page(browser, base_url, [target])
+    try:
+        await page.locator('[data-testid="category-toggle-Projects"]').click()
+        await page.locator('[data-testid="category-delete-Projects"]').click()
+        warning = page.locator('[data-testid="category-delete-warning-dialog"]')
+        await warning.wait_for()
+
+        # Move the note to an unrelated category while the warning is open.
+        # The subsequent confirmation must not use the warning's stale ID list.
+        await page.evaluate(
+            """async ({ databaseName, noteId }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction("notes", "readwrite");
+                const store = tx.objectStore("notes");
+                const get = store.get(noteId);
+                get.onsuccess = () => {
+                  const note = get.result;
+                  if (!note) {
+                    tx.abort();
+                    reject(new Error("Expected note was missing"));
+                    return;
+                  }
+                  note.category = "Personal";
+                  note.subcategory = "";
+                  note.category_path = ["Personal"];
+                  store.put(note, note.id);
+                };
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Category move aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME, "noteId": target["id"]},
+        )
+
+        await page.locator(
+            '[data-testid="category-delete-warning-continue"]'
+        ).click()
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        unchanged = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=False
+        )
+        assert unchanged.get("category_path") == ["Personal"], (
+            "Category deletion affected a note that had already moved to an "
+            f"unrelated category: {unchanged!r}"
+        )
+    finally:
+        await context.close()
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -975,6 +1042,8 @@ async def run(base_url: str) -> None:
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
             await test_category_delete_includes_note_added_while_warning_is_open(browser, base_url)
             print("PASS: category deletion includes notes added while its warning is open")
+            await test_note_moved_out_while_warning_is_open_is_not_deleted(browser, base_url)
+            print("PASS: category deletion leaves notes moved out while its warning is open untouched")
             await test_move_subcategory_to_uncategorized_and_undo_restores_pins(
                 browser, base_url
             )
