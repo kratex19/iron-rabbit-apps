@@ -527,6 +527,124 @@ async def test_delete_subcategory_includes_deep_descendants_and_undo_restores_pa
         await context.close()
 
 
+async def test_archive_subcategory_includes_deep_descendants_and_undo_restores_paths(
+    browser, base_url: str
+) -> None:
+    direct = make_note(
+        "browser-archive-projects-direct", "Projects direct archive note", "Work"
+    )
+    direct["subcategory"] = "Projects"
+    direct["category_path"] = ["Work", "Projects"]
+
+    deep = make_note(
+        "browser-archive-projects-deep", "Planning deep archive note", "Work"
+    )
+    deep["subcategory"] = "Projects"
+    deep["category_path"] = ["Work", "Projects", "Planning"]
+
+    sibling = make_note(
+        "browser-archive-design-sibling", "Design sibling archive note", "Work"
+    )
+    sibling["subcategory"] = "Design"
+    sibling["category_path"] = ["Work", "Design"]
+
+    context, page = await prepare_page(
+        browser,
+        base_url,
+        [direct, deep, sibling],
+    )
+    try:
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        projects = page.locator('[data-testid="nested-subgroup-1-Projects"]')
+        await projects.wait_for()
+        await projects.locator('[data-testid="nested-subgroup-toggle-Projects"]').click()
+        await page.locator('[data-testid="nested-subgroup-2-Planning"]').wait_for()
+
+        await projects.locator(
+            '[data-testid="subcategory-delete-Projects"]'
+        ).click()
+        warning = page.locator(
+            '[data-testid="category-delete-warning-dialog"]'
+        )
+        await warning.wait_for()
+        warning_text = await warning.inner_text()
+        assert "Projects" in warning_text, warning_text
+        assert "2 notes" in warning_text, warning_text
+
+        await page.locator(
+            '[data-testid="category-delete-warning-continue"]'
+        ).click()
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+        await page.locator('[data-testid="delete-choice-archive"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        archived_direct = await wait_for_lifecycle(
+            page, direct["id"], "archived_at", should_be_set=True
+        )
+        archived_deep = await wait_for_lifecycle(
+            page, deep["id"], "archived_at", should_be_set=True
+        )
+        for note in (archived_direct, archived_deep):
+            assert note.get("deleted_at") in (None, ""), (
+                f"Archive also placed a descendant in Trash: {note!r}"
+            )
+        assert archived_direct.get("category_path") == ["Work", "Projects"], (
+            f"Archive rewrote the direct descendant path: {archived_direct!r}"
+        )
+        assert archived_deep.get("category_path") == [
+            "Work", "Projects", "Planning"
+        ], f"Archive rewrote the deep descendant path: {archived_deep!r}"
+
+        untouched_sibling = await read_note(page, sibling["id"])
+        assert untouched_sibling and not untouched_sibling.get("archived_at"), (
+            f"Archiving Projects changed its sibling Design note: {untouched_sibling!r}"
+        )
+        assert not untouched_sibling.get("deleted_at"), (
+            f"Archiving Projects placed its sibling in Trash: {untouched_sibling!r}"
+        )
+        assert untouched_sibling.get("category_path") == ["Work", "Design"], (
+            f"Archiving Projects rewrote its sibling path: {untouched_sibling!r}"
+        )
+
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        restored_direct = await wait_for_lifecycle(
+            page, direct["id"], "archived_at", should_be_set=False
+        )
+        restored_deep = await wait_for_lifecycle(
+            page, deep["id"], "archived_at", should_be_set=False
+        )
+        for note in (restored_direct, restored_deep):
+            assert note.get("deleted_at") in (None, ""), (
+                f"Undo left a descendant in Trash: {note!r}"
+            )
+        assert restored_direct.get("category_path") == ["Work", "Projects"], (
+            f"Undo did not restore the direct descendant path: {restored_direct!r}"
+        )
+        assert restored_deep.get("category_path") == [
+            "Work", "Projects", "Planning"
+        ], f"Undo did not restore the deep descendant path: {restored_deep!r}"
+
+        still_untouched_sibling = await read_note(page, sibling["id"])
+        assert still_untouched_sibling and not still_untouched_sibling.get(
+            "archived_at"
+        ), (
+            f"Undo changed the unrelated sibling note: {still_untouched_sibling!r}"
+        )
+        assert still_untouched_sibling.get("category_path") == [
+            "Work", "Design"
+        ], f"Undo changed the sibling hierarchy path: {still_untouched_sibling!r}"
+
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        await page.locator('[data-testid="category-toggle-Work"]').click()
+        projects = page.locator('[data-testid="nested-subgroup-1-Projects"]')
+        await projects.wait_for()
+        await projects.locator('[data-testid="nested-subgroup-toggle-Projects"]').click()
+        await page.locator('[data-testid="nested-subgroup-2-Planning"]').wait_for()
+    finally:
+        await context.close()
+
+
 async def test_trash_subcategory_includes_deep_descendants_and_undo_restores_paths(
     browser, base_url: str
 ) -> None:
@@ -758,6 +876,10 @@ async def run(base_url: str) -> None:
         try:
             await test_archive_and_undo_preserve_newer_edits(browser, base_url)
             print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
+            await test_archive_subcategory_includes_deep_descendants_and_undo_restores_paths(
+                browser, base_url
+            )
+            print("PASS: archiving a subcategory archives direct and deep descendants only; Undo restores paths")
             await test_trash_persists_in_indexeddb(browser, base_url)
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
             await test_move_subcategory_to_uncategorized_and_undo_restores_pins(
