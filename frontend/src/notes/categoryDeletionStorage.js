@@ -7,9 +7,23 @@
  */
 import {
   captureNoteCategorySnapshot,
+  getActiveNoteIdsUnderCategoryPath,
   moveNoteToUncategorized,
   restoreNoteCategorySnapshot,
 } from "./categoryDeletionHelpers";
+
+/**
+ * Refresh active note membership immediately before a category-warning action.
+ * A note may have entered the category after the warning was opened; callers
+ * must fail closed if the current note list cannot be read.
+ */
+export const getCurrentNoteIdsUnderCategoryPath = async (storage, path) => {
+  if (!storage || typeof storage.getAllNotes !== "function") {
+    throw new TypeError("A storage adapter with getAllNotes support is required");
+  }
+  const notes = await storage.getAllNotes();
+  return getActiveNoteIdsUnderCategoryPath(notes, path);
+};
 
 const normalizeCategoryPath = (path) =>
   (Array.isArray(path) ? path : [])
