@@ -362,10 +362,21 @@ export default function NotesApp() {
   const openDeleteSubcategoryConfirm = (path) => {
     routeDeleteToChoice(path);
   };
-  const routeDeleteToChoice = (rawPath) => {
+  const routeDeleteToChoice = async (rawPath) => {
     const path = (Array.isArray(rawPath) ? rawPath : []).map((s) => String(s || "").trim()).filter(Boolean);
     if (path.length === 0) return;
-    const affectedIds = getActiveNoteIdsUnderCategoryPath(notes, path);
+
+    // Read current IndexedDB membership before choosing the empty-category
+    // path or opening the warning; the React notes snapshot may be stale.
+    let affectedIds;
+    try {
+      affectedIds = await getCurrentNoteIdsUnderCategoryPath(StorageService, path);
+    } catch (err) {
+      console.error("Could not refresh notes before opening category deletion warning:", err);
+      toast.error("Could not verify the category's notes. Please try again.");
+      return;
+    }
+
     if (affectedIds.length === 0) {
       // Category/sub with no notes — clean up pinned refs and expose an
       // Undo pill so the pin removal is reversible (Repair #2A · A).
