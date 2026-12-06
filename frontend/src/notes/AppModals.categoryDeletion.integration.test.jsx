@@ -119,7 +119,7 @@ jest.mock("../quickguide/QuickGuideProvider", () => ({
 
 import AppModals from "./AppModals";
 
-function AppModalsDeletionHarness() {
+function AppModalsDeletionHarness({ archiveAction } = {}) {
   const [warning, setWarning] = useState(null);
   const [deleteChoice, setDeleteChoice] = useState(null);
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState(null);
@@ -144,6 +144,7 @@ function AppModalsDeletionHarness() {
       setWarning(null);
     },
     performArchive: async (ids) => {
+      if (archiveAction) await archiveAction(ids);
       setResult(JSON.stringify({
         action: "archive",
         ids,
@@ -217,6 +218,27 @@ describe("AppModals category deletion handoff", () => {
     expect(element).not.toBeNull();
     act(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   };
+
+  test("keeps the chooser open and disables its controls while Archive is pending", async () => {
+    let resolveArchive;
+    const archiveAction = jest.fn(() => new Promise((resolve) => { resolveArchive = resolve; }));
+    act(() => root.render(<AppModalsDeletionHarness archiveAction={archiveAction} />));
+
+    click('[data-testid="open-unrelated-delete"]');
+    click('[data-testid="delete-choice-archive"]');
+
+    expect(archiveAction).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="delete-choice-archive"]').disabled).toBe(true);
+    expect(container.querySelector('[data-testid="delete-choice-trash"]').disabled).toBe(true);
+    expect(container.querySelector('[data-testid="delete-choice-cancel"]').disabled).toBe(true);
+
+    await act(async () => resolveArchive());
+
+    expect(container.querySelector('[data-testid="delete-choice-dialog"]')).toBeNull();
+    expect(container.querySelector('[data-testid="deletion-result"]').textContent)
+      .toBe(JSON.stringify({ action: "archive", ids: ["unrelated-note"], path: null }));
+  });
 
   test("Continue hands the category note IDs and path to Archive", async () => {
     act(() => root.render(<AppModalsDeletionHarness />));
