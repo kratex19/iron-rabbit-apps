@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { FolderOpen, Trash2, X, AlertTriangle } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -20,7 +20,21 @@ export default function CategoryDeleteWarningDialog({
   isOpen, onClose, targetLabel, targetKind = "category",
   count = 0, onMoveToUncategorized, onContinueToTrash, isDark,
 }) {
+  const [isProcessing, setIsProcessing] = useState(false);
   const noun = count === 1 ? "note" : "notes";
+
+  const runAction = async (event, action) => {
+    // Keep the alert open until the parent confirms the async operation
+    // by clearing its warning state. This also prevents duplicate submits.
+    event.preventDefault();
+    if (isProcessing) return;
+    setIsProcessing(true);
+    try {
+      await action?.();
+    } finally {
+      setIsProcessing(false);
+    }
+  };
   return (
     <AlertDialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent
@@ -60,14 +74,16 @@ export default function CategoryDeleteWarningDialog({
             <X className="w-4 h-4 mr-1.5" /> Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            onClick={onMoveToUncategorized}
+            disabled={isProcessing}
+            onClick={(event) => runAction(event, onMoveToUncategorized)}
             className={`${isDark ? "bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 border border-sky-500/30" : "bg-sky-100 text-sky-800 hover:bg-sky-200 border border-sky-300"}`}
             data-testid="category-delete-warning-move-uncategorized"
           >
             <FolderOpen className="w-4 h-4 mr-1.5" /> Move to Uncategorized
           </AlertDialogAction>
           <AlertDialogAction
-            onClick={onContinueToTrash}
+            disabled={isProcessing}
+            onClick={(event) => runAction(event, onContinueToTrash)}
             className="bg-red-500 hover:bg-red-600 text-white"
             data-testid="category-delete-warning-continue"
           >
