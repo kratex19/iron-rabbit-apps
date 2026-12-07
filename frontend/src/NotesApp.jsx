@@ -1515,12 +1515,12 @@ export default function NotesApp() {
         const key = categoryPathKey(cleanPath);
         const current = (await StorageService.getSettings()) || {};
         const list = Array.isArray(current.pinned_subcategory_paths) ? current.pinned_subcategory_paths : [];
-        const alreadySubPinned = list.some((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") === key);
+        const alreadySubPinned = list.some((p) => categoryPathKey(p) === key);
         // If either the note itself is (legacy) pinned OR the sub is
         // pinned, this tap is an "unpin" — otherwise it's a "pin".
         const isCurrentlyPinned = !!existing.pinned || alreadySubPinned;
         const nextList = alreadySubPinned
-          ? list.filter((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") !== key)
+          ? list.filter((p) => categoryPathKey(p) !== key)
           : (isCurrentlyPinned ? list : [...list, cleanPath]);
         await StorageService.saveSettings({ pinned_subcategory_paths: nextList });
         // Always sync the note's own pin flag off — the Green rail is
@@ -2069,9 +2069,9 @@ export default function NotesApp() {
       const key = categoryPathKey(arr);
       const current = (await StorageService.getSettings()) || {};
       const list = Array.isArray(current.pinned_subcategory_paths) ? current.pinned_subcategory_paths : [];
-      const has = list.some((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") === key);
+      const has = list.some((p) => categoryPathKey(p) === key);
       const next = has
-        ? list.filter((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") !== key)
+        ? list.filter((p) => categoryPathKey(p) !== key)
         : [...list, arr.map((s) => String(s || "").trim())];
       await StorageService.saveSettings({ pinned_subcategory_paths: next });
       haptic("milestone");
@@ -2413,7 +2413,7 @@ export default function NotesApp() {
         .map((s) => String(s || "").trim())
         .filter(Boolean);
       if (path.length === 0) continue;
-      const key = path.join("\u241E");
+      const key = categoryPathKey(path);
       if (!seen.has(key)) seen.set(key, path);
     }
     return Array.from(seen.values());
