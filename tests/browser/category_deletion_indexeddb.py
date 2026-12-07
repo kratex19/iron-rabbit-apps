@@ -1097,15 +1097,22 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         warning = page.locator('[data-testid="category-delete-warning-dialog"]')
         await warning.wait_for()
 
-        # Move the note through the real edit UI while the warning is open.
-        # This updates both persisted storage and the app's active note state.
-        await page.locator(f'[data-testid="accordion-edit-{target["id"]}"]').click()
-        await page.locator('[data-testid="note-modal-dialog"]').wait_for()
-        await page.locator('[data-testid="category-path-toggle"]').click()
-        await page.locator('[data-testid="category-path-input-0"]').fill("Personal")
-        await page.locator('[data-testid="category-path-input-0"]').press("Tab")
-        await page.locator('[data-testid="note-modal-save"]').click()
-        await page.locator('[data-testid="note-modal-dialog"]').wait_for(state="hidden")
+        # A warning is a modal, so perform the concurrent edit in a second
+        # real app tab sharing this browser context and IndexedDB database.
+        # The original tab keeps its warning open with the earlier snapshot.
+        edit_page = await context.new_page()
+        await edit_page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+        await edit_page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        await edit_page.locator('[data-testid="category-toggle-Projects"]').click()
+        await edit_page.locator(
+            f'[data-testid="accordion-edit-{target["id"]}"]'
+        ).click()
+        await edit_page.locator('[data-testid="note-modal-dialog"]').wait_for()
+        await edit_page.locator('[data-testid="category-path-toggle"]').click()
+        await edit_page.locator('[data-testid="category-path-input-0"]').fill("Personal")
+        await edit_page.locator('[data-testid="category-path-input-0"]').press("Tab")
+        await edit_page.locator('[data-testid="note-modal-save"]').click()
+        await edit_page.locator('[data-testid="note-modal-dialog"]').wait_for(state="hidden")
         moved = await wait_for_lifecycle(
             page, target["id"], "deleted_at", should_be_set=False
         )
