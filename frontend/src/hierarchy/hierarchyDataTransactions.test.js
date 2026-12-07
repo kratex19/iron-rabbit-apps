@@ -764,7 +764,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
 
     expect(restored.restoredRootId).toBe("writing");
     expect(restored.hierarchyData.hierarchy.nodes.writing.name).toBe("Writing");
-    expect(restored.hierarchyData.hierarchy.nodes.personal).toBeDefined();
+    expect(restored.hierarchyData.hierarchy.nodes.personal).toBeUndefined();
     expect(restored.hierarchyData.trash).toHaveLength(1);
     expect(restored.hierarchyData.trash[0].root_id).toBe("personal");
     expect(reorderedRecord.hierarchy.nodes.writing).toBeUndefined();
