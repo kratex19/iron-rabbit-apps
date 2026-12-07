@@ -366,6 +366,22 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
         await page.locator(
             '[data-testid="category-delete-warning-continue"]'
         ).click()
+
+        # The note added after the warning opened changes the affected set.
+        # Refresh the displayed count and require a second confirmation before
+        # exposing the destructive Archive/Trash chooser.
+        await warning.wait_for(state="visible")
+        warning_text = await warning.inner_text()
+        assert "3 notes" in warning_text, (
+            f"Warning did not refresh after a note was added: {warning_text!r}"
+        )
+        assert not await page.locator(
+            '[data-testid="delete-choice-dialog"]'
+        ).is_visible(), "Stale confirmation unexpectedly opened the chooser"
+
+        await page.locator(
+            '[data-testid="category-delete-warning-continue"]'
+        ).click()
         await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
         await page.locator('[data-testid="delete-choice-trash"]').click()
         await page.locator('[data-testid="recent-action-pill"]').wait_for()
