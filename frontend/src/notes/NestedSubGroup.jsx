@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import AccordionNoteItem from "./AccordionNoteItem";
 import HierarchyPathButton from "./HierarchyPathButton";
 import { getVisibleSubcategoryBuckets } from "./pinnedSubcategoryHelpers";
+import { categoryPathKey } from "./categoryDeletionHelpers";
 
 /**
  * Extract the nested category path off a note. Prefers the modern
@@ -62,7 +63,9 @@ export default function NestedSubGroup(props) {
 
   const fullPath = useMemo(() => [...ancestorPath, label], [ancestorPath, label]);
   const fullPathKey = useMemo(() => subcatPathKey(fullPath), [fullPath]);
-  const isPinnedSub = !!(pinnedSubKeys && pinnedSubKeys.has(fullPathKey));
+  // Pinned membership uses the shared collision-safe key used by NotesApp.
+  // Keep fullPathKey separate: it remains the accordion-state key format.
+  const isPinnedSub = !!(pinnedSubKeys && pinnedSubKeys.has(categoryPathKey(fullPath)));
   const droppableId = useMemo(() => encodeNestedDroppableId(fullPath), [fullPath]);
   
   // HIERARCHY ACCORDION REDESIGN: Check if this subcategory should be highlighted
