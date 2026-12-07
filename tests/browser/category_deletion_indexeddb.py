@@ -362,6 +362,11 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
             }""",
             {"databaseName": DATABASE_NAME, "note": added_during_warning},
         )
+        persisted_during_warning = await read_note(page, added_during_warning["id"])
+        assert persisted_during_warning == added_during_warning, (
+            "Concurrent fixture note was not committed to IndexedDB before confirmation: "
+            f"{persisted_during_warning!r}"
+        )
 
         # The note is written directly to IndexedDB after the warning opens.
         # Confirmation must read fresh storage, update the warning from 2 to 3,
