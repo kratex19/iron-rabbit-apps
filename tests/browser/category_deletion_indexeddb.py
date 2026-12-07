@@ -363,35 +363,22 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
             {"databaseName": DATABASE_NAME, "note": added_during_warning},
         )
 
-        # The added note was written directly to IndexedDB without updating
-        # the app's in-memory React note list. Verify the warning confirmation
-        # reads fresh storage rather than assuming external writes push UI state.
+        # The note is written directly to IndexedDB after the warning opens.
+        # Confirmation must read fresh storage, update the warning from 2 to 3,
+        # and require a second confirmation before opening the chooser.
         await page.locator(
             '[data-testid="category-delete-warning-continue"]'
         ).click()
 
         await warning.wait_for(state="visible")
         warning_text = await warning.inner_text()
-        assert "2 notes" in warning_text, (
-            f"Warning changed despite unchanged storage membership: {warning_text!r}"
+        assert "3 notes" in warning_text, (
+            f"Warning did not refresh after a note was added: {warning_text!r}"
         )
         assert not await page.locator(
             '[data-testid="delete-choice-dialog"]'
-        ).is_visible(), "Unexpected chooser before a changed membership could be confirmed"
+        ).is_visible(), "Unexpected chooser before the refreshed count was confirmed"
 
-        # Updating the stored note set must be reflected by the fresh read.
-        # Refresh the app data as a user-visible creation/move would do,
-        # then ensure the warning's snapshot is revalidated on confirmation.
-        await page.reload(wait_until="domcontentloaded")
-        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
-        await page.locator('[data-testid="category-toggle-Projects"]').click()
-        await page.locator('[data-testid="category-delete-Projects"]').click()
-        warning = page.locator('[data-testid="category-delete-warning-dialog"]')
-        await warning.wait_for()
-        warning_text = await warning.inner_text()
-        assert "3 notes" in warning_text, (
-            f"Fresh warning did not include the IndexedDB note: {warning_text!r}"
-        )
         await page.locator(
             '[data-testid="category-delete-warning-continue"]'
         ).click()
