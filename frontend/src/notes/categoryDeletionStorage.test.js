@@ -1,4 +1,4 @@
-import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
+import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
 
 const makeAtomicCategoryMove = (records, onMove = () => {}) => jest.fn(async (id, path, updatedAt) => {
   const note = records.get(id);
@@ -813,5 +813,22 @@ describe("getCurrentNoteIdsUnderCategoryPath", () => {
 
     await expect(getCurrentNoteIdsUnderCategoryPath(storage, ["Home"]))
       .rejects.toBe(failure);
+  });
+});
+
+
+describe("hasSameNoteIdMembership", () => {
+  test("treats membership as an unordered set", () => {
+    expect(hasSameNoteIdMembership(["note-a", "note-b"], ["note-b", "note-a"])).toBe(true);
+  });
+
+  test("detects newly added, removed, or replaced notes", () => {
+    expect(hasSameNoteIdMembership(["note-a"], ["note-a", "note-b"])).toBe(false);
+    expect(hasSameNoteIdMembership(["note-a", "note-b"], ["note-a"])).toBe(false);
+    expect(hasSameNoteIdMembership(["note-a"], ["note-b"])).toBe(false);
+  });
+
+  test("ignores invalid and duplicate IDs consistently", () => {
+    expect(hasSameNoteIdMembership(["note-a", null, "note-a"], ["note-a"])).toBe(true);
   });
 });
