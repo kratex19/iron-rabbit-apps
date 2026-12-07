@@ -59,6 +59,7 @@ async def seed_test_database(
     page: Page,
     notes: list[dict],
     pinned_subcategory_paths: list[list[str]] | None = None,
+    settings_overrides: dict | None = None,
 ) -> None:
     settings = {
         "id": "app_settings",
@@ -72,6 +73,8 @@ async def seed_test_database(
         "trash_retention_days": 7,
         "pinned_subcategory_paths": pinned_subcategory_paths or [],
     }
+    if settings_overrides:
+        settings.update(settings_overrides)
 
     await page.evaluate(
         """async ({ databaseName, notes, settings }) => {
@@ -864,6 +867,88 @@ async def test_trash_subcategory_includes_deep_descendants_and_undo_restores_pat
         await context.close()
 
 
+async def test_empty_category_pin_cleanup_and_undo(browser, base_url: str) -> None:
+    unrelated = make_note(
+        "browser-empty-category-unrelated",
+        "Unrelated note keeps Home populated",
+        "Other",
+    )
+    context, page = await prepare_page(
+        browser,
+        base_url,
+        [unrelated],
+        pinned_subcategory_paths=[["Empty Projects", "Planning"]],
+    )
+    try:
+        # Keep an intentionally empty category visible using the app's
+        # supported Keep Empty Categories setting and saved category order.
+        await page.evaluate(
+            """async ({ databaseName }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction("settings", "readwrite");
+                const store = tx.objectStore("settings");
+                const get = store.get("app_settings");
+                get.onsuccess = () => {
+                  const settings = get.result || {};
+                  settings.keep_empty_categories = true;
+                  settings.category_order = ["Empty Projects", "Other"];
+                  settings.sticky_categories = ["Empty Projects"];
+                  store.put(settings, "app_settings");
+                };
+                get.onerror = () => reject(get.error);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Empty-category settings update aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME},
+        )
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        empty_group = page.locator('[data-testid="category-group-Empty Projects"]')
+        await empty_group.wait_for(timeout=10000)
+        assert await empty_group.locator('[data-testid="category-count"]').inner_text() == "0"
+
+        await empty_group.locator('[data-testid="category-delete-Empty Projects"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for(timeout=10000)
+
+        settings_after_remove = await read_settings(page)
+        assert "Empty Projects" not in settings_after_remove.get("category_order", []), (
+            f"Empty category remained in saved category order: {settings_after_remove!r}"
+        )
+        assert "Empty Projects" not in settings_after_remove.get("sticky_categories", []), (
+            f"Empty category remained in sticky categories: {settings_after_remove!r}"
+        )
+        assert ["Empty Projects", "Planning"] not in settings_after_remove.get(
+            "pinned_subcategory_paths", []
+        ), f"Empty category retained a pinned descendant shortcut: {settings_after_remove!r}"
+        unchanged = await read_note(page, unrelated["id"])
+        assert unchanged and unchanged.get("category_path") == ["Other"], (
+            f"Removing an empty category changed an unrelated note: {unchanged!r}"
+        )
+
+        await page.locator('[data-testid="recent-action-undo"]').click()
+        settings_after_undo = await read_settings(page)
+        assert "Empty Projects" in settings_after_undo.get("category_order", []), (
+            f"Undo did not restore category order: {settings_after_undo!r}"
+        )
+        assert "Empty Projects" in settings_after_undo.get("sticky_categories", []), (
+            f"Undo did not restore sticky category state: {settings_after_undo!r}"
+        )
+        assert ["Empty Projects", "Planning"] in settings_after_undo.get(
+            "pinned_subcategory_paths", []
+        ), f"Undo did not restore the pinned descendant shortcut: {settings_after_undo!r}"
+        assert await page.locator('[data-testid="recent-action-pill"]').count() == 0
+    finally:
+        await context.close()
+
+
 async def test_pinned_subcategory_remains_deletable(browser, base_url: str) -> None:
     target = make_note(
         "browser-pinned-subcategory-target", "Pinned Projects note", "Work"
@@ -1056,6 +1141,8 @@ async def run(base_url: str) -> None:
                 browser, base_url
             )
             print("PASS: trashing a subcategory moves direct and deep descendants only; Undo restores paths and pin")
+            await test_empty_category_pin_cleanup_and_undo(browser, base_url)
+            print("PASS: empty category pin cleanup is reversible through the real NotesApp UI and IndexedDB")
             await test_pinned_subcategory_remains_deletable(browser, base_url)
             print("PASS: pinned subcategory remains in its hierarchy and opens the correct delete warning and chooser")
         finally:
