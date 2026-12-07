@@ -481,33 +481,44 @@ export const restoreNoteLifecycleIfUnchangedInIndexedDb = ({
       const store = transaction.objectStore(dbInfo.storeName);
       const request = store.get(noteId);
       request.onsuccess = () => {
-        const note = request.result;
-        if (!note) return;
+        try {
+          const note = request.result;
+          if (!note) return;
 
-        const expected = previous._expectedLifecycle;
-        const prior = {
-          archived_at: previous.archived_at || null,
-          deleted_at: previous.deleted_at || null,
-        };
-        const current = {
-          archived_at: note.archived_at || null,
-          deleted_at: note.deleted_at || null,
-        };
-        if (current.archived_at === prior.archived_at && current.deleted_at === prior.deleted_at) {
+          const expected = previous._expectedLifecycle;
+          const prior = {
+            archived_at: previous.archived_at || null,
+            deleted_at: previous.deleted_at || null,
+          };
+          const current = {
+            archived_at: note.archived_at || null,
+            deleted_at: note.deleted_at || null,
+          };
+          if (current.archived_at === prior.archived_at && current.deleted_at === prior.deleted_at) {
+            restored = true;
+            return;
+          }
+          if (current.archived_at !== expected.archived_at || current.deleted_at !== expected.deleted_at) {
+            return;
+          }
+
+          const timestamp = updatedAt();
+          store.put({
+            ...note,
+            ...prior,
+            ...(timestamp ? { updated_at: timestamp } : {}),
+          }, noteId);
           restored = true;
-          return;
+        } catch (error) {
+          // Request callbacks execute after transaction setup. Abort explicitly
+          // so a synchronous updater or put failure cannot resolve as success.
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the original callback error.
+          }
         }
-        if (current.archived_at !== expected.archived_at || current.deleted_at !== expected.deleted_at) {
-          return;
-        }
-
-        const timestamp = updatedAt();
-        store.put({
-          ...note,
-          ...prior,
-          ...(timestamp ? { updated_at: timestamp } : {}),
-        }, noteId);
-        restored = true;
       };
       request.onerror = () => {
         try {
