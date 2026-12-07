@@ -742,6 +742,38 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     )).toBe(false);
   });
 
+  test("restores the selected Trash entry by stable identity after the list order changes", () => {
+    const firstTrash = trashHierarchyDataNode(makeRecord(), "writing");
+    const secondTrash = trashHierarchyDataNode(
+      firstTrash.hierarchyData,
+      "personal"
+    );
+    const reorderedRecord = {
+      ...secondTrash.hierarchyData,
+      trash: [...secondTrash.hierarchyData.trash].reverse(),
+    };
+    const selectedEntry = {
+      root_id: firstTrash.trashEntry.root_id,
+      trashed_at: firstTrash.trashEntry.trashed_at,
+    };
+
+    const restored = restoreHierarchyDataTrashEntry(
+      reorderedRecord,
+      selectedEntry
+    );
+
+    expect(restored.restoredRootId).toBe("writing");
+    expect(restored.hierarchyData.hierarchy.nodes.writing.name).toBe("Writing");
+    expect(restored.hierarchyData.hierarchy.nodes.personal).toBeDefined();
+    expect(restored.hierarchyData.trash).toHaveLength(1);
+    expect(restored.hierarchyData.trash[0].root_id).toBe("personal");
+    expect(reorderedRecord.hierarchy.nodes.writing).toBeUndefined();
+    expect(reorderedRecord.trash.map(entry => entry.root_id)).toEqual([
+      "personal",
+      "writing",
+    ]);
+  });
+
   test("rejects an invalid Trash index without changing the saved record", () => {
     const record = makeRecord();
     const original = JSON.parse(JSON.stringify(record));
