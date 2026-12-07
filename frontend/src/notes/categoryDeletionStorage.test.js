@@ -712,6 +712,42 @@ describe("applyStoredNoteLifecycle", () => {
     expect(events).toHaveLength(1);
   });
 
+  test("uses atomic rollback when category pin cleanup fails after lifecycle transitions", async () => {
+    const failure = new Error("pin settings write failed");
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+    };
+    Object.defineProperty(previous, "_expectedLifecycle", {
+      value: { archived_at: null, deleted_at: "trash-operation-time" },
+      enumerable: false,
+    });
+    const storage = {
+      restoreLifecycle: jest.fn(),
+      restoreNoteLifecycleIfUnchanged: jest.fn().mockResolvedValue(true),
+      transitionNoteLifecycleIfCategoryMatches: jest.fn().mockResolvedValue(previous),
+    };
+    const cleanupPinnedRefs = jest.fn().mockRejectedValue(failure);
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1"],
+      path: ["Home", "School"],
+      transitionAction: "trash",
+      transitionNote: jest.fn(),
+      cleanupPinnedRefs,
+    })).rejects.toBe(failure);
+
+    expect(storage.transitionNoteLifecycleIfCategoryMatches).toHaveBeenCalledWith(
+      "note-1",
+      ["Home", "School"],
+      "trash",
+    );
+    expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenCalledWith("note-1", previous);
+    expect(storage.restoreLifecycle).not.toHaveBeenCalled();
+    expect(cleanupPinnedRefs).toHaveBeenCalledTimes(1);
+  });
+
   test("reports rollback failures without hiding the original failure", async () => {
     const failure = new Error("transition failed");
     const storage = {
