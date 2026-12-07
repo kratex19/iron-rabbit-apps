@@ -455,7 +455,7 @@ export function restoreHierarchyDataTrashEntry(record, selectedEntry) {
   if (!Number.isInteger(trashIndex) ||
       trashIndex < 0 || trashIndex >= record.trash.length) {
     throw new HierarchyDataTransactionError(
-      "The selected hierarchy Trash entry no longer exists.",
+      "The selected hierarchy Trash entry does not exist.",
       "TRASH_ENTRY_NOT_FOUND"
     );
   }
