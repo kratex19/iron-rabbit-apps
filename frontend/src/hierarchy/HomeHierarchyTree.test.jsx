@@ -594,4 +594,47 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       .toBe("STALE_HIERARCHY_SNAPSHOT");
   });
 
+
+  test("uses the final dragged rectangle to place an item before its target", () => {
+    const onMoveNode = jest.fn().mockResolvedValue(undefined);
+    const tree = [
+      { id: "main-a", type: "M", name: "A", depth: 0, accordion_open: false, notes: [], children: [] },
+      { id: "main-b", type: "M", name: "B", depth: 0, accordion_open: false, notes: [], children: [] },
+      { id: "main-c", type: "M", name: "C", depth: 0, accordion_open: false, notes: [], children: [] },
+    ];
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
+    act(() => globalThis.__homeHierarchyDragEnd({
+      active: {
+        id: "main-c",
+        rect: { current: { translated: { top: 0, bottom: 40 } } },
+      },
+      over: { id: "main-b", rect: { top: 50, bottom: 90 } },
+      delta: { y: 60 },
+    }));
+
+    expect(onMoveNode).toHaveBeenCalledWith("main-c", null, 1);
+  });
+
+  test("uses the final dragged rectangle to place an item after its target", () => {
+    const onMoveNode = jest.fn().mockResolvedValue(undefined);
+    const tree = [
+      { id: "main-a", type: "M", name: "A", depth: 0, accordion_open: false, notes: [], children: [] },
+      { id: "main-b", type: "M", name: "B", depth: 0, accordion_open: false, notes: [], children: [] },
+      { id: "main-c", type: "M", name: "C", depth: 0, accordion_open: false, notes: [], children: [] },
+    ];
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
+    act(() => globalThis.__homeHierarchyDragEnd({
+      active: {
+        id: "main-a",
+        rect: { current: { translated: { top: 100, bottom: 140 } } },
+      },
+      over: { id: "main-b", rect: { top: 50, bottom: 90 } },
+      delta: { y: 60 },
+    }));
+
+    expect(onMoveNode).toHaveBeenCalledWith("main-a", null, 2);
+  });
+
 });
