@@ -1097,38 +1097,20 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         warning = page.locator('[data-testid="category-delete-warning-dialog"]')
         await warning.wait_for()
 
-        # Move the note to an unrelated category while the warning is open.
-        # The subsequent confirmation must not use the warning's stale ID list.
-        await page.evaluate(
-            """async ({ databaseName, noteId }) => {
-              const db = await new Promise((resolve, reject) => {
-                const request = indexedDB.open(databaseName);
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = () => reject(request.error);
-              });
-              await new Promise((resolve, reject) => {
-                const tx = db.transaction("notes", "readwrite");
-                const store = tx.objectStore("notes");
-                const get = store.get(noteId);
-                get.onsuccess = () => {
-                  const note = get.result;
-                  if (!note) {
-                    tx.abort();
-                    reject(new Error("Expected note was missing"));
-                    return;
-                  }
-                  note.category = "Personal";
-                  note.subcategory = "";
-                  note.category_path = ["Personal"];
-                  store.put(note, note.id);
-                };
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-                tx.onabort = () => reject(tx.error || new Error("Category move aborted"));
-              });
-              db.close();
-            }""",
-            {"databaseName": DATABASE_NAME, "noteId": target["id"]},
+        # Move the note through the real edit UI while the warning is open.
+        # This updates both persisted storage and the app's active note state.
+        await page.locator(f'[data-testid="accordion-edit-{target["id"]}"]').click()
+        await page.locator('[data-testid="note-modal-dialog"]').wait_for()
+        await page.locator('[data-testid="category-path-toggle"]').click()
+        await page.locator('[data-testid="category-path-input-0"]').fill("Personal")
+        await page.locator('[data-testid="category-path-input-0"]').press("Tab")
+        await page.locator('[data-testid="note-modal-save"]').click()
+        await page.locator('[data-testid="note-modal-dialog"]').wait_for(state="hidden")
+        moved = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=False
+        )
+        assert moved.get("category_path") == ["Personal"], (
+            f"Real app edit did not move the note to Personal: {moved!r}"
         )
 
         await page.locator(
