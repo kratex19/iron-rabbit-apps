@@ -423,20 +423,39 @@ export function trashHierarchyDataNode(record, nodeId) {
 }
 
 /**
- * Undo one Trash entry by its current array index.
+ * Undo one Trash entry by stable identity. A numeric index remains supported
+ * for older callers, but UI callers should pass the selected entry identity
+ * so a concurrent Trash-list reorder cannot change the restore target.
  *
  * Association conflicts abort the complete operation. This prevents a
  * hierarchy subtree from being restored while some of its reviewed links
- * are silently omitted or overwritten. The caller can present the conflict
- * for explicit resolution and retry without having persisted partial state.
+ * are silently omitted or overwritten.
  */
-export function restoreHierarchyDataTrashEntry(record, trashIndex) {
+export function restoreHierarchyDataTrashEntry(record, selectedEntry) {
   validateHierarchyDataRecord(record);
+
+  let trashIndex = -1;
+  if (Number.isInteger(selectedEntry)) {
+    trashIndex = selectedEntry;
+  } else if (
+    selectedEntry &&
+    typeof selectedEntry === "object" &&
+    typeof selectedEntry.root_id === "string" &&
+    typeof selectedEntry.trashed_at === "string"
+  ) {
+    const matches = record.trash
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) =>
+        entry?.root_id === selectedEntry.root_id &&
+        entry?.trashed_at === selectedEntry.trashed_at
+      );
+    if (matches.length === 1) trashIndex = matches[0].index;
+  }
 
   if (!Number.isInteger(trashIndex) ||
       trashIndex < 0 || trashIndex >= record.trash.length) {
     throw new HierarchyDataTransactionError(
-      "The selected hierarchy Trash entry does not exist.",
+      "The selected hierarchy Trash entry no longer exists.",
       "TRASH_ENTRY_NOT_FOUND"
     );
   }
