@@ -1103,10 +1103,16 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         edit_page = await context.new_page()
         await edit_page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
         await edit_page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
-        await edit_page.locator('[data-testid="category-toggle-Projects"]').click()
-        await edit_page.locator(
+        await edit_page.locator('[data-testid="category-group-Projects"]').wait_for(timeout=30000)
+        edit_button = edit_page.locator(
             f'[data-testid="accordion-edit-{target["id"]}"]'
-        ).click()
+        )
+        # Category accordions may already be open on a fresh mount. Only
+        # toggle when the note's Edit control is not currently visible.
+        if not await edit_button.is_visible():
+            await edit_page.locator('[data-testid="category-toggle-Projects"]').click()
+        await edit_button.wait_for(state="visible", timeout=30000)
+        await edit_button.click()
         await edit_page.locator('[data-testid="note-modal-dialog"]').wait_for()
         await edit_page.locator('[data-testid="category-path-toggle"]').click()
         await edit_page.locator('[data-testid="category-path-input-0"]').fill("Personal")
