@@ -627,14 +627,14 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={onMoveNode} />));
     act(() => globalThis.__homeHierarchyDragEnd({
       active: {
-        id: "main-a",
+        id: "main-c",
         rect: { current: { translated: { top: 100, bottom: 140 } } },
       },
       over: { id: "main-b", rect: { top: 50, bottom: 90 } },
-      delta: { y: 60 },
+      delta: { y: -60 },
     }));
 
-    expect(onMoveNode).toHaveBeenCalledWith("main-a", null, 2);
+    expect(onMoveNode).toHaveBeenCalledWith("main-c", null, 2);
   });
 
 });
