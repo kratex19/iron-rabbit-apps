@@ -208,4 +208,57 @@ describe("HomeHierarchyIntegration", () => {
     expect(container.querySelector('[data-testid="home-hierarchy-unresolved-notes"]'))
       .toBeNull();
   });
+  test("serializes the saved hierarchy portion before forwarding drag moves", () => {
+    const onMoveNode = jest.fn().mockResolvedValue(undefined);
+    const hierarchy = {
+      version: 1,
+      root_ids: ["main-a", "main-b"],
+      nodes: {
+        "main-a": { id: "main-a", type: "M", parent_id: null },
+        "main-b": { id: "main-b", type: "M", parent_id: null },
+      },
+    };
+    const hierarchySnapshot = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const renderData = {
+      tree: [
+        {
+          id: "main-a", type: "M", name: "A", depth: 0,
+          accordion_open: false, notes: [], children: [],
+        },
+        {
+          id: "main-b", type: "M", name: "B", depth: 0,
+          accordion_open: false, notes: [], children: [],
+        },
+      ],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        hierarchySnapshot={hierarchySnapshot}
+        onMoveNode={onMoveNode}
+      />
+    ));
+
+    act(() => globalThis.__homeHierarchyIntegrationDragEnd({
+      active: { id: "main-a" },
+      over: { id: "main-b" },
+      delta: { y: 10 },
+    }));
+
+    expect(onMoveNode).toHaveBeenCalledTimes(1);
+    expect(onMoveNode).toHaveBeenCalledWith(
+      "main-a",
+      null,
+      1,
+      JSON.stringify(hierarchy)
+    );
+  });
+
 });
