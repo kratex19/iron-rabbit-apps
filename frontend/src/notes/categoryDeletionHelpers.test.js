@@ -7,7 +7,18 @@ import {
   restoreNoteCategorySnapshot,
   getActiveNoteIdsUnderCategoryPath,
   createEmptyCategoryRemovalUndoAction,
+  categoryPathKey,
 } from "./categoryDeletionHelpers";
+
+describe("categoryPathKey", () => {
+  test("keeps distinct segment boundaries even when names contain the old separator", () => {
+    expect(categoryPathKey(["A\\u241EB", "C"])).not.toBe(categoryPathKey(["A", "B\\u241EC"]));
+  });
+
+  test("normalizes whitespace and empty segments consistently", () => {
+    expect(categoryPathKey([" Home ", "", " School "])).toBe(categoryPathKey(["Home", "School"]));
+  });
+});
 
 describe("isCategoryPathUnder", () => {
   test("matches a path and its descendants by complete segments", () => {
