@@ -121,12 +121,12 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
-  const restoreTrashEntry = useCallback(async (trashIndex) => {
+  const restoreTrashEntry = useCallback(async (selectedEntry) => {
     if (typeof storage.restoreSavedHierarchyTrashEntry !== "function") {
       throw new Error("Permanent-ID hierarchy Undo is not available.");
     }
 
-    const result = await storage.restoreSavedHierarchyTrashEntry(trashIndex);
+    const result = await storage.restoreSavedHierarchyTrashEntry(selectedEntry);
     await reload();
     return result;
   }, [storage, reload]);
