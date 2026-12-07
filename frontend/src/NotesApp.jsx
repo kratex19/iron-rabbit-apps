@@ -3539,8 +3539,8 @@ export default function NotesApp() {
         loading={savedHierarchyRenderData.loading}
         error={savedHierarchyRenderData.error}
         isDark={isDark}
-        onRestore={async (trashIndex) => {
-          await savedHierarchyRenderData.restoreTrashEntry(trashIndex);
+        onRestore={async (selectedEntry) => {
+          await savedHierarchyRenderData.restoreTrashEntry(selectedEntry);
           toast.success("Hierarchy item restored.");
         }}
       />
