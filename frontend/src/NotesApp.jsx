@@ -70,7 +70,7 @@ import { maybeOfferYearWrap } from "./utils/yearWrapOffer";
 import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
-import { createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
+import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
 import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
 import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
@@ -1022,17 +1022,17 @@ export default function NotesApp() {
       // note.pinned field (already persisted above → Blue rail).
       if (pinIntent && Array.isArray(pinIntent.path) && pinIntent.path.length >= 2) {
         const path = pinIntent.path.map((s) => String(s || "").trim()).filter(Boolean);
-        const key = path.join("\u241E");
+        const key = categoryPathKey(path);
         // Read the freshest settings from storage — the React `settings`
         // closure captured at render time can be stale mid-save (esp.
         // right after another Green-rail pin), causing the new path to
         // be dropped or duplicated. IndexedDB is the source of truth.
         const currentSettings = (await StorageService.getSettings()) || {};
         const list = Array.isArray(currentSettings.pinned_subcategory_paths) ? currentSettings.pinned_subcategory_paths : [];
-        const already = list.some((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") === key);
+        const already = list.some((p) => categoryPathKey(p) === key);
         let next = list;
         if (pinIntent.wants && !already) next = [...list, path];
-        else if (!pinIntent.wants && already) next = list.filter((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") !== key);
+        else if (!pinIntent.wants && already) next = list.filter((p) => categoryPathKey(p) !== key);
         if (next !== list) {
           await StorageService.saveSettings({ pinned_subcategory_paths: next });
           // Auto-expand the Green rail so the freshly pinned sub is
@@ -1512,7 +1512,7 @@ export default function NotesApp() {
         : [existing.category, existing.subcategory].filter(Boolean);
       const cleanPath = path.map((s) => String(s || "").trim()).filter(Boolean);
       if (cleanPath.length >= 2) {
-        const key = cleanPath.join("\u241E");
+        const key = categoryPathKey(cleanPath);
         const current = (await StorageService.getSettings()) || {};
         const list = Array.isArray(current.pinned_subcategory_paths) ? current.pinned_subcategory_paths : [];
         const alreadySubPinned = list.some((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") === key);
@@ -1767,7 +1767,7 @@ export default function NotesApp() {
         const srcPath = source.droppableId.startsWith(NESTED_PREFIX)
           ? source.droppableId.slice(NESTED_PREFIX.length).split(NESTED_SEP)
           : null;
-        if (srcPath && srcPath.join("\u241E") === dstPath.join("\u241E")) return;
+        if (srcPath && categoryPathKey(srcPath) === categoryPathKey(dstPath)) return;
 
         const original = notes.find((n) => n.id === noteId);
         if (!original) return;
@@ -2066,7 +2066,7 @@ export default function NotesApp() {
     try {
       const arr = Array.isArray(path) ? path : [];
       if (arr.length < 2) return; // must be a subcategory, not a top-level cat
-      const key = arr.map((s) => String(s || "").trim()).join("\u241E");
+      const key = categoryPathKey(arr);
       const current = (await StorageService.getSettings()) || {};
       const list = Array.isArray(current.pinned_subcategory_paths) ? current.pinned_subcategory_paths : [];
       const has = list.some((p) => (Array.isArray(p) ? p : []).map((s) => String(s || "").trim()).join("\u241E") === key);
@@ -2364,8 +2364,7 @@ export default function NotesApp() {
   // Pinned subcategory paths (each = array of strings). A subcategory
   // is any node with path.length >= 2. Duplicates are keyed by joined
   // string. Only paths whose notes still exist are kept for display.
-  const pinnedSubcategoryPathKey = (arr) =>
-    (Array.isArray(arr) ? arr : []).map((s) => String(s || "").trim()).join("\u241E");
+  const pinnedSubcategoryPathKey = categoryPathKey;
   const pinnedSubcategoryPaths = useMemo(() => {
     const raw = Array.isArray(settings?.pinned_subcategory_paths) ? settings.pinned_subcategory_paths : [];
     return raw
@@ -2636,7 +2635,7 @@ export default function NotesApp() {
               </div>
             )}
             {!isEmpty && pinnedSubcategoryBuckets.map(({ path, notes: bucketNotes }) => {
-              const key = path.map((s) => String(s || "").trim()).join("\u241E");
+              const key = categoryPathKey(path);
               const label = formatPinnedSubLabel(path);
               return (
                 <PinnedSubcategoryShortcut
