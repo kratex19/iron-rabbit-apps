@@ -69,7 +69,7 @@ export const removePinnedRefsForPath = (settings, path) => {
   return { patch: changed ? patch : null, pinSnap: changed ? pinSnap : null };
 };
 
-const categoryPathKey = (path) =>
+export const categoryPathKey = (path) =>
   JSON.stringify(
     (Array.isArray(path) ? path : [])
       .map((segment) => String(segment || "").trim())
