@@ -72,7 +72,7 @@ import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
 import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
-import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1439,6 +1439,14 @@ export default function NotesApp() {
       return;
     }
 
+    // If membership changed while the warning was open, refresh the count
+    // and require a fresh confirmation before changing any notes.
+    if (!hasSameNoteIdMembership(cur.ids, latestIds)) {
+      setCategoryDeleteWarning({ ...cur, ids: latestIds });
+      toast.info("The notes in this category changed. Review the updated count and confirm again.");
+      return;
+    }
+
     try {
       const { undoSnap, pinSnap } = await moveIdsToUncategorized(latestIds, cur.path);
       // Close only after storage and pinned-reference cleanup both succeed.
@@ -1490,6 +1498,14 @@ export default function NotesApp() {
       return;
     }
     const latestIds = getActiveNoteIdsUnderCategoryPath(latestNotes, cur.path);
+
+    // A stale warning must never silently confirm a different set of notes.
+    // Update the displayed count and require the user to confirm again.
+    if (!hasSameNoteIdMembership(cur.ids, latestIds)) {
+      setCategoryDeleteWarning({ ...cur, ids: latestIds });
+      toast.info("The notes in this category changed. Review the updated count and confirm again.");
+      return;
+    }
 
     // Hand off the refreshed IDs to the standard Archive/Trash chooser.
     // Stash the pending path so post-action we also clean pinned refs.
