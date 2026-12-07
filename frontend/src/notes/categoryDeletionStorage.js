@@ -207,3 +207,17 @@ export const applyStoredNoteLifecycle = async ({
     throw error;
   }
 };
+
+/**
+ * Compare the membership captured by a category warning with the latest
+ * active membership. Order is irrelevant; IDs are treated as a set.
+ */
+export const hasSameNoteIdMembership = (previousIds, latestIds) => {
+  const previous = new Set((Array.isArray(previousIds) ? previousIds : []).filter(Boolean).map(String));
+  const latest = new Set((Array.isArray(latestIds) ? latestIds : []).filter(Boolean).map(String));
+  if (previous.size !== latest.size) return false;
+  for (const id of previous) {
+    if (!latest.has(id)) return false;
+  }
+  return true;
+};
