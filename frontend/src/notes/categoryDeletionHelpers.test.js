@@ -132,6 +132,21 @@ describe("pinned category deletion and Undo", () => {
     });
   });
 
+  test("restores distinct paths even when a category name contains the old path separator", () => {
+    const existingPath = ["A\u241EB", "C"];
+    const removedPath = ["A", "B\u241EC"];
+    const restored = restorePinnedRefs({
+      pinned_subcategory_paths: [existingPath],
+    }, {
+      pinned_categories: [],
+      category_order: [],
+      sticky_categories: [],
+      pinned_subcategory_paths: [{ path: removedPath, index: 1 }],
+    });
+
+    expect(restored.pinned_subcategory_paths).toEqual([existingPath, removedPath]);
+  });
+
   test("returns no patch when the path has no pinned references", () => {
     expect(removePinnedRefsForPath({
       pinned_subcategory_paths: [["Work", "Office"]],
