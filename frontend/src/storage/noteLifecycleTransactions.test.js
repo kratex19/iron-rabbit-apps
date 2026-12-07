@@ -776,6 +776,43 @@ describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
     });
   });
 
+  test("restores a trashed note atomically while preserving current note content", async () => {
+    const current = {
+      id: "note-trash-lifecycle-undo",
+      title: "Preserve current title",
+      content: "Preserve current content",
+      category_path: ["Home", "School"],
+      archived_at: null,
+      deleted_at: "trash-operation-time",
+      updated_at: "trash-operation-time",
+    };
+    const records = new Map([[current.id, current]]);
+    const { db, calls } = makeIndexedDb(records);
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: { archived_at: null, deleted_at: "trash-operation-time" },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: current.id,
+      previous,
+      updatedAt: () => "undo-time",
+    })).resolves.toBe(true);
+
+    expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(records.get(current.id)).toMatchObject({
+      title: "Preserve current title",
+      content: "Preserve current content",
+      category_path: ["Home", "School"],
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "undo-time",
+    });
+  });
+
   test("does not undo a lifecycle state changed after the original action", async () => {
     const current = {
       id: "note-lifecycle-changed",
