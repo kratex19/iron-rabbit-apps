@@ -886,6 +886,68 @@ describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
     expect(records.get(original.id)).toEqual(original);
   });
 
+  test("rejects a synchronous lifecycle Undo put exception and preserves the archived note", async () => {
+    const original = {
+      id: "note-lifecycle-undo-sync-put-failure",
+      archived_at: "archive-operation-time",
+      deleted_at: null,
+      updated_at: "archive-operation-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const putError = new Error("IndexedDB lifecycle Undo put threw synchronously");
+    const { db, calls } = makeIndexedDb(records, { putThrowError: putError });
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: {
+        archived_at: "archive-operation-time",
+        deleted_at: null,
+      },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: { db, storeName: "notes" },
+      noteId: original.id,
+      previous,
+      updatedAt: () => "undo-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get", "put"]);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
+  test("rejects a lifecycle Undo timestamp callback exception and preserves the archived note", async () => {
+    const original = {
+      id: "note-lifecycle-undo-timestamp-failure",
+      archived_at: "archive-operation-time",
+      deleted_at: null,
+      updated_at: "archive-operation-time",
+    };
+    const records = new Map([[original.id, original]]);
+    const { db, calls } = makeIndexedDb(records);
+    const failure = new Error("Undo timestamp generation failed");
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: {
+        archived_at: "archive-operation-time",
+        deleted_at: null,
+      },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: { db, storeName: "notes" },
+      noteId: original.id,
+      previous,
+      updatedAt: () => { throw failure; },
+    })).rejects.toBe(failure);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(calls[1].transaction.aborted).toBe(true);
+    expect(records.get(original.id)).toEqual(original);
+  });
+
 });
 
 
