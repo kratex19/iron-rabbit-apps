@@ -55,13 +55,16 @@ export default function HierarchyTrashModal({
     [trash]
   );
 
-  const handleRestore = async (index) => {
+  const handleRestore = async (entry, index) => {
     if (typeof onRestore !== "function" || restoringIndex !== null) return;
 
     setRestoringIndex(index);
     setRestoreError(null);
     try {
-      await onRestore(index);
+      await onRestore({
+        root_id: entry?.root_id,
+        trashed_at: entry?.trashed_at,
+      });
     } catch (err) {
       setRestoreError(err?.message || "The hierarchy item could not be restored.");
     } finally {
@@ -143,7 +146,7 @@ export default function HierarchyTrashModal({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => handleRestore(index)}
+                      onClick={() => handleRestore(entry, index)}
                       disabled={restoringIndex !== null || typeof onRestore !== "function"}
                       data-testid={`hierarchy-trash-restore-${index}`}
                     >
