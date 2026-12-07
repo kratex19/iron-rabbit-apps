@@ -73,7 +73,10 @@ describe("HierarchyTrashModal", () => {
     });
 
     expect(onRestore).toHaveBeenCalledTimes(1);
-    expect(onRestore).toHaveBeenCalledWith(0);
+    expect(onRestore).toHaveBeenCalledWith({
+      root_id: "main-work",
+      trashed_at: "2026-11-30T15:30:00.000Z",
+    });
   });
 
   test("shows a restore failure without losing the Trash entry", async () => {
