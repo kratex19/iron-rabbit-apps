@@ -32,6 +32,17 @@ export default function HomeHierarchyIntegration({
     ? renderData
     : EMPTY_RENDER_DATA;
 
+  // NotesApp supplies the complete saved hierarchy record. The storage
+  // move API compares the hierarchy portion as a serialized snapshot, so
+  // normalize it here at the integration boundary before forwarding.
+  const expectedHierarchySnapshot =
+    hierarchySnapshot &&
+    typeof hierarchySnapshot === "object" &&
+    hierarchySnapshot.hierarchy &&
+    typeof hierarchySnapshot.hierarchy === "object"
+      ? JSON.stringify(hierarchySnapshot.hierarchy)
+      : hierarchySnapshot;
+
   return React.createElement(HomeHierarchyTree, {
     tree: safeRenderData.tree,
     unresolvedNotes: safeRenderData.unresolved_notes,
@@ -49,7 +60,7 @@ export default function HomeHierarchyIntegration({
         nodeId,
         newParentId,
         position,
-        hierarchySnapshot
+        expectedHierarchySnapshot
       )
       : null,
   });
