@@ -1111,7 +1111,34 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         # toggle when the note's Edit control is not currently visible.
         if not await edit_button.is_visible():
             await edit_page.locator('[data-testid="category-toggle-Projects"]').click()
-        await edit_button.wait_for(state="visible", timeout=30000)
+        try:
+            await edit_button.wait_for(state="visible", timeout=10000)
+        except Exception as error:
+            diagnostic = await edit_page.evaluate(
+                """({ noteId }) => {
+                  const group = document.querySelector(
+                    '[data-testid="category-group-Projects"]'
+                  );
+                  const note = document.querySelector(
+                    '[data-testid="accordion-note-' + noteId + '"]'
+                  );
+                  return {
+                    groupText: group?.innerText ?? null,
+                    groupHtml: group?.innerHTML?.slice(0, 5000) ?? null,
+                    notePresent: Boolean(note),
+                    noteText: note?.innerText ?? null,
+                    editCount: document.querySelectorAll(
+                      '[data-testid="accordion-edit-' + noteId + '"]'
+                    ).length,
+                    bodyText: document.body.innerText.slice(0, 5000),
+                  };
+                }""",
+                {"noteId": target["id"]},
+            )
+            raise AssertionError(
+                "Second-tab note Edit control did not appear; "
+                f"diagnostic={diagnostic!r}"
+            ) from error
         await edit_button.click()
         await edit_page.locator('[data-testid="note-modal-dialog"]').wait_for()
         await edit_page.locator('[data-testid="category-path-toggle"]').click()
