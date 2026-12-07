@@ -339,33 +339,60 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
 
         # Simulate a third active note entering the category after the warning
         # captured its affected-note list but before the user confirms deletion.
-        added_during_warning = make_note(
-            "browser-category-concurrency-added-during-warning",
-            "Added during warning",
-            "Projects",
+        # Add the note through a second real app tab while the first tab's
+        # warning remains open. This exercises the same localforage write path
+        # used by users, rather than bypassing it with a raw IndexedDB fixture.
+        concurrent_page = await context.new_page()
+        await concurrent_page.goto(
+            f"{base_url}/?screenshot=1", wait_until="domcontentloaded"
         )
-        await page.evaluate(
-            """async ({ databaseName, note }) => {
+        await concurrent_page.locator('[data-testid="notes-grouped"]').wait_for(
+            timeout=30000
+        )
+        await concurrent_page.locator('[data-testid="fab-add-note"]').click()
+        await concurrent_page.locator('[data-testid="note-modal-dialog"]').wait_for()
+        await concurrent_page.locator('[data-testid="note-title-input"]').fill(
+            "Concurrent category note"
+        )
+        await concurrent_page.locator('[data-testid="category-path-toggle"]').click()
+        await concurrent_page.locator('[data-testid="category-path-add"]').click()
+        await concurrent_page.locator('[data-testid="category-path-input-0"]').fill(
+            "Projects"
+        )
+        await concurrent_page.locator('[data-testid="category-path-input-0"]').press(
+            "Tab"
+        )
+        await concurrent_page.locator('[data-testid="note-modal-save"]').click()
+        await concurrent_page.locator('[data-testid="note-modal-dialog"]').wait_for(
+            state="hidden"
+        )
+
+        added_during_warning = await page.evaluate(
+            """async ({ databaseName, title }) => {
               const db = await new Promise((resolve, reject) => {
                 const request = indexedDB.open(databaseName);
                 request.onsuccess = () => resolve(request.result);
                 request.onerror = () => reject(request.error);
               });
-              await new Promise((resolve, reject) => {
-                const tx = db.transaction("notes", "readwrite");
-                tx.objectStore("notes").put(note, note.id);
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error);
-                tx.onabort = () => reject(tx.error || new Error("Concurrent note insert aborted"));
+              const notes = await new Promise((resolve, reject) => {
+                const tx = db.transaction("notes", "readonly");
+                const request = tx.objectStore("notes").getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
               });
               db.close();
+              return notes.find(note => note.title === title) || null;
             }""",
-            {"databaseName": DATABASE_NAME, "note": added_during_warning},
+            {
+                "databaseName": DATABASE_NAME,
+                "title": "Concurrent category note",
+            },
         )
-        persisted_during_warning = await read_note(page, added_during_warning["id"])
-        assert persisted_during_warning == added_during_warning, (
-            "Concurrent fixture note was not committed to IndexedDB before confirmation: "
-            f"{persisted_during_warning!r}"
+        assert added_during_warning and added_during_warning.get("category_path") == [
+            "Projects"
+        ], (
+            "Second app tab did not persist the concurrent category note: "
+            f"{added_during_warning!r}"
         )
 
         # The note is written directly to IndexedDB after the warning opens.
