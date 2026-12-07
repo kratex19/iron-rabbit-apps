@@ -722,6 +722,64 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(beforeInvalidMove);
   });
 
+  test("serializes simultaneous moves from the same snapshot and rejects the stale second move", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Personal",
+      id: "personal",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Work",
+      id: "work",
+    });
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+
+    const selectedSnapshot = JSON.stringify(hierarchy);
+    const firstMove = StorageService.moveSavedHierarchyNode(
+      "writing",
+      "personal",
+      0,
+      selectedSnapshot
+    );
+    const secondMove = StorageService.moveSavedHierarchyNode(
+      "writing",
+      "work",
+      0,
+      selectedSnapshot
+    );
+
+    await expect(firstMove).resolves.toMatchObject({
+      nodeId: "writing",
+      parentId: "personal",
+      position: 0,
+    });
+    await expect(secondMove).rejects.toMatchObject({
+      code: "STALE_HIERARCHY_SNAPSHOT",
+    });
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.writing.parent_id).toBe("personal");
+    expect(saved.hierarchy.nodes.personal.children_ids).toEqual(["writing"]);
+    expect(saved.hierarchy.nodes.work.children_ids).toEqual([]);
+  });
+
   test("rejects a move when its hierarchy snapshot became stale", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
