@@ -70,10 +70,11 @@ export const removePinnedRefsForPath = (settings, path) => {
 };
 
 const categoryPathKey = (path) =>
-  (Array.isArray(path) ? path : [])
-    .map((segment) => String(segment || "").trim())
-    .filter(Boolean)
-    .join("\u241E");
+  JSON.stringify(
+    (Array.isArray(path) ? path : [])
+      .map((segment) => String(segment || "").trim())
+      .filter(Boolean)
+  );
 
 export const createEmptyCategoryRemovalUndoAction = (rawPath, pinSnap) => {
   const path = (Array.isArray(rawPath) ? rawPath : [])
