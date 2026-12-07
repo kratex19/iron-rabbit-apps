@@ -12,7 +12,7 @@ import {
 
 describe("categoryPathKey", () => {
   test("keeps distinct segment boundaries even when names contain the old separator", () => {
-    expect(categoryPathKey(["A\\u241EB", "C"])).not.toBe(categoryPathKey(["A", "B\\u241EC"]));
+    expect(categoryPathKey(["A\u241EB", "C"])).not.toBe(categoryPathKey(["A", "B\u241EC"]));
   });
 
   test("normalizes whitespace and empty segments consistently", () => {
