@@ -196,7 +196,38 @@ function collectNodePositions(nodes, parentId = null, result = new Map()) {
   return result;
 }
 
-function resolveDropPosition({ activeId, overId, deltaY, positions, tree }) {
+function isDraggedBelowTarget({ activeRect, overRect, deltaY }) {
+  const activeTop = Number(activeRect?.top);
+  const activeBottom = Number(activeRect?.bottom);
+  const targetTop = Number(overRect?.top);
+  const targetBottom = Number(overRect?.bottom);
+  const hasRectangles = [
+    activeTop,
+    activeBottom,
+    targetTop,
+    targetBottom,
+  ].every(Number.isFinite);
+
+  if (hasRectangles) {
+    const activeCenter = (activeTop + activeBottom) / 2;
+    const targetCenter = (targetTop + targetBottom) / 2;
+    if (activeCenter !== targetCenter) return activeCenter > targetCenter;
+  }
+
+  // Keep compatibility with keyboard or synthetic drag events that do not
+  // provide translated rectangles.
+  return Number(deltaY) > 0;
+}
+
+function resolveDropPosition({
+  activeId,
+  overId,
+  deltaY,
+  activeRect,
+  overRect,
+  positions,
+  tree,
+}) {
   const active = positions.get(activeId);
   if (!active) return null;
 
@@ -214,7 +245,7 @@ function resolveDropPosition({ activeId, overId, deltaY, positions, tree }) {
 
   const target = positions.get(overId);
   if (!target || activeId === overId) return null;
-  const insertAfter = Number(deltaY) > 0;
+  const insertAfter = isDraggedBelowTarget({ activeRect, overRect, deltaY });
   let position = target.index + (insertAfter ? 1 : 0);
   if (active.parentId === target.parentId && active.index < target.index) {
     position -= 1;
@@ -295,6 +326,8 @@ export default function HomeHierarchyTree({
       activeId,
       overId,
       deltaY: event?.delta?.y,
+      activeRect: event?.active?.rect?.current?.translated,
+      overRect: event?.over?.rect,
       positions,
       tree: safeTree,
     });
