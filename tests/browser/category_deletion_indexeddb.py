@@ -1086,9 +1086,18 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         await page.locator(
             '[data-testid="category-delete-warning-continue"]'
         ).click()
-        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
-        await page.locator('[data-testid="delete-choice-trash"]').click()
-        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        # A changed membership set must refresh the warning and require a
+        # second confirmation. It must not silently open the destructive
+        # Archive/Trash chooser using the stale one-note snapshot.
+        await warning.wait_for(state="visible")
+        warning_text = await warning.inner_text()
+        assert "0 notes" in warning_text, (
+            f"Warning did not refresh its count after the note moved out: {warning_text!r}"
+        )
+        assert not await page.locator(
+            '[data-testid="delete-choice-dialog"]'
+        ).is_visible(), "Stale confirmation unexpectedly opened the Archive/Trash chooser"
 
         unchanged = await wait_for_lifecycle(
             page, target["id"], "deleted_at", should_be_set=False
