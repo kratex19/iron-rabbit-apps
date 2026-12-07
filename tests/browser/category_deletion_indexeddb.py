@@ -59,7 +59,6 @@ async def seed_test_database(
     page: Page,
     notes: list[dict],
     pinned_subcategory_paths: list[list[str]] | None = None,
-    settings_overrides: dict | None = None,
 ) -> None:
     settings = {
         "id": "app_settings",
@@ -73,8 +72,6 @@ async def seed_test_database(
         "trash_retention_days": 7,
         "pinned_subcategory_paths": pinned_subcategory_paths or [],
     }
-    if settings_overrides:
-        settings.update(settings_overrides)
 
     await page.evaluate(
         """async ({ databaseName, notes, settings }) => {
