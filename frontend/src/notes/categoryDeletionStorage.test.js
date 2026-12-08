@@ -914,6 +914,31 @@ describe("category-wide deletion transactions", () => {
     );
   });
 
+  test("reports a note that could not be rolled back because it changed after the move", async () => {
+    const prior = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    const storage = {
+      moveAllNotesToUncategorized: jest.fn().mockResolvedValue(new Map([["note-edited", prior]])),
+      restoreNoteCategoryIfUnchanged: jest.fn().mockResolvedValue(false),
+    };
+    const failure = new Error("pin cleanup failed");
+
+    await expect(moveStoredNotesToUncategorized({
+      storage,
+      ids: [],
+      path: ["Home", "School"],
+      cleanupPinnedRefs: jest.fn().mockRejectedValue(failure),
+      updatedAt: "bulk-operation-time",
+    })).rejects.toBe(failure);
+
+    expect(failure.rollbackErrors).toHaveLength(1);
+    expect(failure.rollbackErrors[0].id).toBe("note-edited");
+    expect(failure.rollbackErrors[0].error.message).toMatch(/not restored/i);
+  });
+
   test("uses the bulk Archive/Trash transaction instead of stale warning IDs", async () => {
     const prior = { archived_at: null, deleted_at: null };
     Object.defineProperty(prior, "_expectedLifecycle", {
