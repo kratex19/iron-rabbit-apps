@@ -1,4 +1,4 @@
-import { applyStoredNoteLifecycle, checkCategoryMembership, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
+import { applyStoredNoteLifecycle, checkCategoryMembership, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories, restoreStoredNoteLifecycles } from "./categoryDeletionStorage";
 
 const makeAtomicCategoryMove = (records, onMove = () => {}) => jest.fn(async (id, path, updatedAt) => {
   const note = records.get(id);
@@ -487,13 +487,11 @@ describe("restoreStoredNoteCategories", () => {
         .mockResolvedValueOnce(false),
     };
 
-    const restoredCount = await restoreStoredNoteCategories({
+    await expect(restoreStoredNoteCategories({
       storage,
       undoSnap,
       updatedAt: "undo-time",
-    });
-
-    expect(restoredCount).toBe(1);
+    })).rejects.toThrow(/could not be restored/i);
     expect(storage.restoreNoteCategoryForUndo).toHaveBeenNthCalledWith(
       1,
       "note-uncategorized",
@@ -542,6 +540,57 @@ describe("restoreStoredNoteCategories", () => {
       storage: { getNote: jest.fn(), saveNote: jest.fn() },
       undoSnap: [],
     })).rejects.toThrow("Undo snapshot Map");
+  });
+});
+
+
+describe("restoreStoredNoteLifecycles", () => {
+  test("rejects incomplete atomic restoration instead of treating a skipped note as success", async () => {
+    const first = { archived_at: null, deleted_at: null };
+    const second = { archived_at: null, deleted_at: null };
+    Object.defineProperty(first, "_expectedLifecycle", {
+      value: { archived_at: "archive-time", deleted_at: null },
+      enumerable: false,
+    });
+    Object.defineProperty(second, "_expectedLifecycle", {
+      value: { archived_at: "archive-time", deleted_at: null },
+      enumerable: false,
+    });
+    const storage = {
+      restoreNoteLifecycleIfUnchanged: jest.fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false),
+      restoreLifecycle: jest.fn(),
+    };
+    const undoSnap = new Map([["note-restored", first], ["note-changed", second]]);
+
+    await expect(restoreStoredNoteLifecycles({ storage, undoSnap }))
+      .rejects.toThrow(/could not be restored/i);
+
+    expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenNthCalledWith(1, "note-restored", first);
+    expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenNthCalledWith(2, "note-changed", second);
+    expect(storage.restoreLifecycle).not.toHaveBeenCalled();
+  });
+
+  test("restores legacy lifecycle snapshots and completes atomic snapshots", async () => {
+    const atomic = { archived_at: null, deleted_at: null };
+    Object.defineProperty(atomic, "_expectedLifecycle", {
+      value: { archived_at: "archive-time", deleted_at: null },
+      enumerable: false,
+    });
+    const legacy = { archived_at: null, deleted_at: null };
+    const storage = {
+      restoreNoteLifecycleIfUnchanged: jest.fn().mockResolvedValue(true),
+      restoreLifecycle: jest.fn().mockResolvedValue(true),
+    };
+
+    await expect(restoreStoredNoteLifecycles({
+      storage,
+      undoSnap: new Map([["atomic-note", atomic], ["legacy-note", legacy]]),
+    })).resolves.toBe(2);
+
+    expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenCalledWith("atomic-note", atomic);
+    expect(storage.restoreLifecycle).toHaveBeenCalledWith("legacy-note", legacy);
   });
 });
 
