@@ -1516,7 +1516,13 @@ export default function NotesApp() {
       toast.error(
         err?.rollbackErrors?.length
           ? "Moving notes failed and some notes could not be restored automatically. Please review them before retrying."
-          : "Could not move notes to Uncategorized. The warning has been reopened so y  const handleCategoryWarningContinue = async () => {
+          : "Could not move notes to Uncategorized. The warning has been reopened so you can retry."
+      );
+      fetchData();
+    }
+  };
+
+  const handleCategoryWarningContinue = async () => {
     await continueCategoryWarning({
       storage: StorageService,
       warning: categoryDeleteWarning,
