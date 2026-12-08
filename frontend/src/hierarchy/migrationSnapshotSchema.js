@@ -92,7 +92,24 @@ export async function computeMigrationSnapshotDigest(
   }
 
   const canonical = canonicalizeMigrationSnapshotValue(payload);
-  const bytes = new TextEncoder().encode(canonical);
+  let bytes;
+  if (typeof TextEncoder !== "undefined") {
+    bytes = new TextEncoder().encode(canonical);
+  } else {
+    // Small UTF-8 fallback for test/runtime environments without TextEncoder.
+    const encoded = encodeURIComponent(canonical);
+    const values = [];
+    for (let index = 0; index < encoded.length;) {
+      if (encoded[index] === "%") {
+        values.push(parseInt(encoded.slice(index + 1, index + 3), 16));
+        index += 3;
+      } else {
+        values.push(encoded.charCodeAt(index));
+        index += 1;
+      }
+    }
+    bytes = new Uint8Array(values);
+  }
   const digest = await cryptoProvider.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), byte =>
     byte.toString(16).padStart(2, "0")
