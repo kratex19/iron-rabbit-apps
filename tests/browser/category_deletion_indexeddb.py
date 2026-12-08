@@ -1154,9 +1154,9 @@ async def test_note_added_while_delete_choice_is_open_requires_refreshed_confirm
         assert "2 notes" in warning_text, (
             f"Warning did not refresh after chooser-time addition: {warning_text!r}"
         )
-        assert not await page.locator(
+        await page.locator(
             '[data-testid="delete-choice-dialog"]'
-        ).is_visible(), "Stale chooser unexpectedly completed the category Trash action"
+        ).wait_for(state="hidden")
 
         unchanged_original = await read_note(page, original["id"])
         unchanged_added = await read_note(page, added["id"])
