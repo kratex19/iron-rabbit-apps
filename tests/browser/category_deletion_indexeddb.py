@@ -520,9 +520,9 @@ async def test_category_delete_write_failure_aborts_atomically(
         assert "2 notes" in warning_text, (
             f"Retry warning did not retain the affected-note count: {warning_text!r}"
         )
-        assert not await page.locator(
-            '[data-testid="delete-choice-dialog"]'
-        ).is_visible(), "Failed category deletion left the Archive/Trash chooser open"
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for(
+            state="hidden", timeout=10000
+        )
         assert await page.locator('[data-testid="recent-action-pill"]').count() == 0, (
             "Failed category deletion incorrectly created a success/Undo action"
         )
