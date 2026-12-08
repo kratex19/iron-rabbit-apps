@@ -236,7 +236,15 @@ export const applyStoredNoteLifecycle = async ({
     for (const [id, previous] of Array.from(undoSnap.entries()).reverse()) {
       try {
         if (path !== undefined && previous?._expectedLifecycle) {
-          await storage.restoreNoteLifecycleIfUnchanged(id, previous);
+          const restored = await storage.restoreNoteLifecycleIfUnchanged(id, previous);
+          if (restored === false) {
+            rollbackErrors.push({
+              id,
+              error: new Error(
+                "The note was not restored because it no longer matches the expected Archive/Trash lifecycle state.",
+              ),
+            });
+          }
         } else {
           await storage.restoreLifecycle(id, previous);
         }
