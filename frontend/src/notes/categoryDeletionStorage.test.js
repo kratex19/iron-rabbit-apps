@@ -945,6 +945,7 @@ describe("category-wide deletion transactions", () => {
     expect(storage.moveAllNotesToUncategorized).toHaveBeenCalledWith(
       ["Home", "School"],
       "bulk-operation-time",
+      ["note-from-old-warning"],
     );
     expect(storage.moveNoteToUncategorizedIfCategoryMatches).not.toHaveBeenCalled();
     expect(result.undoSnap.has("note-added-late")).toBe(true);
@@ -1047,6 +1048,7 @@ describe("category-wide deletion transactions", () => {
     expect(storage.transitionAllNotesUnderCategory).toHaveBeenCalledWith(
       ["Home", "School"],
       "trash",
+      ["note-from-old-warning"],
     );
     expect(storage.transitionNoteLifecycleIfCategoryMatches).not.toHaveBeenCalled();
     expect(result.undoSnap).toEqual(new Map([["note-added-late", prior]]));
