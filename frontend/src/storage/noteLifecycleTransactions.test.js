@@ -12,7 +12,7 @@ import {
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-const makeIndexedDb = (records, { putError = null, putThrowError = null, putThrowAt = null } = {}) => {
+const makeIndexedDb = (records, { putError = null, putErrorAt = null, putThrowError = null, putThrowAt = null } = {}) => {
   const calls = [];
   let putCount = 0;
   const db = {
@@ -61,7 +61,7 @@ const makeIndexedDb = (records, { putError = null, putThrowError = null, putThro
               calls.push({ type: "put", key, value: clone(value), transaction });
               if (putThrowError && (!putThrowAt || putCount === putThrowAt)) throw putThrowError;
               records.set(key, clone(value));
-              if (putError) {
+              if (putError && (!putErrorAt || putCount === putErrorAt)) {
                 transaction.error = putError;
                 transaction.abort();
               }
@@ -1185,6 +1185,33 @@ describe("category-wide IndexedDB note transactions", () => {
       targetPath: ["Home", "School"],
       action: "trash",
       now: () => "trash-operation-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual([
+      "transaction", "getAll", "put", "put",
+    ]);
+    expect(calls[2].transaction).toBe(calls[3].transaction);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records).toEqual(originals);
+  });
+
+  test("aborts every category-wide write when a later IndexedDB put request fails", async () => {
+    const originals = new Map([
+      ["first", { id: "first", title: "First", category_path: ["Home", "School", "Art"] }],
+      ["second", { id: "second", title: "Second", category_path: ["Home", "School", "Music"] }],
+      ["unrelated", { id: "unrelated", category_path: ["Work"] }],
+    ]);
+    const records = new Map(Array.from(originals.entries()));
+    const putError = new Error("second category-wide put request failed");
+    const { db, calls } = makeIndexedDb(records, {
+      putError,
+      putErrorAt: 2,
+    });
+
+    await expect(moveAllNotesToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      targetPath: ["Home", "School"],
+      updatedAt: () => "move-operation-time",
     })).rejects.toBe(putError);
 
     expect(calls.map((call) => call.type)).toEqual([
