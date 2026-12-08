@@ -50,7 +50,7 @@ describe("migration snapshot schema helpers", () => {
   test("canonicalizes valid Date values as ISO timestamps", () => {
     expect(canonicalizeMigrationSnapshotValue({
       created: new Date("2026-12-08T12:00:00.000Z"),
-    })).toBe('["object",[["created",["date","2026-12-08T12:00:00.000Z"]]]]]');
+    })).toBe('["object",[["created",["date","2026-12-08T12:00:00.000Z"]]]]);
   });
 
   test("does not conflate Date values with strings containing the same timestamp", () => {
