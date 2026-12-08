@@ -112,12 +112,20 @@ export const moveStoredNotesToUncategorized = async ({
       try {
         // Atomic compare-and-restore: do not overwrite a later category or
         // content edit made after this operation moved the note.
-        await storage.restoreNoteCategoryIfUnchanged(
+        const restored = await storage.restoreNoteCategoryIfUnchanged(
           id,
           snapshot,
           rollbackTimestamps.get(id),
           updatedAt,
         );
+        if (restored === false) {
+          rollbackErrors.push({
+            id,
+            error: new Error(
+              "The note was not restored because it no longer matches the expected Uncategorized state.",
+            ),
+          });
+        }
       } catch (rollbackError) {
         rollbackErrors.push({ id, error: rollbackError });
       }
