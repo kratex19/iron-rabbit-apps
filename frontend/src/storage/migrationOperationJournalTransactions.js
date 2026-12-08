@@ -13,6 +13,7 @@ import {
   MIGRATION_OPERATION_STATES,
   MIGRATION_OPERATION_TERMINAL_STATES,
   MIGRATION_OPERATION_VERSION,
+  validateMigrationOperationEvent,
   validateMigrationOperationRecord,
   validateMigrationOperationTransition,
 } from "../hierarchy/migrationOperationJournalSchema";
@@ -394,7 +395,7 @@ export function prepareMigrationOperationInIndexedDb({
         ) {
           const existing = cursor.value;
           const validation = validateMigrationOperationRecord(existing);
-          if (!validation.valid) {
+          if (!validation.valid || key !== operationStorageKey(existing?.operation_id)) {
             scanError = journalError(
               "An existing migration journal record is malformed; preparation is blocked.",
               "INVALID_JOURNAL",
@@ -450,14 +451,17 @@ export function cancelPreparedMigrationOperationInIndexedDb({
       const metadata = transaction.objectStore("metadata");
       const pointerRequest = metadata.get(MIGRATION_OPERATION_ACTIVE_KEY);
       const operationRequest = metadata.get(operationStorageKey(operationId));
+      const initialEventRequest = metadata.get(eventStorageKey(operationId, 1));
       let pointerReady = false;
       let operationReady = false;
+      let initialEventReady = false;
       let pointer;
       let operation;
+      let initialEvent;
       let started = false;
 
       const maybeCancel = () => {
-        if (started || !pointerReady || !operationReady) return;
+        if (started || !pointerReady || !operationReady || !initialEventReady) return;
         started = true;
         try {
           if (!validateActivePointer(pointer, operationId, operation?.sequence)) {
@@ -467,11 +471,30 @@ export function cancelPreparedMigrationOperationInIndexedDb({
             );
           }
           const currentValidation = validateMigrationOperationRecord(operation);
-          if (!currentValidation.valid) {
+          const eventValidation = validateMigrationOperationEvent(initialEvent);
+          if (
+            !currentValidation.valid
+            || !eventValidation.valid
+            || initialEvent.operation_id !== operationId
+            || initialEvent.sequence !== 1
+            || initialEvent.from_state !== null
+            || initialEvent.to_state !== MIGRATION_OPERATION_STATES.PREPARED
+            || initialEvent.owner_id !== operation.owner_id
+            || initialEvent.occurred_at !== operation.updated_at
+          ) {
             throw journalError(
-              "The migration operation record is malformed.",
+              "The migration operation record or its initial event is malformed.",
               "INVALID_JOURNAL",
-              { errors: currentValidation.errors }
+              {
+                record_errors: currentValidation.errors,
+                event_errors: eventValidation.errors,
+              }
+            );
+          }
+          if (ownerId !== operation.owner_id) {
+            throw journalError(
+              "The cancellation owner does not match the operation owner.",
+              "INVALID_JOURNAL"
             );
           }
           if (
@@ -554,6 +577,13 @@ export function cancelPreparedMigrationOperationInIndexedDb({
         maybeCancel();
       };
       operationRequest.onerror = () => abort(operationRequest.error);
+
+      initialEventRequest.onsuccess = () => {
+        initialEvent = initialEventRequest.result;
+        initialEventReady = true;
+        maybeCancel();
+      };
+      initialEventRequest.onerror = () => abort(initialEventRequest.error);
     },
   });
 }
