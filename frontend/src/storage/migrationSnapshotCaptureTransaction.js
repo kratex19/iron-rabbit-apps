@@ -121,7 +121,8 @@ export function captureMigrationSnapshotInIndexedDb({
         // Hash the exact envelope except its digest field. This is synchronous
         // and runs inside the final IDB request callback, so the transaction
         // cannot become inactive between digest calculation and metadata.add().
-        const { payload_sha256: _unusedDigest, ...digestPayload } = snapshot;
+        const digestPayload = { ...snapshot };
+        delete digestPayload.payload_sha256;
         snapshotDigest = computeMigrationSnapshotDigestSync(digestPayload);
         snapshot.payload_sha256 = snapshotDigest;
 
