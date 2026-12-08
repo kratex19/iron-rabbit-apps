@@ -865,6 +865,25 @@ describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
     expect(records.get(current.id)).toEqual(current);
   });
 
+  test("reports false when the note no longer exists during lifecycle rollback", async () => {
+    const records = new Map();
+    const { db, calls } = makeIndexedDb(records);
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+      _expectedLifecycle: { archived_at: "archive-operation-time", deleted_at: null },
+    };
+
+    await expect(restoreNoteLifecycleIfUnchangedInIndexedDb({
+      dbInfo: dbInfo(db),
+      noteId: "note-deleted-before-rollback",
+      previous,
+    })).resolves.toBe(false);
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
+    expect(records.size).toBe(0);
+  });
+
   test("treats an already-restored lifecycle as complete on retry", async () => {
     const current = { id: "note-lifecycle-retry", archived_at: null, deleted_at: null };
     const records = new Map([[current.id, current]]);
