@@ -12,9 +12,10 @@ on:
 permissions:
   contents: read
 
+# Preserve every commit's backend verification run until completion.
 concurrency:
-  group: backend-unit-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: backend-unit-tests-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   backend-unit-tests:
