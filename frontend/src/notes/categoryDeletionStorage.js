@@ -256,3 +256,16 @@ export const hasSameNoteIdMembership = (previousIds, latestIds) => {
   }
   return true;
 };
+
+/**
+ * Check whether a category's active note membership still matches the
+ * membership shown in the open warning. Storage read errors intentionally
+ * propagate so the caller can keep the warning open and fail safely.
+ */
+export const checkCategoryMembership = async (storage, path, expectedIds) => {
+  const latestIds = await getCurrentNoteIdsUnderCategoryPath(storage, path);
+  return {
+    status: hasSameNoteIdMembership(expectedIds, latestIds) ? "unchanged" : "changed",
+    ids: latestIds,
+  };
+};
