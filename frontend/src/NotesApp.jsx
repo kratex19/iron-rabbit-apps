@@ -1325,16 +1325,23 @@ export default function NotesApp() {
           : undefined,
       });
     } catch (err) {
-      // Clear the pending handoff and reopen the category warning so the
-      // user can retry the same deletion after a recoverable Archive failure.
+      // A transaction-level membership mismatch means no notes were changed.
+      // Reopen the warning with the exact IDs observed by that transaction.
       if (pendingPath) {
         setPendingCategoryDelete(null);
         setCategoryDeleteWarning({
           path: pendingPath,
-          ids,
+          ids: err?.code === "CATEGORY_MEMBERSHIP_CHANGED" && Array.isArray(err.currentNoteIds)
+            ? err.currentNoteIds
+            : ids,
           label: pendingPath[pendingPath.length - 1],
           kind: pendingPath.length === 1 ? "category" : "subcategory",
         });
+      }
+      if (err?.code === "CATEGORY_MEMBERSHIP_CHANGED") {
+        toast.info("The notes in this category changed. Review the updated count and confirm again.");
+        fetchData();
+        return;
       }
       throw err;
     }
@@ -1361,16 +1368,23 @@ export default function NotesApp() {
           : undefined,
       });
     } catch (err) {
-      // Clear the pending handoff and reopen the category warning so the
-      // user can retry the same deletion after a recoverable Trash failure.
+      // A transaction-level membership mismatch means no notes were changed.
+      // Reopen the warning with the exact IDs observed by that transaction.
       if (pendingPath) {
         setPendingCategoryDelete(null);
         setCategoryDeleteWarning({
           path: pendingPath,
-          ids,
+          ids: err?.code === "CATEGORY_MEMBERSHIP_CHANGED" && Array.isArray(err.currentNoteIds)
+            ? err.currentNoteIds
+            : ids,
           label: pendingPath[pendingPath.length - 1],
           kind: pendingPath.length === 1 ? "category" : "subcategory",
         });
+      }
+      if (err?.code === "CATEGORY_MEMBERSHIP_CHANGED") {
+        toast.info("The notes in this category changed. Review the updated count and confirm again.");
+        fetchData();
+        return;
       }
       throw err;
     }
@@ -1493,6 +1507,14 @@ export default function NotesApp() {
       });
     } catch (err) {
       console.error("Move to Uncategorized failed:", err);
+      if (err?.code === "CATEGORY_MEMBERSHIP_CHANGED" && Array.isArray(err.currentNoteIds)) {
+        // The transaction rechecked membership immediately before writing.
+        // No notes were changed; refresh the warning and require confirmation.
+        setCategoryDeleteWarning({ ...cur, ids: err.currentNoteIds });
+        toast.info("The notes in this category changed. Review the updated count and confirm again.");
+        fetchData();
+        return;
+      }
       // Reopen the warning so the user can retry after a recoverable
       // storage failure. The storage helper attempts rollback before
       // rejecting; if rollback was incomplete, make that explicit.
