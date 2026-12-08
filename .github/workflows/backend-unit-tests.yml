@@ -1,0 +1,57 @@
+name: Backend unit tests
+
+on:
+  push:
+    branches:
+      - iron-rabbit-code-rewrite
+  pull_request:
+    branches:
+      - iron-rabbit-code-rewrite
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-unit-tests:
+    name: Isolated backend unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      # Deliberately local-only placeholders. This unit-test lane must never
+      # receive production URLs, credentials, or a shared database connection.
+      MONGO_URL: mongodb://127.0.0.1:27017/iron_rabbit_ci
+      DB_NAME: iron_rabbit_ci
+      ADMIN_TOKEN: iron-rabbit-ci-test-only
+      REACT_APP_BACKEND_URL: http://127.0.0.1:9
+      PUBLIC_APP_URL: https://example.invalid
+
+    steps:
+      - name: Checkout rewrite branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile backend Python files
+        run: python -m compileall -q .
+
+      - name: Run isolated backend unit tests
+        run: python -m pytest tests/test_thank_you_deep_link.py -q
