@@ -1281,7 +1281,45 @@ export default function NotesApp() {
     setDeleteChoice({ ids: [noteId] });
   };
 
+  // Revalidate category membership when the user chooses Archive or Trash.
+  // A note may be added or moved while the chooser is open, after the warning's
+  // earlier confirmation. If membership changed, require fresh confirmation.
+  const refreshPendingCategoryMembership = async (ids) => {
+    const path = pendingCategoryDelete?.path;
+    if (!path) return true;
+
+    let latestIds;
+    try {
+      latestIds = await getCurrentNoteIdsUnderCategoryPath(StorageService, path);
+    } catch (err) {
+      console.error("Could not refresh notes before category lifecycle action:", err);
+      setPendingCategoryDelete(null);
+      setCategoryDeleteWarning({
+        path,
+        ids: Array.isArray(ids) ? ids : [],
+        label: path[path.length - 1],
+        kind: path.length === 1 ? "category" : "subcategory",
+      });
+      toast.error("Could not verify the category's notes. Please review the warning and try again.");
+      return false;
+    }
+
+    if (!hasSameNoteIdMembership(ids, latestIds)) {
+      setPendingCategoryDelete(null);
+      setCategoryDeleteWarning({
+        path,
+        ids: latestIds,
+        label: path[path.length - 1],
+        kind: path.length === 1 ? "category" : "subcategory",
+      });
+      toast.info("The notes in this category changed. Review the updated count and confirm again.");
+      return false;
+    }
+    return true;
+  };
+
   const performArchive = async (ids) => {
+    if (!(await refreshPendingCategoryMembership(ids))) return;
     const pendingPath = pendingCategoryDelete?.path;
     let lifecycleResult;
     try {
@@ -1317,6 +1355,7 @@ export default function NotesApp() {
   };
 
   const performTrash = async (ids) => {
+    if (!(await refreshPendingCategoryMembership(ids))) return;
     const pendingPath = pendingCategoryDelete?.path;
     let lifecycleResult;
     try {
