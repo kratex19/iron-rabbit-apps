@@ -108,6 +108,7 @@ async function inspectDatabase(name) {
   const db = await openDatabase(name);
   try {
     const tx = db.transaction("metadata", "readonly");
+    const done = transactionDone(tx);
     const store = tx.objectStore("metadata");
     const records = await new Promise((resolve, reject) => {
       const values = [];
@@ -124,7 +125,7 @@ async function inspectDatabase(name) {
       };
       tx.onabort = () => reject(tx.error || new Error("Journal inspection aborted."));
     });
-    await transactionDone(tx);
+    await done;
     return records;
   } finally {
     db.close();
@@ -221,6 +222,13 @@ if (
   typeof window !== "undefined"
   && new URLSearchParams(window.location.search).get("migrationOperationJournalTest") === "1"
 ) {
-  window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST__ = runTwoTabRaceTest;
+  window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST__ = {
+    run: runTwoTabRaceTest,
+    seed: seedDatabase,
+    prepare: prepareDatabase,
+    cancel: cancelDatabase,
+    inspect: inspectDatabase,
+    remove: deleteDatabase,
+  };
   window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST_ERROR__ = null;
 }
