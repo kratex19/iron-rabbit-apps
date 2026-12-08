@@ -37,7 +37,9 @@ const makeIndexedDb = (records, { putError = null, putErrorAt = null, putThrowEr
                   // IndexedDB reports event-listener exceptions separately;
                   // the transaction is not assumed to abort automatically.
                 }
-                if (!transaction.aborted) transaction.oncomplete?.();
+                queueMicrotask(() => {
+                  if (!transaction.aborted) transaction.oncomplete?.();
+                });
               });
               return request;
             }),
@@ -52,7 +54,9 @@ const makeIndexedDb = (records, { putError = null, putErrorAt = null, putThrowEr
                   // IndexedDB reports event-listener exceptions separately;
                   // the transaction is not assumed to abort automatically.
                 }
-                if (!transaction.aborted) transaction.oncomplete?.();
+                queueMicrotask(() => {
+                  if (!transaction.aborted) transaction.oncomplete?.();
+                });
               });
               return request;
             }),
@@ -62,8 +66,13 @@ const makeIndexedDb = (records, { putError = null, putErrorAt = null, putThrowEr
               if (putThrowError && (!putThrowAt || putCount === putThrowAt)) throw putThrowError;
               records.set(key, clone(value));
               if (putError && (!putErrorAt || putCount === putErrorAt)) {
-                transaction.error = putError;
-                transaction.abort();
+                // IndexedDB delivers a failed put request asynchronously. Queue
+                // its transaction abort before the transaction-complete task.
+                queueMicrotask(() => {
+                  if (transaction.aborted) return;
+                  transaction.error = putError;
+                  transaction.abort();
+                });
               }
               return { error: putError };
             }),
