@@ -16,7 +16,7 @@ import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoad
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
-import { moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
+import { moveAllNotesToUncategorizedInIndexedDb, moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionAllNotesUnderCategoryInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
 const notesStore = localforage.createInstance({
@@ -220,6 +220,43 @@ export const StorageService = {
 
   async getNote(id) {
     return await notesStore.getItem(id);
+  },
+
+  // Category-wide Archive/Trash scans and updates every matching active note
+  // inside one IndexedDB read/write transaction. This avoids relying on a
+  // previously captured list of note IDs, which can omit newly added notes.
+  async transitionAllNotesUnderCategory(targetPath, action) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category-wide Archive/Trash requires IndexedDB. No notes were changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return transitionAllNotesUnderCategoryInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      targetPath,
+      action,
+    });
+  },
+
+  // Category-wide move to Uncategorized uses the same single-transaction
+  // membership scan and write, returning snapshots for Undo/rollback.
+  async moveAllNotesToUncategorized(targetPath, updatedAt) {
+    await notesStore.ready();
+    if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
+      const error = new Error(
+        "Atomic category-wide Uncategorized moves require IndexedDB. No notes were changed."
+      );
+      error.code = "ATOMIC_NOTE_LIFECYCLE_UNAVAILABLE";
+      throw error;
+    }
+    return moveAllNotesToUncategorizedInIndexedDb({
+      dbInfo: notesStore._dbInfo,
+      targetPath,
+      updatedAt: () => updatedAt || new Date().toISOString(),
+    });
   },
 
   // Category membership and Archive/Trash must be checked and written inside
