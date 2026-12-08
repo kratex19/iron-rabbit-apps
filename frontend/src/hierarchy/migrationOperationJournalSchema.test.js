@@ -99,14 +99,16 @@ describe("migration operation journal schema", () => {
     ["missing migration version", { migration_version: "" }, /migration version/i],
     ["prepared with writes started", { writes_started: true }, /cannot claim/i],
     ["writing without writes marker", { state: S.WRITING }, /requires writes_started/i],
-    ["missing expected-state field", { expected_state: undefined }, /expected-state manifest field/i],
+    ["missing expected-state field", null, /expected-state manifest field/i],
     ["invalid expected-state revision", { expected_state: { revision: -1, records: {} } }, /revision/i],
     ["invalid expected-state records", { expected_state: { revision: 0, records: [] } }, /records/i],
     ["terminal without timestamp", { state: S.COMMITTED, writes_started: true }, /terminal timestamp/i],
     ["nonterminal with terminal timestamp", { terminal_at: time2 }, /cannot have a terminal timestamp/i],
     ["invalid failure details", { failure: "failure" }, /failure details/i],
   ])("rejects %s", (_label, overrides, expectedError) => {
-    const result = validateMigrationOperationRecord(operation(overrides));
+    const candidate = operation(overrides || {});
+    if (_label === "missing expected-state field") delete candidate.expected_state;
+    const result = validateMigrationOperationRecord(candidate);
     expect(result.valid).toBe(false);
     expect(result.errors.join(" ")).toMatch(expectedError);
   });
