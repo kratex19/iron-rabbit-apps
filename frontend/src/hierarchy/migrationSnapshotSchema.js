@@ -24,22 +24,28 @@ const isPlainObject = value => {
 export function canonicalizeMigrationSnapshotValue(value) {
   const ancestors = new Set();
 
+  // Every value is encoded with an explicit type tag. This prevents values
+  // with different IndexedDB/JavaScript types (for example, a Date and a
+  // string containing the same ISO timestamp) from sharing a digest input.
   const encode = current => {
-    if (current === null) return "null";
-    if (typeof current === "string" || typeof current === "boolean") {
-      return JSON.stringify(current);
+    if (current === null) return '["null"]';
+    if (typeof current === "string") {
+      return '["string",' + JSON.stringify(current) + "]";
+    }
+    if (typeof current === "boolean") {
+      return '["boolean",' + (current ? "true" : "false") + "]";
     }
     if (typeof current === "number") {
       if (!Number.isFinite(current)) {
         throw new TypeError("Snapshot data contains a non-finite number.");
       }
-      return JSON.stringify(current);
+      return '["number",' + JSON.stringify(current) + "]";
     }
     if (current instanceof Date) {
       if (Number.isNaN(current.getTime())) {
         throw new TypeError("Snapshot data contains an invalid Date.");
       }
-      return JSON.stringify(current.toISOString());
+      return '["date",' + JSON.stringify(current.toISOString()) + "]";
     }
     if (typeof current !== "object") {
       throw new TypeError("Snapshot data contains an unsupported value.");
@@ -58,19 +64,20 @@ export function canonicalizeMigrationSnapshotValue(value) {
           }
           items.push(encode(current[index]));
         }
-        return "[" + items.join(",") + "]";
+        return '["array",[' + items.join(",") + "]]";
       }
       if (!isPlainObject(current)) {
         throw new TypeError("Snapshot data contains an unsupported object type.");
       }
       const keys = Object.keys(current).sort();
-      return "{" + keys.map(key => {
+      const entries = keys.map(key => {
         const item = current[key];
         if (item === undefined) {
           throw new TypeError("Snapshot data contains an undefined property.");
         }
-        return JSON.stringify(key) + ":" + encode(item);
-      }).join(",") + "}";
+        return "[" + JSON.stringify(key) + "," + encode(item) + "]";
+      });
+      return '["object",[' + entries.join(",") + "]]";
     } finally {
       ancestors.delete(current);
     }
