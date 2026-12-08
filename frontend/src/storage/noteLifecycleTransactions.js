@@ -623,3 +623,178 @@ export const updateSettingsAtomicallyInIndexedDb = ({
     }
   });
 };
+
+
+/**
+ * Apply one category-wide lifecycle change in a single IndexedDB transaction.
+ * The getAll read and every matching note write share the same read/write
+ * transaction, so concurrent note inserts/updates cannot slip between the
+ * membership scan and the category-wide change.
+ *
+ * Returns a Map of note IDs to the prior lifecycle snapshot. The expected
+ * lifecycle metadata remains non-enumerable for compatibility with Undo.
+ */
+export const transitionAllNotesUnderCategoryInIndexedDb = ({
+  dbInfo,
+  targetPath,
+  action,
+  now = () => new Date().toISOString(),
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (!Array.isArray(targetPath) || normalizeCategoryPath(targetPath).length === 0) {
+    return Promise.reject(new TypeError("A non-empty category path is required."));
+  }
+  if (action !== "archive" && action !== "trash") {
+    return Promise.reject(new TypeError("Lifecycle action must be archive or trash."));
+  }
+
+  return runCategoryWideNoteTransaction({
+    dbInfo,
+    targetPath,
+    transform: (note, noteId) => {
+      if (note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
+        return null;
+      }
+      const timestamp = now();
+      const previous = {
+        archived_at: note.archived_at || null,
+        deleted_at: note.deleted_at || null,
+      };
+      const expectedLifecycle = action === "archive"
+        ? { archived_at: timestamp, deleted_at: null }
+        : { archived_at: null, deleted_at: timestamp };
+      Object.defineProperty(previous, "_expectedLifecycle", {
+        value: expectedLifecycle,
+        enumerable: false,
+      });
+      return {
+        noteId,
+        updated: {
+          ...note,
+          ...expectedLifecycle,
+          updated_at: timestamp,
+        },
+        snapshot: previous,
+      };
+    },
+  });
+};
+
+/**
+ * Move every active note under a category path to Uncategorized atomically.
+ * Returns prior category snapshots, including rollback metadata, keyed by ID.
+ */
+export const moveAllNotesToUncategorizedInIndexedDb = ({
+  dbInfo,
+  targetPath,
+  updatedAt = () => new Date().toISOString(),
+}) => {
+  if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
+    return Promise.reject(new TypeError("An initialized IndexedDB store is required."));
+  }
+  if (!Array.isArray(targetPath) || normalizeCategoryPath(targetPath).length === 0) {
+    return Promise.reject(new TypeError("A non-empty category path is required."));
+  }
+
+  return runCategoryWideNoteTransaction({
+    dbInfo,
+    targetPath,
+    transform: (note, noteId) => {
+      if (note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
+        return null;
+      }
+      const previous = {
+        category: note.category || "",
+        subcategory: note.subcategory || "",
+        category_path: Array.isArray(note.category_path) ? note.category_path.slice() : [],
+      };
+      Object.defineProperty(previous, "_rollbackTimestamp", {
+        value: {
+          hadUpdatedAt: Object.prototype.hasOwnProperty.call(note, "updated_at"),
+          updatedAt: note.updated_at,
+        },
+        enumerable: false,
+      });
+      const timestamp = updatedAt();
+      return {
+        noteId,
+        updated: {
+          ...note,
+          category: "",
+          subcategory: "",
+          category_path: [],
+          ...(timestamp ? { updated_at: timestamp } : {}),
+        },
+        snapshot: previous,
+      };
+    },
+  });
+};
+
+/**
+ * Shared transaction runner for category-wide note operations. LocalForage
+ * stores notes by note.id, so the record ID is used as the IndexedDB key.
+ */
+const runCategoryWideNoteTransaction = ({ dbInfo, targetPath, transform }) => (
+  new Promise((resolve, reject) => {
+    let transaction;
+    const snapshots = new Map();
+    let settled = false;
+
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error || new Error("The category-wide note transaction failed."));
+    };
+
+    try {
+      transaction = dbInfo.db.transaction(dbInfo.storeName, "readwrite");
+      const store = transaction.objectStore(dbInfo.storeName);
+      const request = store.getAll();
+
+      request.onsuccess = () => {
+        try {
+          const notes = Array.isArray(request.result) ? request.result : [];
+          for (const note of notes) {
+            if (!note || note.id === null || note.id === undefined || note.id === "") continue;
+            const change = transform(note, note.id);
+            if (!change) continue;
+            store.put(change.updated, change.noteId);
+            snapshots.set(change.noteId, change.snapshot);
+          }
+        } catch (error) {
+          fail(error);
+          try {
+            transaction.abort();
+          } catch {
+            // Preserve the original callback error.
+          }
+        }
+      };
+
+      request.onerror = () => {
+        try {
+          transaction.abort();
+        } catch {
+          fail(request.error);
+        }
+      };
+      transaction.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(snapshots);
+      };
+      transaction.onerror = () => fail(transaction.error);
+      transaction.onabort = () => fail(transaction.error);
+    } catch (error) {
+      try {
+        transaction?.abort?.();
+      } catch {
+        // Preserve the original transaction error.
+      }
+      fail(error);
+    }
+  })
+);
