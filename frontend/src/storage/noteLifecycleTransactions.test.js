@@ -1264,3 +1264,55 @@ describe("category-wide IndexedDB note transactions", () => {
     expect(db.transaction).not.toHaveBeenCalled();
   });
 });
+
+
+describe("category-wide membership confirmation", () => {
+  test.each(["archive", "trash"])("%s aborts when active membership differs from the confirmed IDs", async (action) => {
+    const records = new Map([
+      ["confirmed", { id: "confirmed", category_path: ["Home", "School"] }],
+      ["added-after-confirmation", { id: "added-after-confirmation", category_path: ["Home", "School", "Art"] }],
+    ]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(transitionAllNotesUnderCategoryInIndexedDb({
+      dbInfo: { db, storeName: "notes" },
+      targetPath: ["Home", "School"],
+      action,
+      expectedNoteIds: ["confirmed"],
+      now: () => "operation-time",
+    })).rejects.toMatchObject({
+      code: "CATEGORY_MEMBERSHIP_CHANGED",
+      currentNoteIds: ["confirmed", "added-after-confirmation"],
+    });
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "getAll"]);
+    expect(calls[0].transaction.aborted).toBe(true);
+    expect(records.get("confirmed").archived_at).toBeUndefined();
+    expect(records.get("confirmed").deleted_at).toBeUndefined();
+    expect(records.get("added-after-confirmation").archived_at).toBeUndefined();
+    expect(records.get("added-after-confirmation").deleted_at).toBeUndefined();
+  });
+
+  test("Move to Uncategorized aborts when active membership differs from the confirmed IDs", async () => {
+    const records = new Map([
+      ["confirmed", { id: "confirmed", category_path: ["Home", "School"] }],
+      ["added-after-confirmation", { id: "added-after-confirmation", category_path: ["Home", "School", "Art"] }],
+    ]);
+    const { db, calls } = makeIndexedDb(records);
+
+    await expect(moveAllNotesToUncategorizedInIndexedDb({
+      dbInfo: { db, storeName: "notes" },
+      targetPath: ["Home", "School"],
+      expectedNoteIds: ["confirmed"],
+      updatedAt: () => "operation-time",
+    })).rejects.toMatchObject({
+      code: "CATEGORY_MEMBERSHIP_CHANGED",
+      currentNoteIds: ["confirmed", "added-after-confirmation"],
+    });
+
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "getAll"]);
+    expect(calls[0].transaction.aborted).toBe(true);
+    expect(records.get("confirmed").category_path).toEqual(["Home", "School"]);
+    expect(records.get("added-after-confirmation").category_path).toEqual(["Home", "School", "Art"]);
+  });
+});
