@@ -405,7 +405,7 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
         # The warning is already visible before the asynchronous IndexedDB
         # membership refresh completes. Wait for its updated count rather
         # than treating the pre-existing visible state as completion.
-        await warning.get_by_text("3 notes", exact=False).wait_for(
+        await warning.get_by_text("3 notes", exact=False).first.wait_for(
             state="visible", timeout=10000
         )
         warning_text = await warning.inner_text()
