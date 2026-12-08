@@ -1082,6 +1082,94 @@ async def test_pinned_subcategory_remains_deletable(browser, base_url: str) -> N
         await context.close()
 
 
+async def test_note_added_while_delete_choice_is_open_requires_refreshed_confirmation(
+    browser, base_url: str
+) -> None:
+    original = make_note(
+        "browser-category-choice-original", "Original chooser note", "Projects"
+    )
+    context, page = await prepare_page(browser, base_url, [original])
+    try:
+        await open_category_delete_warning(page, "Projects")
+        await page.locator('[data-testid="delete-choice-dialog"]').wait_for()
+
+        # A second real app tab adds a note after the warning was confirmed
+        # and while the Archive/Trash chooser is open. The final action must
+        # refresh membership rather than silently act on the old ID snapshot.
+        concurrent_page = await context.new_page()
+        await concurrent_page.goto(
+            f"{base_url}/?screenshot=1", wait_until="domcontentloaded"
+        )
+        await concurrent_page.locator('[data-testid="notes-grouped"]').wait_for(
+            timeout=30000
+        )
+        await concurrent_page.locator('[data-testid="fab-add-note"]').click()
+        await concurrent_page.locator('[data-testid="note-modal-dialog"]').wait_for()
+        await concurrent_page.locator('[data-testid="note-title-input"]').fill(
+            "Added while chooser is open"
+        )
+        await concurrent_page.locator('[data-testid="category-path-toggle"]').click()
+        await concurrent_page.locator('[data-testid="category-path-add"]').click()
+        await concurrent_page.locator('[data-testid="category-path-input-0"]').fill(
+            "Projects"
+        )
+        await concurrent_page.locator('[data-testid="category-path-input-0"]').press(
+            "Tab"
+        )
+        await concurrent_page.locator('[data-testid="note-modal-save"]').click()
+        await concurrent_page.locator('[data-testid="note-modal-dialog"]').wait_for(
+            state="hidden"
+        )
+
+        added = await page.evaluate(
+            """async ({ databaseName, title }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              const notes = await new Promise((resolve, reject) => {
+                const tx = db.transaction("notes", "readonly");
+                const request = tx.objectStore("notes").getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error);
+              });
+              db.close();
+              return notes.find(note => note.title === title) || null;
+            }""",
+            {
+                "databaseName": DATABASE_NAME,
+                "title": "Added while chooser is open",
+            },
+        )
+        assert added and added.get("category_path") == ["Projects"], (
+            f"Concurrent app tab did not persist the new category note: {added!r}"
+        )
+
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+
+        warning = page.locator('[data-testid="category-delete-warning-dialog"]')
+        await warning.wait_for(state="visible")
+        warning_text = await warning.inner_text()
+        assert "2 notes" in warning_text, (
+            f"Warning did not refresh after chooser-time addition: {warning_text!r}"
+        )
+        assert not await page.locator(
+            '[data-testid="delete-choice-dialog"]'
+        ).is_visible(), "Stale chooser unexpectedly completed the category Trash action"
+
+        unchanged_original = await read_note(page, original["id"])
+        unchanged_added = await read_note(page, added["id"])
+        assert unchanged_original and not unchanged_original.get("deleted_at"), (
+            f"Original note was trashed before refreshed confirmation: {unchanged_original!r}"
+        )
+        assert unchanged_added and not unchanged_added.get("deleted_at"), (
+            f"Newly added note was trashed before refreshed confirmation: {unchanged_added!r}"
+        )
+    finally:
+        await context.close()
+
+
 async def test_note_moved_out_while_warning_is_open_is_not_deleted(
     browser, base_url: str
 ) -> None:
@@ -1220,6 +1308,8 @@ async def run(base_url: str) -> None:
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
             await test_category_delete_includes_note_added_while_warning_is_open(browser, base_url)
             print("PASS: category deletion includes notes added while its warning is open")
+            await test_note_added_while_delete_choice_is_open_requires_refreshed_confirmation(browser, base_url)
+            print("PASS: chooser-time category additions refresh the warning and require confirmation")
             await test_note_moved_out_while_warning_is_open_is_not_deleted(browser, base_url)
             print("PASS: category deletion leaves notes moved out while its warning is open untouched")
             await test_move_subcategory_to_uncategorized_and_undo_restores_pins(
