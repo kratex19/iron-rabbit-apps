@@ -72,7 +72,8 @@ import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
 import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
-import { applyStoredNoteLifecycle, checkCategoryMembership, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { continueCategoryWarning } from "./notes/categoryDeletionConfirmation";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1515,41 +1516,16 @@ export default function NotesApp() {
       toast.error(
         err?.rollbackErrors?.length
           ? "Moving notes failed and some notes could not be restored automatically. Please review them before retrying."
-          : "Could not move notes to Uncategorized. The warning has been reopened so you can retry."
-      );
-      fetchData();
-    }
-  };
-
-  const handleCategoryWarningContinue = async () => {
-    const cur = categoryDeleteWarning;
-    if (!cur) return;
-
-    // Refresh and compare active membership through the shared storage
-    // helper. Storage errors propagate and keep the warning open.
-    let membership;
-    try {
-      membership = await checkCategoryMembership(StorageService, cur.path, cur.ids);
-    } catch (err) {
-      console.error("Could not refresh notes before category deletion:", err);
-      toast.error("Could not verify the category's notes. Please try again.");
-      return;
-    }
-    const latestIds = membership.ids;
-
-    // A stale warning must never silently confirm a different set of notes.
-    // Update the displayed count and require the user to confirm again.
-    if (membership.status === "changed") {
-      setCategoryDeleteWarning({ ...cur, ids: latestIds });
-      toast.info("The notes in this category changed. Review the updated count and confirm again.");
-      return;
-    }
-
-    // Hand off the refreshed IDs to the standard Archive/Trash chooser.
-    // Stash the pending path so post-action we also clean pinned refs.
-    setCategoryDeleteWarning(null);
-    setPendingCategoryDelete({ path: cur.path });
-    setDeleteChoice({ ids: latestIds });
+          : "Could not move notes to Uncategorized. The warning has been reopened so y  const handleCategoryWarningContinue = async () => {
+    await continueCategoryWarning({
+      storage: StorageService,
+      warning: categoryDeleteWarning,
+      setWarning: setCategoryDeleteWarning,
+      setPendingCategoryDelete,
+      setDeleteChoice,
+      toast,
+      onError: (err) => console.error("Could not refresh notes before category deletion:", err),
+    });
   };
 
   const handleTogglePin = async (noteId) => {
