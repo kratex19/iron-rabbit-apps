@@ -12,9 +12,11 @@ on:
 permissions:
   contents: read
 
+# Every commit gets its own run group. A newer commit must never cancel an
+# earlier verification run; both results remain available for review.
 concurrency:
-  group: frontend-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: frontend-tests-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   test:
