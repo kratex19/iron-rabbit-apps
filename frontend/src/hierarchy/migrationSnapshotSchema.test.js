@@ -17,6 +17,7 @@ const makeSnapshot = overrides => ({
   created_at: "2026-12-08T12:00:00.000Z",
   status: MIGRATION_SNAPSHOT_READY,
   note_count: 2,
+  record_counts: { notes: 2, settings: 1, hierarchy: 0 },
   stores: {
     notes: [
       { key: "note-a", value: { id: "note-a", title: "A", category_path: ["Work", "Projects"] } },
@@ -117,6 +118,7 @@ describe("migration snapshot schema helpers", () => {
         hierarchy: { present: true, value: { version: 1 } },
       },
       note_count: 0,
+      record_counts: { notes: 0, settings: 0, hierarchy: 1 },
     })).valid).toBe(true);
 
     expect(validateMigrationSnapshot(makeSnapshot({
@@ -126,7 +128,20 @@ describe("migration snapshot schema helpers", () => {
         hierarchy: { present: false },
       },
       note_count: 0,
+      record_counts: { notes: 0, settings: 0, hierarchy: 0 },
     })).valid).toBe(false);
+  });
+
+  test.each([
+    [{ record_counts: undefined }, /record counts are missing or invalid/i],
+    [{ record_counts: { notes: 1, settings: 1, hierarchy: 0 } }, /notes record count/i],
+    [{ record_counts: { notes: 2, settings: 0, hierarchy: 0 } }, /settings record count/i],
+    [{ record_counts: { notes: 2, settings: 1, hierarchy: 1 } }, /hierarchy record count/i],
+    [{ record_counts: { notes: -1, settings: 1, hierarchy: 0 } }, /notes record count is invalid/i],
+  ])("rejects missing, malformed, or inconsistent record counts", (override, expectedError) => {
+    const result = validateMigrationSnapshot(makeSnapshot(override));
+    expect(result.valid).toBe(false);
+    expect(result.errors.join(" ")).toMatch(expectedError);
   });
 
   test("rejects duplicate note keys and note count mismatches", () => {
@@ -140,6 +155,7 @@ describe("migration snapshot schema helpers", () => {
         settings: { present: false },
         hierarchy: { present: false },
       },
+      record_counts: { notes: 2, settings: 0, hierarchy: 0 },
     });
 
     const result = validateMigrationSnapshot(snapshot);
