@@ -72,7 +72,7 @@ import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
 import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
-import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories, restoreStoredNoteLifecycles } from "./notes/categoryDeletionStorage";
 import { continueCategoryWarning } from "./notes/categoryDeletionConfirmation";
 import { routeCategoryDeleteToChoice } from "./notes/categoryDeletionRouting";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
@@ -1383,11 +1383,8 @@ export default function NotesApp() {
 
   const undoRecentAction = async () => {
     if (!recentAction?.undoSnap) return;
-    // Lifecycle restoration branches by action type:
-    //   archive / trash  — restore archived_at / deleted_at
-    //   uncategorize     — restore captured category / subcategory /
-    //                      category_path (Repair #2A · B)
-    //   category_removed — empty Map, no-op (Repair #2A · A)
+    // Restore every note first. The shared helpers reject incomplete atomic
+    // restores so Undo and pinned shortcuts remain available for a safe retry.
     try {
       if (recentAction.type === "uncategorize") {
         await restoreStoredNoteCategories({
@@ -1395,13 +1392,10 @@ export default function NotesApp() {
           undoSnap: recentAction.undoSnap,
         });
       } else {
-        for (const [id, prev] of recentAction.undoSnap.entries()) {
-          if (prev?._expectedLifecycle && typeof StorageService.restoreNoteLifecycleIfUnchanged === "function") {
-            await StorageService.restoreNoteLifecycleIfUnchanged(id, prev);
-          } else {
-            await StorageService.restoreLifecycle(id, prev);
-          }
-        }
+        await restoreStoredNoteLifecycles({
+          storage: StorageService,
+          undoSnap: recentAction.undoSnap,
+        });
       }
     } catch (err) {
       // Keep Undo available if note restoration fails partway through.
