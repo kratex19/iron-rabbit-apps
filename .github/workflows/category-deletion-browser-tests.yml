@@ -12,9 +12,10 @@ on:
 permissions:
   contents: read
 
+# Keep every commit's browser run alive until it finishes.
 concurrency:
-  group: category-deletion-browser-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: category-deletion-browser-tests-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   browser-test:
