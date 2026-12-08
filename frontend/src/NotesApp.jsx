@@ -71,7 +71,7 @@ import { NOTE_COLORS, DEFAULT_TEMPLATES } from "./notes/constants";
 import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
-import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
+import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
 import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import { continueCategoryWarning } from "./notes/categoryDeletionConfirmation";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
