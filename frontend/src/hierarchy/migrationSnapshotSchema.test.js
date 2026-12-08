@@ -1,6 +1,7 @@
 import {
   canonicalizeMigrationSnapshotValue,
   computeMigrationSnapshotDigest,
+  computeMigrationSnapshotDigestSync,
   MIGRATION_SNAPSHOT_READY,
   MIGRATION_SNAPSHOT_SCHEMA,
   MIGRATION_SNAPSHOT_VERSION,
@@ -78,6 +79,16 @@ describe("migration snapshot schema helpers", () => {
     value.length = 2;
     value[1] = "present";
     expect(() => canonicalizeMigrationSnapshotValue(value)).toThrow(/sparse array/i);
+  });
+
+  test("computes a standard SHA-256 digest synchronously for transaction callbacks", () => {
+    expect(computeMigrationSnapshotDigestSync(null))
+      .toBe("53b41ab0dae62befcb8708620b6d14794a24fedad6c24c03dd01e51fa698ff0b");
+  });
+
+  test("encodes Unicode as UTF-8 and hashes multi-byte text deterministically", () => {
+    expect(computeMigrationSnapshotDigestSync("café 🐇"))
+      .toBe("5497c0f0d9e4e049ee53687a3ee64846840fe50bdd56b0824beaac33c0c7fb6b");
   });
 
   test("computes a lowercase SHA-256 hex digest through Web Crypto", async () => {
