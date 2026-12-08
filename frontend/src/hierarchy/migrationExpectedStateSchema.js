@@ -159,11 +159,15 @@ export function validateMigrationExpectedStateManifest(manifest) {
         errors.push("Expected-state note count does not match its records.");
       }
       if (isDigest(notes.sha256)) {
-        const actual = computeMigrationSnapshotDigestSync({
-          count: notes.count,
-          records: notes.records,
-        });
-        if (actual !== notes.sha256) errors.push("Expected-state notes store digest does not match.");
+        try {
+          const actual = computeMigrationSnapshotDigestSync({
+            count: notes.count,
+            records: notes.records,
+          });
+          if (actual !== notes.sha256) errors.push("Expected-state notes store digest does not match.");
+        } catch {
+          errors.push("Expected-state notes store digest cannot be verified.");
+        }
       } else {
         errors.push("Expected-state notes store digest is invalid.");
       }
