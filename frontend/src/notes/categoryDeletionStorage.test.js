@@ -767,6 +767,38 @@ describe("applyStoredNoteLifecycle", () => {
     expect(failure.rollbackErrors[0].id).toBe("note-1");
   });
 
+  test("reports lifecycle notes that could not be restored because they changed", async () => {
+    const failure = new Error("transition failed");
+    const previous = {
+      archived_at: null,
+      deleted_at: null,
+    };
+    Object.defineProperty(previous, "_expectedLifecycle", {
+      value: { archived_at: "archive-operation-time", deleted_at: null },
+      enumerable: false,
+    });
+    const storage = {
+      restoreNoteLifecycleIfUnchanged: jest.fn().mockResolvedValue(false),
+      transitionNoteLifecycleIfCategoryMatches: jest.fn()
+        .mockResolvedValueOnce(previous)
+        .mockRejectedValueOnce(failure),
+    };
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-1", "note-2"],
+      path: ["Home", "School"],
+      transitionAction: "archive",
+      transitionNote: jest.fn(),
+    })).rejects.toBe(failure);
+
+    expect(storage.restoreNoteLifecycleIfUnchanged)
+      .toHaveBeenCalledWith("note-1", previous);
+    expect(failure.rollbackErrors).toHaveLength(1);
+    expect(failure.rollbackErrors[0].id).toBe("note-1");
+    expect(failure.rollbackErrors[0].error.message).toMatch(/not restored/i);
+  });
+
   test("rejects missing lifecycle adapters before changing notes", async () => {
     const transitionNote = jest.fn();
     await expect(applyStoredNoteLifecycle({
