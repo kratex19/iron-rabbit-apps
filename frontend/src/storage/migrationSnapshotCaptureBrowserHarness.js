@@ -3,8 +3,8 @@
  * Loaded only by the dedicated local Chromium test route.
  * Uses native IndexedDB and never opens the app's normal IronRabbit DB.
  */
-import { captureMigrationSnapshotInIndexedDb } from "../../frontend/src/storage/migrationSnapshotCaptureTransaction";
-import { verifyMigrationSnapshotDigest } from "../../frontend/src/hierarchy/migrationSnapshotSchema";
+import { captureMigrationSnapshotInIndexedDb } from "./migrationSnapshotCaptureTransaction";
+import { verifyMigrationSnapshotDigest } from "../hierarchy/migrationSnapshotSchema";
 
 const STORE_NAMES = ["notes", "settings", "hierarchy", "metadata"];
 
