@@ -163,12 +163,53 @@ export const restoreStoredNoteCategories = async ({
   for (const [id, snapshot] of undoSnap.entries()) {
     if (typeof storage.restoreNoteCategoryForUndo === "function") {
       const restored = await storage.restoreNoteCategoryForUndo(id, snapshot, updatedAt);
+      if (restored === false) {
+        throw new Error(`Undo could not be restored for note "${id}" because its category changed after the move.`);
+      }
       if (restored) restoredCount += 1;
       continue;
     }
     const current = await storage.getNote(id);
     if (!current) continue;
     await storage.saveNote(restoreNoteCategorySnapshot(current, snapshot, updatedAt));
+    restoredCount += 1;
+  }
+  return restoredCount;
+};
+
+/**
+ * Restore lifecycle snapshots captured before Archive or Trash.
+ * Atomic restoration returning false means the note changed independently;
+ * reject so the caller keeps Undo available and does not restore pins early.
+ */
+export const restoreStoredNoteLifecycles = async ({ storage, undoSnap }) => {
+  if (!storage || !(undoSnap instanceof Map)) {
+    throw new TypeError("A storage adapter and lifecycle Undo snapshot Map are required");
+  }
+
+  for (const [, previous] of undoSnap.entries()) {
+    const useAtomic = Boolean(
+      previous?._expectedLifecycle
+      && typeof storage.restoreNoteLifecycleIfUnchanged === "function"
+    );
+    if (!useAtomic && typeof storage.restoreLifecycle !== "function") {
+      throw new TypeError("A storage adapter with lifecycle Undo support is required");
+    }
+  }
+
+  let restoredCount = 0;
+  for (const [id, previous] of undoSnap.entries()) {
+    if (
+      previous?._expectedLifecycle
+      && typeof storage.restoreNoteLifecycleIfUnchanged === "function"
+    ) {
+      const restored = await storage.restoreNoteLifecycleIfUnchanged(id, previous);
+      if (restored === false) {
+        throw new Error(`Undo could not be restored for note "${id}" because its Archive/Trash state changed.`);
+      }
+    } else {
+      await storage.restoreLifecycle(id, previous);
+    }
     restoredCount += 1;
   }
   return restoredCount;
