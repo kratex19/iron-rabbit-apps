@@ -80,3 +80,16 @@ if (
     window.__IRON_RABBIT_MIGRATION_SNAPSHOT_BROWSER_TEST_ERROR__ = error?.message || String(error);
   });
 }
+
+
+// Development-only entry point for isolated native IndexedDB migration journal tests.
+// This route is absent from production builds and does not initialize migration.
+if (
+  process.env.NODE_ENV === "development" &&
+  new URLSearchParams(window.location.search).get("migrationOperationJournalTest") === "1"
+) {
+  import("./storage/migrationOperationJournalBrowserHarness").catch(error => {
+    window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST_ERROR__ =
+      error?.message || String(error);
+  });
+}
