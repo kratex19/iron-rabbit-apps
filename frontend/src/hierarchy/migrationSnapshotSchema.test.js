@@ -44,13 +44,19 @@ describe("migration snapshot schema helpers", () => {
     expect(canonicalizeMigrationSnapshotValue({
       z: [2, 1],
       a: { y: true, x: "value" },
-    })).toBe('{"a":{"x":"value","y":true},"z":[2,1]}');
+    })).toBe('["object",[["a",["object",[["x",["string","value"]],["y",["boolean",true]]]]],["z",["array",[["number",2],["number",1]]]]]]');
   });
 
   test("canonicalizes valid Date values as ISO timestamps", () => {
     expect(canonicalizeMigrationSnapshotValue({
       created: new Date("2026-12-08T12:00:00.000Z"),
-    })).toBe('{"created":"2026-12-08T12:00:00.000Z"}');
+    })).toBe('["object",[["created",["date","2026-12-08T12:00:00.000Z"]]]]]');
+  });
+
+  test("does not conflate Date values with strings containing the same timestamp", () => {
+    const timestamp = "2026-12-08T12:00:00.000Z";
+    expect(canonicalizeMigrationSnapshotValue(new Date(timestamp)))
+      .not.toBe(canonicalizeMigrationSnapshotValue(timestamp));
   });
 
   test.each([
