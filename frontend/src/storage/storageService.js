@@ -225,7 +225,7 @@ export const StorageService = {
   // Category-wide Archive/Trash scans and updates every matching active note
   // inside one IndexedDB read/write transaction. This avoids relying on a
   // previously captured list of note IDs, which can omit newly added notes.
-  async transitionAllNotesUnderCategory(targetPath, action) {
+  async transitionAllNotesUnderCategory(targetPath, action, expectedNoteIds) {
     await notesStore.ready();
     if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
       const error = new Error(
@@ -238,12 +238,13 @@ export const StorageService = {
       dbInfo: notesStore._dbInfo,
       targetPath,
       action,
+      expectedNoteIds,
     });
   },
 
   // Category-wide move to Uncategorized uses the same single-transaction
   // membership scan and write, returning snapshots for Undo/rollback.
-  async moveAllNotesToUncategorized(targetPath, updatedAt) {
+  async moveAllNotesToUncategorized(targetPath, updatedAt, expectedNoteIds) {
     await notesStore.ready();
     if (notesStore.driver() !== notesStore.INDEXEDDB || !notesStore._dbInfo?.db) {
       const error = new Error(
@@ -255,6 +256,7 @@ export const StorageService = {
     return moveAllNotesToUncategorizedInIndexedDb({
       dbInfo: notesStore._dbInfo,
       targetPath,
+      expectedNoteIds,
       updatedAt: () => updatedAt || new Date().toISOString(),
     });
   },
