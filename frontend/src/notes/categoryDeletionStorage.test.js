@@ -832,3 +832,142 @@ describe("hasSameNoteIdMembership", () => {
     expect(hasSameNoteIdMembership(["note-a", null, "note-a"], ["note-a"])).toBe(true);
   });
 });
+
+
+describe("category-wide deletion transactions", () => {
+  test("uses the bulk Uncategorized transaction instead of stale warning IDs", async () => {
+    const prior = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    };
+    Object.defineProperty(prior, "_rollbackTimestamp", {
+      value: { hadUpdatedAt: true, updatedAt: "before-move" },
+      enumerable: false,
+    });
+    const storage = {
+      moveAllNotesToUncategorized: jest.fn().mockResolvedValue(new Map([["note-added-late", prior]])),
+      moveNoteToUncategorizedIfCategoryMatches: jest.fn(),
+      restoreNoteCategoryIfUnchanged: jest.fn(),
+    };
+    const cleanupPinnedRefs = jest.fn().mockResolvedValue({ pinned_subcategory_paths: [] });
+
+    const result = await moveStoredNotesToUncategorized({
+      storage,
+      ids: ["note-from-old-warning"],
+      path: ["Home", "School"],
+      cleanupPinnedRefs,
+      updatedAt: "bulk-operation-time",
+    });
+
+    expect(storage.moveAllNotesToUncategorized).toHaveBeenCalledTimes(1);
+    expect(storage.moveAllNotesToUncategorized).toHaveBeenCalledWith(
+      ["Home", "School"],
+      "bulk-operation-time",
+    );
+    expect(storage.moveNoteToUncategorizedIfCategoryMatches).not.toHaveBeenCalled();
+    expect(result.undoSnap.has("note-added-late")).toBe(true);
+    expect(result.undoSnap.has("note-from-old-warning")).toBe(false);
+    expect(result.undoSnap.get("note-added-late")).toEqual({
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    });
+    expect(result.undoSnap.get("note-added-late")._expectedUpdatedAt).toBe("bulk-operation-time");
+    expect(cleanupPinnedRefs).toHaveBeenCalledWith(["Home", "School"]);
+  });
+
+  test("rolls back every bulk Uncategorized snapshot if pin cleanup fails", async () => {
+    const prior = {
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    const rollbackTimestamp = { hadUpdatedAt: true, updatedAt: "before-move" };
+    Object.defineProperty(prior, "_rollbackTimestamp", {
+      value: rollbackTimestamp,
+      enumerable: false,
+    });
+    const storage = {
+      moveAllNotesToUncategorized: jest.fn().mockResolvedValue(new Map([["note-1", prior]])),
+      restoreNoteCategoryIfUnchanged: jest.fn().mockResolvedValue(true),
+    };
+    const failure = new Error("pin cleanup failed");
+
+    await expect(moveStoredNotesToUncategorized({
+      storage,
+      ids: [],
+      path: ["Home", "School"],
+      cleanupPinnedRefs: jest.fn().mockRejectedValue(failure),
+      updatedAt: "bulk-operation-time",
+    })).rejects.toBe(failure);
+
+    expect(storage.restoreNoteCategoryIfUnchanged).toHaveBeenCalledWith(
+      "note-1",
+      expect.objectContaining({
+        category: "Home",
+        subcategory: "School",
+        category_path: ["Home", "School"],
+      }),
+      rollbackTimestamp,
+      "bulk-operation-time",
+    );
+  });
+
+  test("uses the bulk Archive/Trash transaction instead of stale warning IDs", async () => {
+    const prior = { archived_at: null, deleted_at: null };
+    Object.defineProperty(prior, "_expectedLifecycle", {
+      value: { archived_at: null, deleted_at: "trash-time" },
+      enumerable: false,
+    });
+    const storage = {
+      transitionAllNotesUnderCategory: jest.fn().mockResolvedValue(new Map([["note-added-late", prior]])),
+      transitionNoteLifecycleIfCategoryMatches: jest.fn(),
+      restoreLifecycle: jest.fn(),
+      restoreNoteLifecycleIfUnchanged: jest.fn(),
+    };
+    const cleanupPinnedRefs = jest.fn().mockResolvedValue(null);
+
+    const result = await applyStoredNoteLifecycle({
+      storage,
+      ids: ["note-from-old-warning"],
+      path: ["Home", "School"],
+      transitionAction: "trash",
+      transitionNote: jest.fn(),
+      cleanupPinnedRefs,
+    });
+
+    expect(storage.transitionAllNotesUnderCategory).toHaveBeenCalledTimes(1);
+    expect(storage.transitionAllNotesUnderCategory).toHaveBeenCalledWith(
+      ["Home", "School"],
+      "trash",
+    );
+    expect(storage.transitionNoteLifecycleIfCategoryMatches).not.toHaveBeenCalled();
+    expect(result.undoSnap).toEqual(new Map([["note-added-late", prior]]));
+    expect(cleanupPinnedRefs).toHaveBeenCalledTimes(1);
+  });
+
+  test("atomically rolls back bulk lifecycle snapshots if pin cleanup fails", async () => {
+    const prior = { archived_at: null, deleted_at: null };
+    Object.defineProperty(prior, "_expectedLifecycle", {
+      value: { archived_at: null, deleted_at: "trash-time" },
+      enumerable: false,
+    });
+    const storage = {
+      transitionAllNotesUnderCategory: jest.fn().mockResolvedValue(new Map([["note-1", prior]])),
+      restoreNoteLifecycleIfUnchanged: jest.fn().mockResolvedValue(true),
+    };
+    const failure = new Error("pin cleanup failed");
+
+    await expect(applyStoredNoteLifecycle({
+      storage,
+      ids: [],
+      path: ["Home", "School"],
+      transitionAction: "trash",
+      transitionNote: jest.fn(),
+      cleanupPinnedRefs: jest.fn().mockRejectedValue(failure),
+    })).rejects.toBe(failure);
+
+    expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenCalledWith("note-1", prior);
+  });
+});
