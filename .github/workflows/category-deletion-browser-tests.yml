@@ -95,6 +95,10 @@ jobs:
         if: always() && steps.start_frontend.outcome == 'success'
         run: python tests/browser/migration_snapshot_capture_indexeddb.py --base-url http://127.0.0.1:3000
 
+      - name: Run real-browser two-tab migration journal tests
+        if: always() && steps.start_frontend.outcome == 'success'
+        run: python tests/browser/migration_operation_journal_indexeddb.py --base-url http://127.0.0.1:3000
+
       - name: Show frontend log if browser test fails
         if: failure()
         run: |
