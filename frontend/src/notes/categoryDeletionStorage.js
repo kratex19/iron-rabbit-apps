@@ -37,7 +37,10 @@ export const moveStoredNotesToUncategorized = async ({
 }) => {
   if (
     !storage
-    || typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function"
+    || (
+      typeof storage.moveAllNotesToUncategorized !== "function"
+      && typeof storage.moveNoteToUncategorizedIfCategoryMatches !== "function"
+    )
     || typeof storage.restoreNoteCategoryIfUnchanged !== "function"
   ) {
     throw new TypeError("A storage adapter with atomic category move support is required");
@@ -54,30 +57,50 @@ export const moveStoredNotesToUncategorized = async ({
   const undoSnap = new Map();
   const rollbackTimestamps = new Map();
   try {
-    for (const id of Array.isArray(ids) ? ids : []) {
-      // Storage revalidates current category membership and clears category
-      // fields atomically. Never split this into a read followed by a write.
-      const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(
-        id,
-        categoryPath,
-        updatedAt,
-      );
-      if (!previous) continue;
-      const categorySnapshot = {
-        category: previous.category || "",
-        subcategory: previous.subcategory || "",
-        category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
-      };
-      // User Undo may happen much later than the original move. Carry the
-      // operation timestamp with the snapshot so Undo cannot restore an old
-      // category over a note that has since been edited while Uncategorized.
-      Object.defineProperty(categorySnapshot, "_expectedUpdatedAt", {
-        value: updatedAt,
-        enumerable: false,
-      });
-      undoSnap.set(id, categorySnapshot);
-      if (previous._rollbackTimestamp) {
-        rollbackTimestamps.set(id, previous._rollbackTimestamp);
+    // Production storage scans and moves the complete category membership
+    // in one IndexedDB read/write transaction. The captured warning IDs are
+    // intentionally not used on this path: they can be stale by this point.
+    if (typeof storage.moveAllNotesToUncategorized === "function") {
+      const previousById = await storage.moveAllNotesToUncategorized(categoryPath, updatedAt);
+      for (const [id, previous] of previousById.entries()) {
+        const categorySnapshot = {
+          category: previous.category || "",
+          subcategory: previous.subcategory || "",
+          category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
+        };
+        Object.defineProperty(categorySnapshot, "_expectedUpdatedAt", {
+          value: updatedAt,
+          enumerable: false,
+        });
+        undoSnap.set(id, categorySnapshot);
+        if (previous._rollbackTimestamp) {
+          rollbackTimestamps.set(id, previous._rollbackTimestamp);
+        }
+      }
+    } else {
+      // Compatibility path for isolated/legacy adapters. Each note is still
+      // revalidated atomically, but only the production bulk API closes the
+      // category-wide stale-ID gap.
+      for (const id of Array.isArray(ids) ? ids : []) {
+        const previous = await storage.moveNoteToUncategorizedIfCategoryMatches(
+          id,
+          categoryPath,
+          updatedAt,
+        );
+        if (!previous) continue;
+        const categorySnapshot = {
+          category: previous.category || "",
+          subcategory: previous.subcategory || "",
+          category_path: Array.isArray(previous.category_path) ? previous.category_path.slice() : [],
+        };
+        Object.defineProperty(categorySnapshot, "_expectedUpdatedAt", {
+          value: updatedAt,
+          enumerable: false,
+        });
+        undoSnap.set(id, categorySnapshot);
+        if (previous._rollbackTimestamp) {
+          rollbackTimestamps.set(id, previous._rollbackTimestamp);
+        }
       }
     }
 
@@ -158,15 +181,18 @@ export const applyStoredNoteLifecycle = async ({
 }) => {
   if (
     !storage
-    || typeof storage.restoreLifecycle !== "function"
     || typeof transitionNote !== "function"
     || (
-      path !== undefined
-      && (
-        typeof storage.transitionNoteLifecycleIfCategoryMatches !== "function"
-        || typeof storage.restoreNoteLifecycleIfUnchanged !== "function"
-        || (transitionAction !== "archive" && transitionAction !== "trash")
-      )
+      path === undefined
+        ? typeof storage.restoreLifecycle !== "function"
+        : (
+          (
+            typeof storage.transitionAllNotesUnderCategory !== "function"
+            && typeof storage.transitionNoteLifecycleIfCategoryMatches !== "function"
+          )
+          || typeof storage.restoreNoteLifecycleIfUnchanged !== "function"
+          || (transitionAction !== "archive" && transitionAction !== "trash")
+        )
     )
   ) {
     throw new TypeError("A lifecycle storage adapter and transition function are required");
@@ -177,14 +203,23 @@ export const applyStoredNoteLifecycle = async ({
 
   const undoSnap = new Map();
   try {
-    for (const id of Array.isArray(ids) ? ids : []) {
-      // When a category scope is present, storage performs the membership
-      // check and lifecycle write atomically in one IndexedDB transaction.
-      // Do not split this into getNote() followed by a separate write.
-      const previous = path !== undefined
-        ? await storage.transitionNoteLifecycleIfCategoryMatches(id, path, transitionAction)
-        : await transitionNote(id);
-      if (previous) undoSnap.set(id, previous);
+    if (path !== undefined && typeof storage.transitionAllNotesUnderCategory === "function") {
+      // Production storage scans and transitions every currently matching
+      // active note in one IndexedDB read/write transaction. Do not rely on
+      // the warning's captured IDs, which may omit notes added later.
+      const previousById = await storage.transitionAllNotesUnderCategory(path, transitionAction);
+      for (const [id, previous] of previousById.entries()) {
+        undoSnap.set(id, previous);
+      }
+    } else {
+      for (const id of Array.isArray(ids) ? ids : []) {
+        // Compatibility path for adapters without the category-wide API.
+        // Each note still receives an atomic membership check and write.
+        const previous = path !== undefined
+          ? await storage.transitionNoteLifecycleIfCategoryMatches(id, path, transitionAction)
+          : await transitionNote(id);
+        if (previous) undoSnap.set(id, previous);
+      }
     }
     const pinSnap = cleanupPinnedRefs ? await cleanupPinnedRefs() : null;
     return { undoSnap, pinSnap };
