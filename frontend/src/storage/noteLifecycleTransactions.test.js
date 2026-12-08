@@ -5,6 +5,8 @@ import {
   restoreNoteCategoryIfUnchangedInIndexedDb,
   restoreNoteLifecycleIfUnchangedInIndexedDb,
   transitionNoteLifecycleInIndexedDb,
+  transitionAllNotesUnderCategoryInIndexedDb,
+  moveAllNotesToUncategorizedInIndexedDb,
   updateSettingsAtomicallyInIndexedDb,
 } from "./noteLifecycleTransactions";
 
@@ -28,6 +30,21 @@ const makeIndexedDb = (records, { putError = null, putThrowError = null } = {}) 
               calls.push({ type: "get", key, transaction });
               queueMicrotask(() => {
                 request.result = records.has(key) ? clone(records.get(key)) : undefined;
+                try {
+                  request.onsuccess?.();
+                } catch {
+                  // IndexedDB reports event-listener exceptions separately;
+                  // the transaction is not assumed to abort automatically.
+                }
+                if (!transaction.aborted) transaction.oncomplete?.();
+              });
+              return request;
+            }),
+            getAll: jest.fn(() => {
+              const request = { result: undefined, error: null };
+              calls.push({ type: "getAll", transaction });
+              queueMicrotask(() => {
+                request.result = Array.from(records.values(), clone);
                 try {
                   request.onsuccess?.();
                 } catch {
@@ -1064,4 +1081,101 @@ describe("updateSettingsAtomicallyInIndexedDb", () => {
     expect(records.get("app_settings")).toEqual(original);
   });
 
+});
+
+
+describe("category-wide IndexedDB note transactions", () => {
+  const dbInfo = (db) => ({ db, storeName: "notes" });
+
+  test.each(["archive", "trash"])("transitions every currently matching active note to %s in one transaction", async (action) => {
+    const records = new Map([
+      ["first", { id: "first", title: "First", category_path: ["Home", "School", "Art"] }],
+      ["second", { id: "second", title: "Second", category: "Home", subcategory: "School" }],
+      ["moved", { id: "moved", category_path: ["Work", "Office"] }],
+      ["archived", { id: "archived", category_path: ["Home", "School"], archived_at: "earlier" }],
+      ["trashed", { id: "trashed", category_path: ["Home", "School"], deleted_at: "earlier" }],
+    ]);
+    const { db, calls } = makeIndexedDb(records);
+    const timestamps = ["operation-one", "operation-two"];
+
+    const snapshots = await transitionAllNotesUnderCategoryInIndexedDb({
+      dbInfo: dbInfo(db),
+      targetPath: ["Home", "School"],
+      action,
+      now: () => timestamps.shift(),
+    });
+
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(db.transaction).toHaveBeenCalledWith("notes", "readwrite");
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "getAll", "put", "put"]);
+    expect(snapshots.size).toBe(2);
+    expect(snapshots.get("first")).toEqual({ archived_at: null, deleted_at: null });
+    expect(snapshots.get("second")).toEqual({ archived_at: null, deleted_at: null });
+    expect(snapshots.get("first")._expectedLifecycle).toEqual(
+      action === "archive"
+        ? { archived_at: "operation-one", deleted_at: null }
+        : { archived_at: null, deleted_at: "operation-one" },
+    );
+    expect(records.get("first").updated_at).toBe("operation-one");
+    expect(records.get("second").updated_at).toBe("operation-two");
+    expect(records.get("moved").archived_at).toBeUndefined();
+    expect(records.get("archived").archived_at).toBe("earlier");
+    expect(records.get("trashed").deleted_at).toBe("earlier");
+  });
+
+  test("moves every matching active note to Uncategorized and captures rollback metadata", async () => {
+    const records = new Map([
+      ["first", {
+        id: "first", title: "Keep title", category: "Home", subcategory: "School",
+        category_path: ["Home", "School", "Art"], updated_at: "before-first",
+      }],
+      ["second", {
+        id: "second", category_path: ["Home", "School", "Music"],
+      }],
+      ["other", { id: "other", category_path: ["Work"] }],
+    ]);
+    const { db, calls } = makeIndexedDb(records);
+
+    const snapshots = await moveAllNotesToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db),
+      targetPath: ["Home", "School"],
+      updatedAt: () => "move-time",
+    });
+
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(calls.map((call) => call.type)).toEqual(["transaction", "getAll", "put", "put"]);
+    expect(snapshots.size).toBe(2);
+    expect(snapshots.get("first")).toEqual({
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School", "Art"],
+    });
+    expect(snapshots.get("first")._rollbackTimestamp).toEqual({
+      hadUpdatedAt: true,
+      updatedAt: "before-first",
+    });
+    expect(records.get("first")).toMatchObject({
+      title: "Keep title",
+      category: "",
+      subcategory: "",
+      category_path: [],
+      updated_at: "move-time",
+    });
+    expect(records.get("second").category_path).toEqual([]);
+    expect(records.get("other").category_path).toEqual(["Work"]);
+  });
+
+  test("rejects invalid category-wide transaction inputs before opening IndexedDB", async () => {
+    const { db } = makeIndexedDb(new Map());
+    await expect(transitionAllNotesUnderCategoryInIndexedDb({
+      dbInfo: dbInfo(db), targetPath: [], action: "trash",
+    })).rejects.toThrow("non-empty category path");
+    await expect(transitionAllNotesUnderCategoryInIndexedDb({
+      dbInfo: dbInfo(db), targetPath: ["Home"], action: "delete",
+    })).rejects.toThrow("archive or trash");
+    await expect(moveAllNotesToUncategorizedInIndexedDb({
+      dbInfo: dbInfo(db), targetPath: [],
+    })).rejects.toThrow("non-empty category path");
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
 });
