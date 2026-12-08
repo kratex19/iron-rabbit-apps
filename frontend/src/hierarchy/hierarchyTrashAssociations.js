@@ -39,8 +39,9 @@ function validateAssociationRecord(associations) {
         typeof association.hierarchy_node_id !== "string" ||
         !association.hierarchy_node_id.trim() ||
         typeof association.approved_type !== "string" ||
-        typeof association.legacy_node_id !== "string" ||
+        !ALLOWED_LEGACY_NODE_ID(association.legacy_node_id) ||
         !Array.isArray(association.reviewed_path) ||
+        !association.reviewed_path.length ||
         !association.reviewed_path.every(segment =>
           typeof segment === "string" && segment.trim()
         ) ||
@@ -54,6 +55,10 @@ function validateAssociationRecord(associations) {
       throw new TypeError(`Invalid reviewed note association: ${noteId}`);
     }
   });
+}
+
+function ALLOWED_LEGACY_NODE_ID(value) {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 /**
