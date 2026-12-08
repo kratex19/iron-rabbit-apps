@@ -110,6 +110,11 @@ export function captureMigrationSnapshotInIndexedDb({
           created_at: timestamp,
           status: MIGRATION_SNAPSHOT_READY,
           note_count: noteEntries.length,
+          record_counts: {
+            notes: noteEntries.length,
+            settings: settingsEntry.present ? 1 : 0,
+            hierarchy: hierarchyEntry.present ? 1 : 0,
+          },
           stores: {
             notes: noteEntries,
             settings: settingsEntry,
