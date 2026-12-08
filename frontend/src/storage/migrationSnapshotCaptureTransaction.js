@@ -64,6 +64,7 @@ export function captureMigrationSnapshotInIndexedDb({
     let settingsComplete = false;
     let hierarchyComplete = false;
     let snapshotWritten = false;
+    let snapshotDigest = null;
     const noteEntries = [];
     let settingsEntry;
     let hierarchyEntry;
@@ -121,7 +122,8 @@ export function captureMigrationSnapshotInIndexedDb({
         // and runs inside the final IDB request callback, so the transaction
         // cannot become inactive between digest calculation and metadata.add().
         const { payload_sha256: _unusedDigest, ...digestPayload } = snapshot;
-        snapshot.payload_sha256 = computeMigrationSnapshotDigestSync(digestPayload);
+        snapshotDigest = computeMigrationSnapshotDigestSync(digestPayload);
+        snapshot.payload_sha256 = snapshotDigest;
 
         const validation = validateMigrationSnapshot(snapshot);
         if (!validation.valid || !validation.ready) {
@@ -232,7 +234,7 @@ export function captureMigrationSnapshotInIndexedDb({
           operation_id: operationId,
           storage_key: storageKey,
           note_count: noteEntries.length,
-          payload_sha256: undefined,
+          payload_sha256: snapshotDigest,
           status: MIGRATION_SNAPSHOT_READY,
         });
       };
