@@ -70,4 +70,47 @@ describe("permanent hierarchy Trash storage identity", () => {
       "first-category",
     ]);
   });
+
+  test("rejects a stale Trash selection after that entry has already been restored", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Retry Safe Category",
+      id: "retry-safe-category",
+    });
+
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy,
+      trash: [],
+    });
+    await StorageService.trashSavedHierarchyNode("retry-safe-category");
+
+    const trashedRecord = await StorageService.getHierarchyData();
+    const selectedEntry = trashedRecord.trash.find(
+      entry => entry.root_id === "retry-safe-category"
+    );
+    expect(selectedEntry).toBeDefined();
+
+    const firstRestore = await StorageService.restoreSavedHierarchyTrashEntry(
+      selectedEntry
+    );
+    expect(firstRestore.restoredRootId).toBe("retry-safe-category");
+
+    const savedAfterFirstRestore = await StorageService.getHierarchyData();
+    await expect(
+      StorageService.restoreSavedHierarchyTrashEntry(selectedEntry)
+    ).rejects.toThrow("The selected hierarchy Trash entry does not exist.");
+
+    const savedAfterRetry = await StorageService.getHierarchyData();
+    expect(savedAfterRetry).toEqual(savedAfterFirstRestore);
+    expect(savedAfterRetry.hierarchy.nodes["retry-safe-category"]).toMatchObject({
+      id: "retry-safe-category",
+      name: "Retry Safe Category",
+      type: T.MAIN,
+    });
+    expect(savedAfterRetry.trash).toEqual([]);
+    expect(savedAfterRetry).toEqual(savedAfterFirstRestore);
+  });
+
 });
