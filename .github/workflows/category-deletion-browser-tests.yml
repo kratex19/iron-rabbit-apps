@@ -49,6 +49,7 @@ jobs:
           python -m playwright install --with-deps chromium
 
       - name: Start isolated local frontend
+        id: start_frontend
         working-directory: frontend
         env:
           BROWSER: "none"
@@ -86,6 +87,7 @@ jobs:
         run: python tests/browser/category_deletion_indexeddb.py --base-url http://127.0.0.1:3000
 
       - name: Run real-browser permanent hierarchy Trash/Restore tests
+        if: always() && steps.start_frontend.outcome == 'success'
         run: python tests/browser/hierarchy_trash_restore_indexeddb.py --base-url http://127.0.0.1:3000
 
       - name: Show frontend log if browser test fails
