@@ -91,6 +91,10 @@ jobs:
         if: always() && steps.start_frontend.outcome == 'success'
         run: python tests/browser/hierarchy_trash_restore_indexeddb.py --base-url http://127.0.0.1:3000
 
+      - name: Run real-browser migration snapshot capture tests
+        if: always() && steps.start_frontend.outcome == 'success'
+        run: python tests/browser/migration_snapshot_capture_indexeddb.py --base-url http://127.0.0.1:3000
+
       - name: Show frontend log if browser test fails
         if: failure()
         run: |
