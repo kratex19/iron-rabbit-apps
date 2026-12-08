@@ -68,3 +68,15 @@ if ('serviceWorker' in navigator) {
     // });
   });
 }
+
+
+// Development-only entry point for the isolated native IndexedDB snapshot tests.
+// This route is absent from production builds and does not initialize migration.
+if (
+  process.env.NODE_ENV === "development" &&
+  new URLSearchParams(window.location.search).get("migrationSnapshotCaptureTest") === "1"
+) {
+  import("./storage/migrationSnapshotCaptureBrowserHarness").catch(error => {
+    window.__IRON_RABBIT_MIGRATION_SNAPSHOT_BROWSER_TEST_ERROR__ = error?.message || String(error);
+  });
+}
