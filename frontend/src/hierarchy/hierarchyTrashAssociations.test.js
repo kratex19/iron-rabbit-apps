@@ -223,4 +223,25 @@ describe("reversible note associations for hierarchy Trash", () => {
     expect(restored.conflicts).toEqual([]);
   });
 
+  test("rejects empty legacy paths and blank legacy node IDs before Trash detaches links", () => {
+    const emptyPath = makeAssociations();
+    emptyPath.by_note_id["note-work"] = {
+      ...workAssociation,
+      reviewed_path: [],
+    };
+    expect(() => detachAssociationsForHierarchyTrash(
+      emptyPath,
+      makeTrashEntry()
+    )).toThrow("Invalid reviewed note association: note-work");
+
+    const blankLegacyId = makeAssociations();
+    blankLegacyId.by_note_id["note-work"] = {
+      ...workAssociation,
+      legacy_node_id: "   ",
+    };
+    expect(() => detachAssociationsForHierarchyTrash(
+      blankLegacyId,
+      makeTrashEntry()
+    )).toThrow("Invalid reviewed note association: note-work");
+  });
 });
