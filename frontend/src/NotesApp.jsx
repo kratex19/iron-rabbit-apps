@@ -74,6 +74,7 @@ import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/c
 import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
 import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import { continueCategoryWarning } from "./notes/categoryDeletionConfirmation";
+import { routeCategoryDeleteToChoice } from "./notes/categoryDeletionRouting";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -364,52 +365,41 @@ export default function NotesApp() {
   const openDeleteSubcategoryConfirm = (path) => {
     routeDeleteToChoice(path);
   };
-  const routeDeleteToChoice = async (rawPath) => {
-    const path = (Array.isArray(rawPath) ? rawPath : []).map((s) => String(s || "").trim()).filter(Boolean);
-    if (path.length === 0) return;
+  const categoryDeleteRoutingInFlightRef = useRef(new Set());
 
-    // Read current IndexedDB membership before choosing the empty-category
-    // path or opening the warning; the React notes snapshot may be stale.
-    let affectedIds;
-    try {
-      affectedIds = await getCurrentNoteIdsUnderCategoryPath(StorageService, path);
-    } catch (err) {
-      console.error("Could not refresh notes before opening category deletion warning:", err);
+  const routeDeleteToChoice = async (rawPath) => {
+    const result = await routeCategoryDeleteToChoice({
+      storage: StorageService,
+      rawPath,
+      cleanupPinnedRefs: cleanupPinnedRefsForPath,
+      inFlightPaths: categoryDeleteRoutingInFlightRef.current,
+    });
+
+    if (result.status === "warning") {
+      setCategoryDeleteWarning(result.warning);
+      return;
+    }
+
+    if (result.status === "empty") {
+      // Empty categories still use the existing reversible pin-cleanup Undo.
+      toast.success(`"${result.path[result.path.length - 1]}" removed`);
+      fetchData();
+      const undoAction = createEmptyCategoryRemovalUndoAction(result.path, result.pinSnap);
+      if (undoAction) setRecentAction(undoAction);
+      return;
+    }
+
+    if (result.status === "error" && result.stage === "membership") {
+      console.error("Could not refresh notes before opening category deletion warning:", result.error);
       toast.error("Could not verify the category's notes. Please try again.");
       return;
     }
 
-    if (affectedIds.length === 0) {
-      // Category/sub with no notes — clean up pinned refs and expose an
-      // Undo pill so the pin removal is reversible (Repair #2A · A).
-      // The pill uses the existing `recentAction` architecture; the
-      // lifecycle `undoSnap` is an empty Map (no notes to restore) but
-      // still truthy so `undoRecentAction`'s guard passes and the
-      // `pinSnap` restoration runs.
-      (async () => {
-        try {
-          const pinSnap = await cleanupPinnedRefsForPath(path);
-          toast.success(`"${path[path.length - 1]}" removed`);
-          fetchData();
-          const undoAction = createEmptyCategoryRemovalUndoAction(path, pinSnap);
-          if (undoAction) setRecentAction(undoAction);
-        } catch (err) {
-          console.error("Category pin cleanup failed:", err);
-          toast.error("Could not remove the category's pinned shortcuts. Please try again.");
-          fetchData();
-        }
-      })();
-      return;
+    if (result.status === "error" && result.stage === "cleanup") {
+      console.error("Category pin cleanup failed:", result.error);
+      toast.error("Could not remove the category's pinned shortcuts. Please try again.");
+      fetchData();
     }
-    // Notes exist under this path — surface a pre-step warning that
-    // offers "Move to Uncategorized" as a safe alternative before
-    // handing off to the standard Archive/Trash chooser.
-    setCategoryDeleteWarning({
-      path,
-      ids: affectedIds,
-      label: path[path.length - 1],
-      kind: path.length === 1 ? "category" : "subcategory",
-    });
   };
   // Remove pin references under a deleted category/subcategory and retain
   // the exact snapshot for the existing Undo action. Read the latest stored
