@@ -12,8 +12,9 @@ import {
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-const makeIndexedDb = (records, { putError = null, putThrowError = null } = {}) => {
+const makeIndexedDb = (records, { putError = null, putThrowError = null, putThrowAt = null } = {}) => {
   const calls = [];
+  let putCount = 0;
   const db = {
     transaction: jest.fn((storeName, mode) => {
       const transactionSnapshot = new Map(
@@ -56,8 +57,9 @@ const makeIndexedDb = (records, { putError = null, putThrowError = null } = {}) 
               return request;
             }),
             put: jest.fn((value, key) => {
+              putCount += 1;
               calls.push({ type: "put", key, value: clone(value), transaction });
-              if (putThrowError) throw putThrowError;
+              if (putThrowError && (!putThrowAt || putCount === putThrowAt)) throw putThrowError;
               records.set(key, clone(value));
               if (putError) {
                 transaction.error = putError;
@@ -1163,6 +1165,34 @@ describe("category-wide IndexedDB note transactions", () => {
     });
     expect(records.get("second").category_path).toEqual([]);
     expect(records.get("other").category_path).toEqual(["Work"]);
+  });
+
+  test("aborts all category-wide writes when a later note put throws", async () => {
+    const originals = new Map([
+      ["first", { id: "first", title: "First", category_path: ["Home", "School", "Art"] }],
+      ["second", { id: "second", title: "Second", category_path: ["Home", "School", "Music"] }],
+      ["unrelated", { id: "unrelated", category_path: ["Work"] }],
+    ]);
+    const records = new Map(Array.from(originals.entries()));
+    const putError = new Error("second category-wide put threw");
+    const { db, calls } = makeIndexedDb(records, {
+      putThrowError: putError,
+      putThrowAt: 2,
+    });
+
+    await expect(transitionAllNotesUnderCategoryInIndexedDb({
+      dbInfo: dbInfo(db),
+      targetPath: ["Home", "School"],
+      action: "trash",
+      now: () => "trash-operation-time",
+    })).rejects.toBe(putError);
+
+    expect(calls.map((call) => call.type)).toEqual([
+      "transaction", "getAll", "put", "put",
+    ]);
+    expect(calls[2].transaction).toBe(calls[3].transaction);
+    expect(calls[2].transaction.aborted).toBe(true);
+    expect(records).toEqual(originals);
   });
 
   test("rejects invalid category-wide transaction inputs before opening IndexedDB", async () => {
