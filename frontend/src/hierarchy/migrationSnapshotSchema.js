@@ -298,6 +298,30 @@ export function validateMigrationSnapshot(snapshot) {
       Array.isArray(stores?.notes) && snapshot.note_count !== stores.notes.length) {
     errors.push("Snapshot note count does not match its captured records.");
   }
+
+  const counts = snapshot.record_counts;
+  if (!isPlainObject(counts)) {
+    errors.push("Snapshot record counts are missing or invalid.");
+  } else {
+    ["notes", "settings", "hierarchy"].forEach(name => {
+      if (!Number.isInteger(counts[name]) || counts[name] < 0) {
+        errors.push(`Snapshot ${name} record count is invalid.`);
+      }
+    });
+
+    if (Array.isArray(stores?.notes) && counts.notes !== stores.notes.length) {
+      errors.push("Snapshot notes record count does not match its captured records.");
+    }
+    if (isPlainObject(stores?.settings) && typeof stores.settings.present === "boolean" &&
+        counts.settings !== (stores.settings.present ? 1 : 0)) {
+      errors.push("Snapshot settings record count does not match its presence manifest.");
+    }
+    if (isPlainObject(stores?.hierarchy) && typeof stores.hierarchy.present === "boolean" &&
+        counts.hierarchy !== (stores.hierarchy.present ? 1 : 0)) {
+      errors.push("Snapshot hierarchy record count does not match its presence manifest.");
+    }
+  }
+
   if (!isDigest(snapshot.payload_sha256)) errors.push("Snapshot SHA-256 digest is invalid.");
 
   return {
