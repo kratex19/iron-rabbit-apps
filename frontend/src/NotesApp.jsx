@@ -3507,6 +3507,7 @@ export default function NotesApp() {
         pendingCopyTarget={pendingCopyTarget} setPendingCopyTarget={setPendingCopyTarget}
         batchStudioOpen={batchStudioOpen} setBatchStudioOpen={setBatchStudioOpen}
         deleteChoice={deleteChoice} setDeleteChoice={setDeleteChoice}
+        pendingCategoryDelete={pendingCategoryDelete}
         setPendingCategoryDelete={setPendingCategoryDelete}
         categoryDeleteWarning={categoryDeleteWarning}
         setCategoryDeleteWarning={setCategoryDeleteWarning}
