@@ -1104,12 +1104,21 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         await edit_page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
         await edit_page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
         await edit_page.locator('[data-testid="category-group-Projects"]').wait_for(timeout=30000)
-        # Each tab starts with category accordions collapsed by default.
-        await edit_page.locator('[data-testid="category-toggle-Projects"]').click(force=True)
-        # The app can render its notes before the boot splash releases pointer
-        # events. Wait for the overlay to leave the page before interacting.
+        # Wait until the app is interactive before opening either accordion.
         await edit_page.locator("#ir-boot-splash").wait_for(
             state="hidden", timeout=30000
+        )
+        # Each tab starts with category accordions collapsed by default.
+        category_toggle = edit_page.locator('[data-testid="category-toggle-Projects"]')
+        await category_toggle.click()
+        await category_toggle.wait_for(state="visible")
+        await edit_page.wait_for_function(
+            """() => document.querySelector(
+              '[data-testid="category-toggle-Projects"]'
+            )?.getAttribute("aria-expanded") === "true" """
+        )
+        await edit_page.locator('[data-testid="category-children-Projects"]').wait_for(
+            state="visible", timeout=10000
         )
         edit_button = edit_page.locator(
             f'[data-testid="accordion-edit-{target["id"]}"]'
@@ -1118,7 +1127,7 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         # collapsed accordion. Expand the note row before looking for Edit.
         await edit_page.locator(
             f'[data-testid="accordion-note-title-{target["id"]}"]'
-        ).click(force=True)
+        ).click()
         try:
             await edit_button.wait_for(state="visible", timeout=10000)
         except Exception as error:
