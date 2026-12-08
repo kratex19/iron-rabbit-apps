@@ -653,6 +653,8 @@ export const transitionAllNotesUnderCategoryInIndexedDb = ({
 
   return runCategoryWideNoteTransaction({
     dbInfo,
+    targetPath,
+    expectedNoteIds,
     transform: (note, noteId) => {
       if (note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
         return null;
@@ -702,7 +704,6 @@ export const moveAllNotesToUncategorizedInIndexedDb = ({
   return runCategoryWideNoteTransaction({
     dbInfo,
     targetPath,
-    expectedNoteIds,
     expectedNoteIds,
     transform: (note, noteId) => {
       if (note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
