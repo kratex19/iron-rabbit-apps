@@ -652,7 +652,6 @@ export const transitionAllNotesUnderCategoryInIndexedDb = ({
 
   return runCategoryWideNoteTransaction({
     dbInfo,
-    targetPath,
     transform: (note, noteId) => {
       if (note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
         return null;
@@ -737,7 +736,7 @@ export const moveAllNotesToUncategorizedInIndexedDb = ({
  * Shared transaction runner for category-wide note operations. LocalForage
  * stores notes by note.id, so the record ID is used as the IndexedDB key.
  */
-const runCategoryWideNoteTransaction = ({ dbInfo, targetPath, transform }) => (
+const runCategoryWideNoteTransaction = ({ dbInfo, transform }) => (
   new Promise((resolve, reject) => {
     let transaction;
     const snapshots = new Map();
