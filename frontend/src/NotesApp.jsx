@@ -72,7 +72,7 @@ import AccordionNoteItem from "./notes/AccordionNoteItem";
 import { getPinnedHierarchyOpenKeys, getPinnedSubcategoryBuckets } from "./notes/pinnedSubcategoryHelpers";
 import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/categoryDeletionHelpers";
 import { getActiveNoteIdsUnderCategoryPath, removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
-import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
+import { applyStoredNoteLifecycle, checkCategoryMembership, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./notes/categoryDeletionStorage";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
@@ -1525,22 +1525,21 @@ export default function NotesApp() {
     const cur = categoryDeleteWarning;
     if (!cur) return;
 
-    // Refresh category membership at confirmation time. A note may have
-    // been created or moved into this path while the warning was open.
-    // The storage transaction still revalidates each ID before changing it.
-    let latestNotes;
+    // Refresh and compare active membership through the shared storage
+    // helper. Storage errors propagate and keep the warning open.
+    let membership;
     try {
-      latestNotes = await StorageService.getAllNotes();
+      membership = await checkCategoryMembership(StorageService, cur.path, cur.ids);
     } catch (err) {
       console.error("Could not refresh notes before category deletion:", err);
       toast.error("Could not verify the category's notes. Please try again.");
       return;
     }
-    const latestIds = getActiveNoteIdsUnderCategoryPath(latestNotes, cur.path);
+    const latestIds = membership.ids;
 
     // A stale warning must never silently confirm a different set of notes.
     // Update the displayed count and require the user to confirm again.
-    if (!hasSameNoteIdMembership(cur.ids, latestIds)) {
+    if (membership.status === "changed") {
       setCategoryDeleteWarning({ ...cur, ids: latestIds });
       toast.info("The notes in this category changed. Review the updated count and confirm again.");
       return;
