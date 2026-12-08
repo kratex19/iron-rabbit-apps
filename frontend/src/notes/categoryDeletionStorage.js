@@ -61,7 +61,7 @@ export const moveStoredNotesToUncategorized = async ({
     // in one IndexedDB read/write transaction. The captured warning IDs are
     // intentionally not used on this path: they can be stale by this point.
     if (typeof storage.moveAllNotesToUncategorized === "function") {
-      const previousById = await storage.moveAllNotesToUncategorized(categoryPath, updatedAt);
+      const previousById = await storage.moveAllNotesToUncategorized(categoryPath, updatedAt, ids);
       for (const [id, previous] of previousById.entries()) {
         const categorySnapshot = {
           category: previous.category || "",
@@ -256,7 +256,7 @@ export const applyStoredNoteLifecycle = async ({
       // Production storage scans and transitions every currently matching
       // active note in one IndexedDB read/write transaction. Do not rely on
       // the warning's captured IDs, which may omit notes added later.
-      const previousById = await storage.transitionAllNotesUnderCategory(path, transitionAction);
+      const previousById = await storage.transitionAllNotesUnderCategory(path, transitionAction, ids);
       for (const [id, previous] of previousById.entries()) {
         undoSnap.set(id, previous);
       }
