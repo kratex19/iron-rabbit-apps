@@ -1104,6 +1104,11 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         await edit_page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
         await edit_page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
         await edit_page.locator('[data-testid="category-group-Projects"]').wait_for(timeout=30000)
+        # The app can render its notes before the boot splash releases pointer
+        # events. Wait for the overlay to leave the page before interacting.
+        await edit_page.locator("#ir-boot-splash").wait_for(
+            state="hidden", timeout=30000
+        )
         edit_button = edit_page.locator(
             f'[data-testid="accordion-edit-{target["id"]}"]'
         )
