@@ -32,7 +32,8 @@ const fakeCrypto = hex => ({
   subtle: {
     digest: jest.fn(async (algorithm, bytes) => {
       expect(algorithm).toBe("SHA-256");
-      expect(bytes).toBeInstanceOf(Uint8Array);
+      expect(bytes).toHaveProperty("byteLength");
+      expect(Array.from(bytes)).toEqual(Array.from(new Uint8Array(bytes)));
       return Uint8Array.from(hex.match(/.{2}/g), pair => parseInt(pair, 16)).buffer;
     }),
   },
