@@ -1,4 +1,4 @@
-import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
+import { applyStoredNoteLifecycle, checkCategoryMembership, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories } from "./categoryDeletionStorage";
 
 const makeAtomicCategoryMove = (records, onMove = () => {}) => jest.fn(async (id, path, updatedAt) => {
   const note = records.get(id);
@@ -969,5 +969,70 @@ describe("category-wide deletion transactions", () => {
     })).rejects.toBe(failure);
 
     expect(storage.restoreNoteLifecycleIfUnchanged).toHaveBeenCalledWith("note-1", prior);
+  });
+});
+
+
+describe("checkCategoryMembership", () => {
+  const path = ["Home", "School"];
+
+  test("detects a note added while the category warning is open", async () => {
+    const storage = {
+      getAllNotes: jest.fn().mockResolvedValue([
+        { id: "note-existing", category_path: path },
+        { id: "note-added", category_path: ["Home", "School", "Art"] },
+      ]),
+    };
+
+    await expect(checkCategoryMembership(storage, path, ["note-existing"]))
+      .resolves.toEqual({ status: "changed", ids: ["note-existing", "note-added"] });
+  });
+
+  test("detects a note moved out of the warned category", async () => {
+    const storage = {
+      getAllNotes: jest.fn().mockResolvedValue([
+        { id: "note-stays", category_path: path },
+        { id: "note-moved", category_path: ["Work", "Office"] },
+      ]),
+    };
+
+    await expect(checkCategoryMembership(storage, path, ["note-stays", "note-moved"]))
+      .resolves.toEqual({ status: "changed", ids: ["note-stays"] });
+  });
+
+  test("detects notes archived or trashed while the warning is open", async () => {
+    const storage = {
+      getAllNotes: jest.fn().mockResolvedValue([
+        { id: "note-active", category_path: path },
+        { id: "note-archived", category_path: path, archived_at: "2026-12-08" },
+        { id: "note-trashed", category_path: path, deleted_at: "2026-12-08" },
+      ]),
+    };
+
+    await expect(checkCategoryMembership(
+      storage,
+      path,
+      ["note-active", "note-archived", "note-trashed"],
+    )).resolves.toEqual({ status: "changed", ids: ["note-active"] });
+  });
+
+  test("accepts unchanged membership even when storage returns a different order", async () => {
+    const storage = {
+      getAllNotes: jest.fn().mockResolvedValue([
+        { id: "note-b", category_path: path },
+        { id: "note-a", category_path: path },
+      ]),
+    };
+
+    await expect(checkCategoryMembership(storage, path, ["note-a", "note-b"]))
+      .resolves.toEqual({ status: "unchanged", ids: ["note-b", "note-a"] });
+  });
+
+  test("propagates storage failures so the caller can fail closed", async () => {
+    const failure = new Error("IndexedDB unavailable");
+    const storage = { getAllNotes: jest.fn().mockRejectedValue(failure) };
+
+    await expect(checkCategoryMembership(storage, path, ["note-a"]))
+      .rejects.toBe(failure);
   });
 });
