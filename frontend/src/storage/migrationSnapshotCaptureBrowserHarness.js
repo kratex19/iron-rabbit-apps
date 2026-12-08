@@ -99,8 +99,27 @@ function deleteDatabase(name) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name);
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error("Database deletion blocked: " + name));
+    let blockedTimer = null;
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      if (blockedTimer !== null) window.clearTimeout(blockedTimer);
+      if (error) reject(error);
+      else resolve();
+    };
+    request.onsuccess = () => finish();
+    request.onerror = () => finish(request.error);
+    // IndexedDB may emit "blocked" while an earlier transaction is still
+    // finishing its close handshake. Keep waiting for success, but fail
+    // deterministically if another connection never releases the database.
+    request.onblocked = () => {
+      if (blockedTimer === null) {
+        blockedTimer = window.setTimeout(() => {
+          finish(new Error("Database deletion remained blocked: " + name));
+        }, 10000);
+      }
+    };
   });
 }
 
