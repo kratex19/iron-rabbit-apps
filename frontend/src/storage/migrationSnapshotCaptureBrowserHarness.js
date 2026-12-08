@@ -60,8 +60,12 @@ function readRecord(db, storeName, key) {
     let keyReady = false;
     let value;
     let present = false;
+    let settled = false;
     const finish = () => {
-      if (valueReady && keyReady) resolve(present ? { present: true, value } : { present: false });
+      if (!settled && valueReady && keyReady) {
+        settled = true;
+        resolve(present ? { present: true, value } : { present: false });
+      }
     };
     valueRequest.onsuccess = () => {
       value = valueRequest.result;
@@ -75,7 +79,19 @@ function readRecord(db, storeName, key) {
     };
     valueRequest.onerror = () => reject(valueRequest.error);
     keyRequest.onerror = () => reject(keyRequest.error);
-    tx.onabort = () => reject(tx.error || new Error("Read transaction aborted."));
+    tx.oncomplete = finish;
+    tx.onerror = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error || new Error("Read transaction failed."));
+      }
+    };
+    tx.onabort = () => {
+      if (!settled) {
+        settled = true;
+        reject(tx.error || new Error("Read transaction aborted."));
+      }
+    };
   });
 }
 
