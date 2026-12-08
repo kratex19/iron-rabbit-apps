@@ -51,7 +51,14 @@ export function canonicalizeMigrationSnapshotValue(value) {
     ancestors.add(current);
     try {
       if (Array.isArray(current)) {
-        return "[" + current.map(encode).join(",") + "]";
+        const items = [];
+        for (let index = 0; index < current.length; index += 1) {
+          if (!Object.prototype.hasOwnProperty.call(current, index)) {
+            throw new TypeError("Snapshot data contains a sparse array.");
+          }
+          items.push(encode(current[index]));
+        }
+        return "[" + items.join(",") + "]";
       }
       if (!isPlainObject(current)) {
         throw new TypeError("Snapshot data contains an unsupported object type.");
