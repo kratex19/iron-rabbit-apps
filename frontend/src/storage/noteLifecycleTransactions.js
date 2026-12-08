@@ -638,6 +638,7 @@ export const transitionAllNotesUnderCategoryInIndexedDb = ({
   dbInfo,
   targetPath,
   action,
+  expectedNoteIds,
   now = () => new Date().toISOString(),
 }) => {
   if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
@@ -688,6 +689,7 @@ export const transitionAllNotesUnderCategoryInIndexedDb = ({
 export const moveAllNotesToUncategorizedInIndexedDb = ({
   dbInfo,
   targetPath,
+  expectedNoteIds,
   updatedAt = () => new Date().toISOString(),
 }) => {
   if (!dbInfo?.db || typeof dbInfo.storeName !== "string" || !dbInfo.storeName) {
@@ -700,6 +702,8 @@ export const moveAllNotesToUncategorizedInIndexedDb = ({
   return runCategoryWideNoteTransaction({
     dbInfo,
     targetPath,
+    expectedNoteIds,
+    expectedNoteIds,
     transform: (note, noteId) => {
       if (note.archived_at || note.deleted_at || !noteIsUnderCategoryPath(note, targetPath)) {
         return null;
@@ -736,7 +740,7 @@ export const moveAllNotesToUncategorizedInIndexedDb = ({
  * Shared transaction runner for category-wide note operations. LocalForage
  * stores notes by note.id, so the record ID is used as the IndexedDB key.
  */
-const runCategoryWideNoteTransaction = ({ dbInfo, transform }) => (
+const runCategoryWideNoteTransaction = ({ dbInfo, targetPath, expectedNoteIds, transform }) => (
   new Promise((resolve, reject) => {
     let transaction;
     const snapshots = new Map();
@@ -756,6 +760,32 @@ const runCategoryWideNoteTransaction = ({ dbInfo, transform }) => (
       request.onsuccess = () => {
         try {
           const notes = Array.isArray(request.result) ? request.result : [];
+          if (expectedNoteIds !== undefined) {
+            if (!Array.isArray(expectedNoteIds)) {
+              throw new TypeError("Confirmed category note IDs must be an array.");
+            }
+            const currentNoteIds = notes
+              .filter((note) => (
+                note
+                && note.id !== null
+                && note.id !== undefined
+                && note.id !== ""
+                && !note.archived_at
+                && !note.deleted_at
+                && noteIsUnderCategoryPath(note, targetPath)
+              ))
+              .map((note) => String(note.id));
+            const expected = new Set(expectedNoteIds.filter((id) => id !== null && id !== undefined && id !== "").map(String));
+            const current = new Set(currentNoteIds);
+            const membershipMatches = expected.size === current.size
+              && Array.from(expected).every((id) => current.has(id));
+            if (!membershipMatches) {
+              const error = new Error("Category membership changed after confirmation. Review the updated note count and confirm again.");
+              error.code = "CATEGORY_MEMBERSHIP_CHANGED";
+              error.currentNoteIds = currentNoteIds;
+              throw error;
+            }
+          }
           for (const note of notes) {
             if (!note || note.id === null || note.id === undefined || note.id === "") continue;
             const change = transform(note, note.id);
