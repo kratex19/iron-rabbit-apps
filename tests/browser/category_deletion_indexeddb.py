@@ -1107,10 +1107,11 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         edit_button = edit_page.locator(
             f'[data-testid="accordion-edit-{target["id"]}"]'
         )
-        # Category accordions may already be open on a fresh mount. Only
-        # toggle when the note's Edit control is not currently visible.
-        if not await edit_button.is_visible():
-            await edit_page.locator('[data-testid="category-toggle-Projects"]').click()
+        # The category accordion is open, but each note has its own
+        # collapsed accordion. Expand the note row before looking for Edit.
+        await edit_page.locator(
+            f'[data-testid="accordion-note-title-{target["id"]}"]'
+        ).click()
         try:
             await edit_button.wait_for(state="visible", timeout=10000)
         except Exception as error:
