@@ -66,6 +66,13 @@ describe("migration snapshot schema helpers", () => {
     expect(() => canonicalizeMigrationSnapshotValue(value)).toThrow(/circular/i);
   });
 
+  test("rejects sparse arrays rather than hashing omitted slots", () => {
+    const value = [];
+    value.length = 2;
+    value[1] = "present";
+    expect(() => canonicalizeMigrationSnapshotValue(value)).toThrow(/sparse array/i);
+  });
+
   test("computes a lowercase SHA-256 hex digest through Web Crypto", async () => {
     const provider = fakeCrypto("ab".repeat(32));
     const digest = await computeMigrationSnapshotDigest({ b: 2, a: 1 }, provider);
