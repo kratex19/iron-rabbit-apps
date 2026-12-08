@@ -441,6 +441,121 @@ async def test_category_delete_includes_note_added_while_warning_is_open(
         await context.close()
 
 
+async def test_category_delete_write_failure_aborts_atomically(
+    browser, base_url: str
+) -> None:
+    first = make_note(
+        "browser-category-write-failure-first", "First rollback note", "Projects"
+    )
+    second = make_note(
+        "browser-category-write-failure-second", "Second rollback note", "Projects"
+    )
+    unrelated = make_note(
+        "browser-category-write-failure-unrelated", "Unrelated note", "Personal"
+    )
+    context, page = await prepare_page(browser, base_url, [first, second, unrelated])
+    try:
+        await open_category_delete_warning(page, "Projects")
+        await page.locator('[data-testid="delete-choice-trash"]').wait_for()
+
+        # Arm a test-only failure after the first real note write has been
+        # queued. The second put throws DataCloneError inside the category
+        # transaction callback; the app must abort that IndexedDB transaction.
+        await page.evaluate(
+            """() => {
+              const prototype = IDBObjectStore.prototype;
+              const originalPut = prototype.put;
+              const state = {
+                originalPut,
+                putCount: 0,
+                injected: false,
+                armed: true,
+              };
+              window.__ironRabbitCategoryWriteFailure = state;
+              prototype.put = function (...args) {
+                if (state.armed && this.name === "notes") {
+                  state.putCount += 1;
+                  if (state.putCount === 2) {
+                    state.injected = true;
+                    throw new DOMException(
+                      "Injected category note write failure",
+                      "DataCloneError"
+                    );
+                  }
+                }
+                return originalPut.apply(this, args);
+              };
+            }"""
+        )
+
+        injection = None
+        try:
+            await page.locator('[data-testid="delete-choice-trash"]').click()
+            warning = page.locator(
+                '[data-testid="category-delete-warning-dialog"]'
+            )
+            await warning.wait_for(state="visible", timeout=10000)
+        finally:
+            # Always restore the native method, even if the UI fails to
+            # reopen the warning and the test needs to report that failure.
+            injection = await page.evaluate(
+                """() => {
+                  const state = window.__ironRabbitCategoryWriteFailure;
+                  if (!state) return null;
+                  state.armed = false;
+                  IDBObjectStore.prototype.put = state.originalPut;
+                  return {
+                    putCount: state.putCount,
+                    injected: state.injected,
+                  };
+                }"""
+            )
+
+        assert injection == {"putCount": 2, "injected": True}, (
+            f"Expected the second note write to fail; observed {injection!r}"
+        )
+
+        warning = page.locator('[data-testid="category-delete-warning-dialog"]')
+        warning_text = await warning.inner_text()
+        assert "2 notes" in warning_text, (
+            f"Retry warning did not retain the affected-note count: {warning_text!r}"
+        )
+        assert not await page.locator(
+            '[data-testid="delete-choice-dialog"]'
+        ).is_visible(), "Failed category deletion left the Archive/Trash chooser open"
+        assert await page.locator('[data-testid="recent-action-pill"]').count() == 0, (
+            "Failed category deletion incorrectly created a success/Undo action"
+        )
+
+        # The first put was queued before the injected failure. Both target
+        # records must remain unchanged because IndexedDB abort is atomic.
+        for target in (first, second):
+            unchanged = await read_note(page, target["id"])
+            assert unchanged, f"Target note disappeared after abort: {target['id']}"
+            assert not unchanged.get("archived_at") and not unchanged.get("deleted_at"), (
+                f"Failed category deletion partially changed a note: {unchanged!r}"
+            )
+            assert unchanged.get("category_path") == ["Projects"], (
+                f"Failed category deletion changed a note's category path: {unchanged!r}"
+            )
+
+        untouched = await read_note(page, unrelated["id"])
+        assert untouched and not untouched.get("archived_at") and not untouched.get("deleted_at"), (
+            f"Failed category deletion changed an unrelated note: {untouched!r}"
+        )
+    finally:
+        # Idempotent safety restore in case an earlier assertion or wait fails.
+        await page.evaluate(
+            """() => {
+              const state = window.__ironRabbitCategoryWriteFailure;
+              if (!state) return;
+              state.armed = false;
+              IDBObjectStore.prototype.put = state.originalPut;
+            }"""
+        )
+        await context.close()
+
+
 async def test_trash_persists_in_indexeddb(browser, base_url: str) -> None:
     target = make_note("browser-trash-target", "Trash target", "Projects")
     context, page = await prepare_page(browser, base_url, [target])
@@ -1311,6 +1426,8 @@ async def run(base_url: str) -> None:
             print("PASS: archiving a subcategory archives direct and deep descendants only; Undo restores paths")
             await test_trash_persists_in_indexeddb(browser, base_url)
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
+            await test_category_delete_write_failure_aborts_atomically(browser, base_url)
+            print("PASS: category write failure aborts atomically; no partial Trash or Undo action is reported")
             await test_category_delete_includes_note_added_while_warning_is_open(browser, base_url)
             print("PASS: category deletion includes notes added while its warning is open")
             await test_note_added_while_delete_choice_is_open_requires_refreshed_confirmation(browser, base_url)
