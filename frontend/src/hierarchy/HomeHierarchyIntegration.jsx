@@ -27,6 +27,8 @@ export default function HomeHierarchyIntegration({
   onReportGlitch = null,
   hierarchySnapshot = null,
   onMoveNode = null,
+  onCreateNode = null,
+  onRenameNode = null,
 }) {
   const safeRenderData = renderData && typeof renderData === "object"
     ? renderData
@@ -60,6 +62,16 @@ export default function HomeHierarchyIntegration({
         nodeId,
         newParentId,
         position,
+        expectedHierarchySnapshot
+      )
+      : null,
+    onCreateNode: typeof onCreateNode === "function"
+      ? options => onCreateNode(options, expectedHierarchySnapshot)
+      : null,
+    onRenameNode: typeof onRenameNode === "function"
+      ? ({ nodeId, name }) => onRenameNode(
+        nodeId,
+        name,
         expectedHierarchySnapshot
       )
       : null,
