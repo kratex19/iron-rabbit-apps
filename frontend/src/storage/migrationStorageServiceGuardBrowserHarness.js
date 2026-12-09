@@ -29,6 +29,29 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+async function guardStep(label, operation, timeoutMs = 15000) {
+  let timer;
+  console.log("[storage-guard] START " + label);
+  try {
+    const result = await Promise.race([
+      Promise.resolve().then(operation),
+      new Promise((_, reject) => {
+        timer = window.setTimeout(
+          () => reject(new Error("StorageService guard step timed out: " + label)),
+          timeoutMs
+        );
+      }),
+    ]);
+    console.log("[storage-guard] PASS " + label);
+    return result;
+  } catch (error) {
+    console.error("[storage-guard] FAIL " + label, error);
+    throw error;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+  }
+}
+
 function openNativeDatabase(name) {
   return new Promise((resolve, reject) => {
     let request;
@@ -72,7 +95,7 @@ async function expectBlocked(label, operation) {
 }
 
 export async function runStorageServiceGuardIntegration() {
-  const initialGate = await StorageService.inspectMigrationStartupGate();
+  const initialGate = await guardStep("inspect fresh startup gate", () => StorageService.inspectMigrationStartupGate());
   assert(
     initialGate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.ALLOW_NORMAL_STARTUP,
     "Fresh isolated browser storage must begin with an empty, allowed migration journal."
@@ -90,17 +113,17 @@ export async function runStorageServiceGuardIntegration() {
     nodes: [{ id: "original-hierarchy-node", label: "Keep hierarchy" }],
   };
 
-  await StorageService.saveNote(originalNote);
-  await StorageService.saveSettings(originalSettingsPatch);
-  const originalSettings = await StorageService.getSettings();
-  await StorageService.saveHierarchyData(hierarchy);
+  await guardStep("seed original note", () => StorageService.saveNote(originalNote));
+  await guardStep("seed original settings", () => StorageService.saveSettings(originalSettingsPatch));
+  const originalSettings = await guardStep("read original settings", () => StorageService.getSettings());
+  await guardStep("seed hierarchy", () => StorageService.saveHierarchyData(hierarchy));
 
   const metadataStore = localforage.createInstance({
     name: "IronRabbit",
     storeName: "metadata",
     description: "Isolated browser migration guard integration test",
   });
-  await metadataStore.ready();
+  await guardStep("initialize metadata store", () => metadataStore.ready());
   assert(
     metadataStore.driver() === metadataStore.INDEXEDDB,
     "StorageService integration test requires the real native IndexedDB driver."
@@ -125,18 +148,18 @@ export async function runStorageServiceGuardIntegration() {
   delete digestPayload.payload_sha256;
   snapshot.payload_sha256 = computeMigrationSnapshotDigestSync(digestPayload);
 
-  await metadataStore.setItem(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID, snapshot);
+  await guardStep("write READY snapshot", () => metadataStore.setItem(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID, snapshot));
 
   // StorageService and localforage may retire their cached connection while
   // other instances initialize. Open a dedicated native connection only after
   // all seeding writes are complete, so the journal transaction never uses a
   // connection owned by a localforage instance that can be closed underneath it.
-  const db = await openNativeDatabase("IronRabbit");
+  const db = await guardStep("open native IndexedDB", () => openNativeDatabase("IronRabbit"));
   assert(
     ["notes", "settings", "hierarchy", "metadata"].every(name => db.objectStoreNames.contains(name)),
     "The isolated IronRabbit database must contain all protected stores."
   );
-  const prepared = await prepareMigrationOperationInIndexedDb({
+  const prepared = await guardStep("prepare PREPARED journal", () => prepareMigrationOperationInIndexedDb({
     db,
     operationId: OPERATION_ID,
     migrationKind: "legacy-category-tree",
@@ -144,10 +167,10 @@ export async function runStorageServiceGuardIntegration() {
     migrationVersion: "storage-service-guard-browser-v1",
     ownerId: OWNER_ID,
     now: () => FIXED_TIME,
-  });
+  }));
   assert(prepared.status === "PREPARED", "The real journal must be durably prepared.");
 
-  const activeGate = await StorageService.inspectMigrationStartupGate();
+  const activeGate = await guardStep("inspect PREPARED startup gate", () => StorageService.inspectMigrationStartupGate());
   assert(
     activeGate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.PREPARED_REQUIRES_CANCELLATION,
     "StorageService must read the active PREPARED journal from its own IndexedDB database."
@@ -165,24 +188,24 @@ export async function runStorageServiceGuardIntegration() {
 
   const clearResult = await expectBlocked(
     "StorageService.clearAllData",
-    () => StorageService.clearAllData()
+    () => guardStep("StorageService.clearAllData", () => StorageService.clearAllData())
   );
   const replaceResult = await expectBlocked(
     "StorageService.importAllData replace",
-    () => StorageService.importAllData(backup, "replace")
+    () => guardStep("StorageService.importAllData replace", () => StorageService.importAllData(backup, "replace"))
   );
   const mergeResult = await expectBlocked(
     "StorageService.importAllData merge",
-    () => StorageService.importAllData(backup, "merge")
+    () => guardStep("StorageService.importAllData merge", () => StorageService.importAllData(backup, "merge"))
   );
 
-  const retainedNote = await StorageService.getNote(originalNote.id);
-  const incomingNote = await StorageService.getNote("storage-guard-incoming-note");
-  const retainedSettings = await StorageService.getSettings();
-  const retainedHierarchy = await StorageService.getHierarchyData();
-  const retainedPointer = await StorageService.getMetadata("migration_operation:active");
-  const retainedOperation = await StorageService.getMetadata("migration_operation:" + OPERATION_ID);
-  const retainedSnapshot = await StorageService.getMetadata(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID);
+  const retainedNote = await guardStep("verify retained note", () => StorageService.getNote(originalNote.id));
+  const incomingNote = await guardStep("verify incoming note absent", () => StorageService.getNote("storage-guard-incoming-note"));
+  const retainedSettings = await guardStep("verify retained settings", () => StorageService.getSettings());
+  const retainedHierarchy = await guardStep("verify retained hierarchy", () => StorageService.getHierarchyData());
+  const retainedPointer = await guardStep("verify active pointer", () => StorageService.getMetadata("migration_operation:active"));
+  const retainedOperation = await guardStep("verify operation record", () => StorageService.getMetadata("migration_operation:" + OPERATION_ID));
+  const retainedSnapshot = await guardStep("verify snapshot record", () => StorageService.getMetadata(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID));
 
   assert(
     JSON.stringify(retainedNote) === JSON.stringify(originalNote),
