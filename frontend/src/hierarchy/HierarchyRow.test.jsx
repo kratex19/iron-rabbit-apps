@@ -277,7 +277,7 @@ describe("isolated hierarchy row", () => {
 
     expect(container.firstChild).toBeNull();
   });
-}
+
   test("renders create-child and rename as separate permanent-ID sibling actions", () => {
     const onCreateChild = jest.fn();
     const onRename = jest.fn();
