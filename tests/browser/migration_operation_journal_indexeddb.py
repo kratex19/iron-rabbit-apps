@@ -147,9 +147,41 @@ async def main() -> None:
                 "() => window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST__.runRecovery()"
             )
 
+            # Exercise the production StorageService against a genuine active
+            # migration journal in a separate, fresh browser storage partition.
+            # This prevents the fixed IronRabbit database name from ever
+            # touching a developer's or user's existing browser data.
+            guard_context = await browser.new_context(service_workers="block")
+            guard_page = await guard_context.new_page()
+            await guard_page.route("**/*", restrict_network)
+            try:
+                guard_response = await guard_page.goto(url, wait_until="domcontentloaded", timeout=120000)
+                if guard_response is None or guard_response.status >= 400:
+                    raise RuntimeError("Isolated StorageService guard page did not load successfully.")
+                await guard_page.wait_for_function(
+                    "() => Boolean(window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST__) "
+                    "|| Boolean(window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST_ERROR__)",
+                    timeout=60000,
+                )
+                guard_harness_error = await guard_page.evaluate(
+                    "() => window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST_ERROR__ || null"
+                )
+                if guard_harness_error:
+                    raise RuntimeError("StorageService guard harness failed to load: " + guard_harness_error)
+                storage_guard = await guard_page.evaluate(
+                    "() => window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST__()"
+                )
+                if storage_guard.get("status") != "passed":
+                    raise AssertionError(
+                        "StorageService migration guard integration failed: " + json.dumps(storage_guard)
+                    )
+            finally:
+                await guard_context.close()
+
             print(json.dumps({
                 "status": "passed",
                 "recovery": recovery,
+                "storageServiceGuard": storage_guard,
                 "tabs": 2,
                 "successfulPreparations": len(successes),
                 "rejectedPreparations": len(failures),
