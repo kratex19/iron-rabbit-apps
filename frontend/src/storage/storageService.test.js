@@ -165,6 +165,180 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("creates a Main Category through the serialized hierarchy storage API", async () => {
+    await StorageService.saveHierarchyData({
+      version: 1,
+      hierarchy: createEmptyHierarchy(),
+      trash: [],
+      retainedMetadata: { source: "create-test" },
+    });
+
+    const result = await StorageService.createSavedHierarchyNode({
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+
+    expect(result).toMatchObject({
+      nodeId: "main-school",
+      parentId: null,
+      position: 0,
+    });
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.root_ids).toEqual(["main-school"]);
+    expect(saved.hierarchy.nodes["main-school"]).toMatchObject({
+      id: "main-school",
+      type: T.MAIN,
+      name: "School Supplies",
+      accordion_open: false,
+    });
+    expect(saved.retainedMetadata).toEqual({ source: "create-test" });
+  });
+
+  test("inserts a Subcategory beneath a Level and refreshes reviewed target paths", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main-school",
+      id: "writing",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Pencils",
+      parentId: "writing",
+      id: "pencils",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      retainedMetadata: { source: "subcategory-insertion-test" },
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-pencils": {
+            hierarchy_node_id: "pencils",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-pencils",
+            reviewed_path: ["School Supplies", "Writing", "Pencils"],
+            reviewed_target_path: ["School Supplies", "Writing", "Pencils"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const result = await StorageService.createSavedHierarchyNode({
+      type: T.SUBCATEGORY,
+      name: "Writing Tools",
+      parentId: "writing",
+      id: "writing-tools",
+    }, JSON.stringify(hierarchy));
+
+    expect(result).toMatchObject({
+      nodeId: "writing-tools",
+      parentId: "writing",
+      position: 0,
+    });
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools"]);
+    expect(saved.hierarchy.nodes["writing-tools"].children_ids).toEqual(["pencils"]);
+    expect(saved.hierarchy.nodes.pencils.parent_id).toBe("writing-tools");
+    expect(saved.note_associations.by_note_id["note-pencils"].reviewed_path)
+      .toEqual(["School Supplies", "Writing", "Pencils"]);
+    expect(saved.note_associations.by_note_id["note-pencils"].reviewed_target_path)
+      .toEqual(["School Supplies", "Writing", "Writing Tools", "Pencils"]);
+    expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
+    expect(saved.trash).toEqual([]);
+  });
+
+  test("renames a permanent-ID node and refreshes reviewed target paths without changing provenance", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main-school",
+      id: "writing",
+    });
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-writing": {
+            hierarchy_node_id: "writing",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-writing",
+            reviewed_path: ["School Supplies", "Writing"],
+            reviewed_target_path: ["School Supplies", "Writing"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const result = await StorageService.renameSavedHierarchyNode(
+      "main-school",
+      "School & Office Supplies",
+      JSON.stringify(hierarchy)
+    );
+
+    expect(result).toMatchObject({
+      nodeId: "main-school",
+      name: "School & Office Supplies",
+    });
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes["main-school"].id).toBe("main-school");
+    expect(saved.hierarchy.nodes["main-school"].name).toBe("School & Office Supplies");
+    expect(saved.note_associations.by_note_id["note-writing"].reviewed_path)
+      .toEqual(["School Supplies", "Writing"]);
+    expect(saved.note_associations.by_note_id["note-writing"].reviewed_target_path)
+      .toEqual(["School & Office Supplies", "Writing"]);
+  });
+
+  test("rejects stale create and rename snapshots without writing or notifying", async () => {
+    const record = makeValidHierarchyRecord("Current", "main-current");
+    await StorageService.saveHierarchyData(record);
+    const before = await StorageService.getHierarchyData();
+    const listener = jest.fn();
+    window.addEventListener("ir:hierarchy-data-changed", listener);
+    try {
+      await expect(StorageService.createSavedHierarchyNode({
+        type: T.MAIN,
+        name: "Stale Create",
+        id: "stale-create",
+      }, JSON.stringify({ root_ids: [] }))).rejects.toMatchObject({
+        code: "STALE_HIERARCHY_SNAPSHOT",
+      });
+      await expect(StorageService.renameSavedHierarchyNode(
+        "main-current",
+        "Stale Rename",
+        JSON.stringify({ root_ids: [] })
+      )).rejects.toMatchObject({
+        code: "STALE_HIERARCHY_SNAPSHOT",
+      });
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("ir:hierarchy-data-changed", listener);
+    }
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(before);
+  });
+
   test("reviewed association save fails closed without IndexedDB and leaves storage unchanged", async () => {
     const hierarchy = createEmptyHierarchy();
     const withMain = addHierarchyNode(hierarchy, {
