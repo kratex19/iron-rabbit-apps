@@ -26,6 +26,8 @@ import { buildPinnedHierarchyShortcuts } from "./pinnedHierarchyShortcuts";
  *   setAccordionOpen: Function,
  *   setPinned: Function,
  *   moveNode: Function,
+ *   createNode: Function,
+ *   renameNode: Function,
  *   trashNode: Function,
  *   restoreTrashEntry: Function,
  *   saveReviewedAssociations: Function
@@ -87,6 +89,37 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     }
 
     const result = await storage.setSavedHierarchyPinnedState(nodeId, isPinned);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
+  const createNode = useCallback(async (options, expectedHierarchySnapshot) => {
+    if (typeof storage.createSavedHierarchyNode !== "function") {
+      throw new Error("Permanent-ID hierarchy creation is not available.");
+    }
+
+    const result = await storage.createSavedHierarchyNode(
+      options,
+      expectedHierarchySnapshot
+    );
+    await reload();
+    return result;
+  }, [storage, reload]);
+
+  const renameNode = useCallback(async (
+    nodeId,
+    name,
+    expectedHierarchySnapshot
+  ) => {
+    if (typeof storage.renameSavedHierarchyNode !== "function") {
+      throw new Error("Permanent-ID hierarchy rename is not available.");
+    }
+
+    const result = await storage.renameSavedHierarchyNode(
+      nodeId,
+      name,
+      expectedHierarchySnapshot
+    );
     await reload();
     return result;
   }, [storage, reload]);
@@ -204,6 +237,8 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     setAccordionOpen,
     setPinned,
     moveNode,
+    createNode,
+    renameNode,
     trashNode,
     restoreTrashEntry,
     saveReviewedAssociations,
