@@ -194,7 +194,7 @@ describe("migration operation journal schema", () => {
   });
 
   test("requires a new operation to begin in PREPARED with sequence one", () => {
-    const invalid = operation({ state: S.WRITING, writes_started: true });
+    const invalid = operation({ state: S.WRITING, writes_started: true, expected_state: expectedState(0) });
     const invalidEvent = event({ to_state: S.WRITING });
     const result = validateMigrationOperationTransition(null, invalid, invalidEvent);
     expect(result.valid).toBe(false);
@@ -358,6 +358,7 @@ describe("migration operation journal schema", () => {
       sequence: 3,
       updated_at: time2,
       terminal_at: time2,
+      expected_state: expectedState(0),
     });
     const { next, nextEvent } = transition(current, S.RECOVERY_REQUIRED, {
       updated_at: "2026-12-08T20:02:00.000Z",
