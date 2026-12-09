@@ -185,9 +185,10 @@ function inspectMetadata(db) {
     let snapshotReady = false;
     let snapshot;
     let activeOperation = null;
+    let transactionComplete = false;
 
     const finish = () => {
-      if (settled || !pointerReady || !cursorReady ||
+      if (settled || !transactionComplete || !pointerReady || !cursorReady ||
           (activeOperation && !snapshotReady)) return;
       settled = true;
 
@@ -402,7 +403,10 @@ function inspectMetadata(db) {
         try { transaction.abort(); } catch { /* transaction already closed */ }
       };
 
-      transaction.oncomplete = () => finish();
+      transaction.oncomplete = () => {
+        transactionComplete = true;
+        finish();
+      };
       transaction.onerror = () => {
         if (settled) return;
         settled = true;
