@@ -62,6 +62,7 @@ function isObject(value) {
 function findLegacyNode(tree, path) {
   let branch = tree;
   let node = null;
+  const visitedNodes = new WeakSet();
 
   for (const segment of path) {
     if (!isObject(branch) || !Object.prototype.hasOwnProperty.call(branch, segment)) {
@@ -72,6 +73,10 @@ function findLegacyNode(tree, path) {
     if (!isObject(node)) {
       return { found: false, reason: "MALFORMED_NODE" };
     }
+    if (visitedNodes.has(node)) {
+      return { found: false, reason: "CYCLIC_NODE_REFERENCE" };
+    }
+    visitedNodes.add(node);
 
     branch = node.children;
   }
@@ -96,14 +101,16 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
   const noteList = Array.isArray(notes) ? notes : [];
   const idPaths = new Map();
 
+  const activeNodes = new WeakSet();
   const walk = (branch, path = []) => {
     if (!isObject(branch)) return;
 
     for (const name of Object.keys(branch).sort()) {
       const node = branch[name];
       const nextPath = [...path, name];
-      if (!isObject(node)) continue;
+      if (!isObject(node) || activeNodes.has(node)) continue;
 
+      activeNodes.add(node);
       if (typeof node.id === "string" && node.id.trim()) {
         const prior = idPaths.get(node.id) || [];
         prior.push(nextPath);
@@ -111,6 +118,7 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
       }
 
       walk(node.children, nextPath);
+      activeNodes.delete(node);
     }
   };
 
