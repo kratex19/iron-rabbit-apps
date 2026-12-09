@@ -144,6 +144,38 @@ describe("migration operation journal schema", () => {
     })).valid).toBe(true);
   });
 
+  test.each([
+    S.WRITING,
+    S.RECOVERY_REQUIRED,
+    S.COMMITTED,
+    S.ROLLED_BACK,
+    S.CONFLICT,
+  ])("requires a complete C5 expected-state manifest in %s", state => {
+    const terminal = [S.COMMITTED, S.ROLLED_BACK, S.CONFLICT].includes(state);
+    const base = operation({
+      state,
+      writes_started: true,
+      sequence: state === S.WRITING ? 2 : 3,
+      updated_at: time2,
+      terminal_at: terminal ? time2 : null,
+    });
+
+    expect(validateMigrationOperationRecord({
+      ...base,
+      expected_state: null,
+    }).valid).toBe(false);
+
+    expect(validateMigrationOperationRecord({
+      ...base,
+      expected_state: { revision: 0, records: {} },
+    }).valid).toBe(false);
+
+    expect(validateMigrationOperationRecord({
+      ...base,
+      expected_state: expectedState(0),
+    })).toEqual({ valid: true, errors: [] });
+  });
+
   test("validates append-only event shape", () => {
     expect(validateMigrationOperationEvent(event())).toEqual({
       valid: true,
