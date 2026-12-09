@@ -68,7 +68,7 @@ function resolveLucideIcon(iconName) {
 }
 
 /**
- * @param {{node: object, isDark?: boolean, onToggle?: Function, onTogglePin?: Function, onTrash?: Function, onReportGlitch?: Function}} props
+ * @param {{node: object, isDark?: boolean, onToggle?: Function, onTogglePin?: Function, onTrash?: Function, onReportGlitch?: Function, onCreateChild?: Function, onRename?: Function}} props
  * @returns {JSX.Element|null}
  */
 export default function HierarchyRow({
@@ -78,6 +78,8 @@ export default function HierarchyRow({
   onTogglePin = null,
   onTrash = null,
   onReportGlitch = null,
+  onCreateChild = null,
+  onRename = null,
   dragHandleProps = null,
   dragHandleRef = null,
 }) {
@@ -133,6 +135,8 @@ export default function HierarchyRow({
   const canTogglePin = typeof onTogglePin === "function";
   const TrashIcon = LucideIcons.Trash2 || LucideIcons.Trash;
   const BugIcon = LucideIcons.Bug;
+  const PlusIcon = LucideIcons.Plus;
+  const PencilIcon = LucideIcons.Pencil;
   const PinIcon = LucideIcons.Pin || LucideIcons.Star;
   const hasActions = canTrash || canReportGlitch || canTogglePin;
   const hasDragHandle = !!dragHandleProps;
@@ -175,6 +179,30 @@ export default function HierarchyRow({
         </button>
       )}
       {rowControl}
+      {canCreateChild && (
+        <button
+          type="button"
+          className={actionButtonClass}
+          onClick={() => onCreateChild(node.id, node.type)}
+          aria-label={`Add child to ${node.name}`}
+          title={`Add child to ${node.name}`}
+          data-testid={`hierarchy-create-child-${node.id}`}
+        >
+          {PlusIcon ? <PlusIcon className="h-4 w-4" aria-hidden="true" /> : "+"}
+        </button>
+      )}
+      {canRename && (
+        <button
+          type="button"
+          className={actionButtonClass}
+          onClick={() => onRename(node)}
+          aria-label={`Rename ${node.name}`}
+          title={`Rename ${node.name}`}
+          data-testid={`hierarchy-rename-${node.id}`}
+        >
+          {PencilIcon ? <PencilIcon className="h-4 w-4" aria-hidden="true" /> : "✎"}
+        </button>
+      )}
       {canTogglePin && (
         <button
           type="button"
