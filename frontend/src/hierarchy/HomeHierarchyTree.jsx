@@ -389,10 +389,12 @@ export default function HomeHierarchyTree({
       }));
 
       for (const node of accordionAncestors) {
-        onToggleAccordion?.(node.id, true);
+        if (accordionOverrides[node.id] !== true && node.accordion_open !== true) {
+          onToggleAccordion?.(node.id, true);
+        }
       }
     }
-  }, [pendingPinnedNodeId, tree, onToggleAccordion, onPinnedNodeOpened]);
+  }, [pendingPinnedNodeId, tree, accordionOverrides, onToggleAccordion, onPinnedNodeOpened]);
 
   useEffect(() => {
     if (!pendingPinnedNodeId || typeof document === "undefined") return;
