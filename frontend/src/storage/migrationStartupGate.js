@@ -209,6 +209,7 @@ export function revalidateMigrationRecoveryCapabilityInTransaction({
   let pointerReady = false;
   let cursorReady = false;
   let snapshotReady = false;
+  let snapshotRequested = false;
   let pointer;
   let snapshot;
   let activeOperation = null;
@@ -222,8 +223,29 @@ export function revalidateMigrationRecoveryCapabilityInTransaction({
   };
 
   const finish = () => {
-    if (settled || !pointerReady || !cursorReady ||
-        (activeOperation && !snapshotReady)) return;
+    if (settled || !pointerReady || !cursorReady) return;
+
+    if (!isPlainObject(pointer) || !isNonEmptyString(pointer.operation_id)) {
+      fail("The active migration pointer is missing or malformed.");
+      return;
+    }
+    activeOperation = operations.get(pointer.operation_id) || null;
+    if (!activeOperation) {
+      fail("The active migration pointer does not reference an operation.");
+      return;
+    }
+    if (!snapshotRequested) {
+      snapshotRequested = true;
+      const snapshotRequest = transaction.objectStore("metadata").get(activeOperation.snapshot_storage_key);
+      snapshotRequest.onsuccess = () => {
+        snapshot = snapshotRequest.result;
+        snapshotReady = true;
+        finish();
+      };
+      snapshotRequest.onerror = () => fail("Unable to re-read the migration snapshot.");
+      return;
+    }
+    if (!snapshotReady) return;
 
     for (const [eventOperationId] of events) {
       if (!operations.has(eventOperationId)) {
@@ -309,20 +331,6 @@ export function revalidateMigrationRecoveryCapabilityInTransaction({
       const cursor = cursorRequest.result;
       if (!cursor) {
         cursorReady = true;
-        const activeId = pointer?.operation_id;
-        activeOperation = operations.get(activeId) || null;
-        if (!activeOperation) {
-          snapshotReady = true;
-          finish();
-          return;
-        }
-        const snapshotRequest = metadata.get(activeOperation.snapshot_storage_key);
-        snapshotRequest.onsuccess = () => {
-          snapshot = snapshotRequest.result;
-          snapshotReady = true;
-          finish();
-        };
-        snapshotRequest.onerror = () => fail("Unable to re-read the migration snapshot.");
         finish();
         return;
       }
