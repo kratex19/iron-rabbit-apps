@@ -355,24 +355,46 @@ async def test_real_home_hierarchy_drag_persists_subtree_and_associations(browse
             "hierarchy-row-main-b",
         )
 
-        await page.wait_for_function(
+        # Sample both IndexedDB and the visible root list after the real pointer
+        # interaction. This distinguishes a missed drag from a transient write
+        # or a later overwrite, without changing application code.
+        drag_diagnostics = await page.evaluate(
             """async () => {
-              const db = await new Promise((resolve, reject) => {
-                const request = indexedDB.open("IronRabbit");
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = () => reject(request.error);
-              });
-              const record = await new Promise((resolve, reject) => {
-                const tx = db.transaction("hierarchy", "readonly");
-                const request = tx.objectStore("hierarchy").get("hierarchy_data");
-                request.onsuccess = () => resolve(request.result ?? null);
-                request.onerror = () => reject(request.error);
-              });
-              db.close();
-              return record?.hierarchy?.root_ids?.join(",") === "main-b,main-a";
-            }""",
-            timeout=15000,
+              const samples = [];
+              for (let index = 0; index < 20; index += 1) {
+                const db = await new Promise((resolve, reject) => {
+                  const request = indexedDB.open("IronRabbit");
+                  request.onsuccess = () => resolve(request.result);
+                  request.onerror = () => reject(request.error);
+                });
+                const record = await new Promise((resolve, reject) => {
+                  const tx = db.transaction("hierarchy", "readonly");
+                  const request = tx.objectStore("hierarchy").get("hierarchy_data");
+                  request.onsuccess = () => resolve(request.result ?? null);
+                  request.onerror = () => reject(request.error);
+                });
+                db.close();
+                const root = document.querySelector(
+                  '[data-testid="home-hierarchy-root-dropzone"]'
+                );
+                const uiOrder = root
+                  ? Array.from(root.children)
+                      .filter(child => child.hasAttribute("data-hierarchy-node-id"))
+                      .map(child => child.getAttribute("data-hierarchy-node-id"))
+                  : [];
+                samples.push({
+                  stored: record?.hierarchy?.root_ids ?? null,
+                  ui: uiOrder,
+                  moveError: document.querySelector(
+                    '[data-testid="home-hierarchy-move-error"]'
+                  )?.textContent ?? null,
+                });
+                await new Promise(resolve => setTimeout(resolve, 100));
+              }
+              return samples;
+            }"""
         )
+        print("HOME HIERARCHY DRAG DIAGNOSTICS: " + str(drag_diagnostics))
 
         moved_record = await read_hierarchy_record(page)
         assert_hierarchy_after_move(moved_record, expected_associations)
