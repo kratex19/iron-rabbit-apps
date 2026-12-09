@@ -110,7 +110,7 @@ function makePreparedMetadata({ includePointer = true, tamperSnapshot = false } 
   return entries;
 }
 
-function makeRecoveryMetadata() {
+function makeRecoveryMetadata({ longJournal = false } = {}) {
   const snapshot = makeSnapshot();
   const expectedState = buildMigrationExpectedStateManifest({
     notes: [{ key: "note-1", value: NOTE }],
@@ -128,27 +128,44 @@ function makeRecoveryMetadata() {
     snapshot_storage_key: "migration_snapshot:" + SNAPSHOT_ID,
     state: STATES.RECOVERY_REQUIRED,
     created_at: CREATED,
-    updated_at: RECOVERY_AT,
+    updated_at: longJournal ? new Date(Date.parse(RECOVERY_AT) + 8 * 60000).toISOString() : RECOVERY_AT,
     terminal_at: null,
     writes_started: true,
-    sequence: 3,
+    sequence: longJournal ? 11 : 3,
     owner_id: OWNER_ID,
     migration_version: "test-v1",
     expected_state: expectedState,
     failure: null,
   };
-  const events = [
-    makeEvent(1, null, STATES.PREPARED, CREATED, "PREPARED"),
-    makeEvent(2, STATES.PREPARED, STATES.WRITING, WRITING_AT, "WRITE_STARTED"),
-    makeEvent(3, STATES.WRITING, STATES.RECOVERY_REQUIRED, RECOVERY_AT, "RECOVERY_REQUIRED"),
-  ];
+  const events = longJournal
+    ? [
+      makeEvent(1, null, STATES.PREPARED, CREATED, "PREPARED"),
+      makeEvent(2, STATES.PREPARED, STATES.WRITING, WRITING_AT, "WRITE_STARTED"),
+      ...Array.from({ length: 8 }, (_, index) => makeEvent(
+        index + 3,
+        STATES.WRITING,
+        STATES.WRITING,
+        new Date(Date.parse(WRITING_AT) + (index + 1) * 60000).toISOString(),
+        "MIGRATION_PROGRESS"
+      )),
+      makeEvent(11, STATES.WRITING, STATES.RECOVERY_REQUIRED,
+        new Date(Date.parse(RECOVERY_AT) + 8 * 60000).toISOString(),
+        "RECOVERY_REQUIRED"),
+    ]
+    : [
+      makeEvent(1, null, STATES.PREPARED, CREATED, "PREPARED"),
+      makeEvent(2, STATES.PREPARED, STATES.WRITING, WRITING_AT, "WRITE_STARTED"),
+      makeEvent(3, STATES.WRITING, STATES.RECOVERY_REQUIRED, RECOVERY_AT, "RECOVERY_REQUIRED"),
+    ];
   const pointer = {
     schema: "iron-rabbit-migration-operation-active",
     version: 1,
     operation_id: OPERATION_ID,
     operation_storage_key: MIGRATION_OPERATION_KEY_PREFIX + OPERATION_ID,
-    sequence: 3,
-    updated_at: RECOVERY_AT,
+    sequence: longJournal ? 11 : 3,
+    updated_at: longJournal
+      ? new Date(Date.parse(RECOVERY_AT) + 8 * 60000).toISOString()
+      : RECOVERY_AT,
   };
   return [
     ["migration_snapshot:" + SNAPSHOT_ID, snapshot],
@@ -263,6 +280,14 @@ describe("read-only migration startup gate", () => {
       db: makeDatabase(makePreparedMetadata({ tamperSnapshot: true })),
     });
     expect(result.outcome).toBe(OUTCOMES.INVALID_SNAPSHOT);
+  });
+
+  test("validates journal sequences above nine despite lexicographic IndexedDB key ordering", async () => {
+    const result = await inspectMigrationStartupGateInIndexedDb({
+      db: makeDatabase(makeRecoveryMetadata({ longJournal: true })),
+    });
+    expect(result.outcome).toBe(OUTCOMES.RECOVERY_REQUIRED);
+    expect(result.sequence).toBe(11);
   });
 
   test("issues an opaque operation-specific recovery capability only after validation", async () => {
