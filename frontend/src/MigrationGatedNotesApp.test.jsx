@@ -3,7 +3,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import MigrationGatedNotesApp from "./MigrationGatedNotesApp";
 
-jest.mock("./components/GlobalFocusChip", () => function MockGlobalFocusChip() {\n  return <div data-testid="global-focus-chip" />;\n});\n\njest.mock("./NotesApp", () => function MockNotesApp() {
+jest.mock("./components/GlobalFocusChip", () => function MockGlobalFocusChip() {
+  return <div data-testid="global-focus-chip" />;
+});
+
+jest.mock("./NotesApp", () => function MockNotesApp() {
   return <div data-testid="notes-app">Notes application</div>;
 });
 
