@@ -9,6 +9,8 @@
 import {
   trashHierarchyNode,
   restoreHierarchyNode,
+  addHierarchyNode,
+  insertSubcategoryAfter,
   updateHierarchyNode,
   getHierarchyNode,
   moveHierarchyNode,
@@ -278,6 +280,157 @@ function getHierarchyNodePath(hierarchy, nodeId) {
 
   if (!cursor || cursor.parent_id != null) return null;
   return path;
+}
+
+/**
+ * Create one permanent-ID hierarchy node and persist it as part of the
+ * complete saved record. Creating a Subcategory beneath a Level uses the
+ * model's insertion operation so existing direct Level children are retained
+ * beneath the new Subcategory with their permanent IDs unchanged.
+ */
+export function createHierarchyDataNode(record, options = {}) {
+  validateHierarchyDataRecord(record);
+
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw new HierarchyDataTransactionError(
+      "Hierarchy creation options must be an object.",
+      "INVALID_HIERARCHY_CREATE_OPTIONS"
+    );
+  }
+
+  const { type, name, parentId = null, position, id } = options;
+  const parent = parentId == null
+    ? null
+    : getHierarchyNode(record.hierarchy, parentId);
+
+  let nextHierarchy;
+  if (type === "SC" && parent?.type === "L") {
+    if (position !== undefined && position !== 0) {
+      throw new HierarchyDataTransactionError(
+        "A Subcategory inserted beneath a Level must occupy the first position.",
+        "INVALID_SUBCATEGORY_INSERTION_POSITION"
+      );
+    }
+    nextHierarchy = insertSubcategoryAfter(record.hierarchy, parentId, {
+      name,
+      id,
+    });
+  } else {
+    nextHierarchy = addHierarchyNode(record.hierarchy, {
+      type,
+      name,
+      parentId,
+      position,
+      id,
+    });
+  }
+
+  const nextRecord = {
+    ...record,
+    hierarchy: nextHierarchy,
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  const createdNode = getHierarchyNode(nextHierarchy, id ?? (
+    parentId == null
+      ? nextHierarchy.root_ids.find(nodeId =>
+          !record.hierarchy.root_ids.includes(nodeId)
+        )
+      : nextHierarchy.nodes[parentId]?.children_ids.find(nodeId =>
+          !record.hierarchy.nodes[parentId]?.children_ids.includes(nodeId)
+        )
+  ));
+
+  if (!createdNode) {
+    throw new HierarchyDataTransactionError(
+      "The newly created hierarchy node could not be resolved.",
+      "CREATED_HIERARCHY_NODE_NOT_FOUND"
+    );
+  }
+
+  return {
+    hierarchyData: nextRecord,
+    nodeId: createdNode.id,
+    parentId: createdNode.parent_id,
+    position: createdNode.position,
+  };
+}
+
+/**
+ * Rename a permanent-ID hierarchy node without changing its identity or type.
+ * Reviewed note target paths are refreshed while original reviewed_path
+ * provenance and legacy note category paths remain untouched.
+ */
+export function renameHierarchyDataNode(record, nodeId, name) {
+  validateHierarchyDataRecord(record);
+
+  const node = getHierarchyNode(record.hierarchy, nodeId);
+  if (!node) {
+    throw new HierarchyDataTransactionError(
+      "The hierarchy item to rename does not exist.",
+      "HIERARCHY_NODE_NOT_FOUND"
+    );
+  }
+
+  const nextHierarchy = updateHierarchyNode(record.hierarchy, nodeId, { name });
+  let nextAssociations = record.note_associations;
+
+  if (record.note_associations) {
+    const byNoteId = {};
+    Object.entries(record.note_associations.by_note_id).forEach(
+      ([noteId, association]) => {
+        const nextPath = getHierarchyNodePath(
+          nextHierarchy,
+          association.hierarchy_node_id
+        );
+        if (!nextPath) {
+          throw new HierarchyDataTransactionError(
+            "A reviewed note association no longer has a verifiable hierarchy path after the rename.",
+            "RENAMED_ASSOCIATION_PATH_INVALID",
+            { noteId, hierarchyNodeId: association.hierarchy_node_id }
+          );
+        }
+
+        const previousTargetPath =
+          association.reviewed_target_path ?? association.reviewed_path;
+        const pathChanged =
+          !Array.isArray(previousTargetPath) ||
+          previousTargetPath.length !== nextPath.length ||
+          !nextPath.every((segment, index) =>
+            segment === previousTargetPath[index]
+          );
+
+        Object.defineProperty(byNoteId, noteId, {
+          value: pathChanged
+            ? { ...association, reviewed_target_path: nextPath }
+            : association,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    );
+
+    nextAssociations = {
+      ...record.note_associations,
+      by_note_id: byNoteId,
+    };
+  }
+
+  const nextRecord = {
+    ...record,
+    hierarchy: nextHierarchy,
+    ...(nextAssociations !== undefined
+      ? { note_associations: nextAssociations }
+      : {}),
+  };
+  validateHierarchyDataRecord(nextRecord);
+
+  return {
+    hierarchyData: nextRecord,
+    nodeId,
+    name: nextHierarchy.nodes[nodeId].name,
+  };
 }
 
 /**
