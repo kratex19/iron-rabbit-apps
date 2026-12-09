@@ -47,6 +47,7 @@ describe("runCategoryMigrationAudit", () => {
     expect(result.summary.safeToProceed).toBe(true);
     expect(result.summary.notes.total).toBe(1);
     expect(result.summary.notes.withCategoryPath).toBe(1);
+    expect(result.summary.notes.malformedCategoryPaths).toBe(0);
     expect(result.summary.tree.totalNodes).toBe(2);
     expect(result.summary.issues).toEqual([]);
     expect(logger.info).toHaveBeenCalledTimes(1);
@@ -84,6 +85,43 @@ describe("runCategoryMigrationAudit", () => {
     expect(result.summary.notes.orphanedPaths).toBe(1);
     expect(result.summary.issues).toContain(
       "Some note category paths do not exist in the category tree."
+    );
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(storage.saveNote).not.toHaveBeenCalled();
+    expect(storage.saveSettings).not.toHaveBeenCalled();
+    expect(storage.saveCategoryTree).not.toHaveBeenCalled();
+  });
+
+  test("summarizes malformed modern paths as unresolved without legacy fallback", async () => {
+    const storage = {
+      getAllNotes: jest.fn().mockResolvedValue([{
+        id: "malformed-note",
+        category: "Home",
+        subcategory: "Garden",
+        category_path: null,
+      }]),
+      getCategoryTreeForAudit: jest.fn().mockResolvedValue({
+        Home: {
+          id: "home",
+          children: {
+            Garden: { id: "garden", children: {} },
+          },
+        },
+      }),
+      saveNote: jest.fn(),
+      saveSettings: jest.fn(),
+      saveCategoryTree: jest.fn(),
+    };
+    const logger = makeLogger();
+
+    const result = await runCategoryMigrationAudit({ storage, logger });
+
+    expect(result.summary.safeToProceed).toBe(false);
+    expect(result.summary.notes.withLegacyOnly).toBe(0);
+    expect(result.summary.notes.withoutCategory).toBe(0);
+    expect(result.summary.notes.malformedCategoryPaths).toBe(1);
+    expect(result.summary.issues).toContain(
+      "Some notes have malformed category_path values."
     );
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(storage.saveNote).not.toHaveBeenCalled();
