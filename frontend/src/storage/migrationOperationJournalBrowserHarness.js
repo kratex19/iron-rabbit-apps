@@ -37,6 +37,32 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function readOptionalRecord(store, key, onComplete, onError) {
+  const valueRequest = store.get(key);
+  const keyRequest = store.getKey(key);
+  let valueReady = false;
+  let keyReady = false;
+  let value;
+  let present = false;
+
+  const finish = () => {
+    if (!valueReady || !keyReady) return;
+    onComplete(present ? { present: true, value } : { present: false });
+  };
+  valueRequest.onsuccess = () => {
+    value = valueRequest.result;
+    valueReady = true;
+    finish();
+  };
+  valueRequest.onerror = () => onError(valueRequest.error);
+  keyRequest.onsuccess = () => {
+    present = keyRequest.result !== undefined;
+    keyReady = true;
+    finish();
+  };
+  keyRequest.onerror = () => onError(keyRequest.error);
+}
+
 function openDatabase(name) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 1);
