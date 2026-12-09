@@ -370,6 +370,12 @@ async def test_real_home_hierarchy_drag_persists_subtree_and_associations(browse
                     button: event.button,
                     buttons: event.buttons,
                     defaultPrevented: event.defaultPrevented,
+                    path: event.composedPath().slice(0, 8).map(item => ({
+                      tag: item?.tagName ?? null,
+                      testid: item?.getAttribute?.("data-testid") ?? null,
+                      id: item?.id ?? null,
+                      className: typeof item?.className === "string" ? item.className : null,
+                    })),
                   });
                 }, true);
               }
@@ -395,6 +401,37 @@ async def test_real_home_hierarchy_drag_persists_subtree_and_associations(browse
                   pointerEvents: style.pointerEvents,
                   disabled: element.disabled,
                   ariaDisabled: element.getAttribute("aria-disabled"),
+                  outerHTML: element.outerHTML,
+                  hitTest: (() => {
+                    const hit = document.elementFromPoint(
+                      rect.x + rect.width / 2,
+                      rect.y + rect.height / 2
+                    );
+                    return hit ? {
+                      tag: hit.tagName,
+                      testid: hit.closest("[data-testid]")?.getAttribute("data-testid") ?? null,
+                      id: hit.id,
+                      className: typeof hit.className === "string" ? hit.className : null,
+                      path: (() => {
+                        const result = [];
+                        let current = hit;
+                        while (current && result.length < 8) {
+                          const computed = getComputedStyle(current);
+                          result.push({
+                            tag: current.tagName,
+                            testid: current.getAttribute?.("data-testid") ?? null,
+                            id: current.id ?? null,
+                            className: typeof current.className === "string" ? current.className : null,
+                            pointerEvents: computed.pointerEvents,
+                            position: computed.position,
+                            zIndex: computed.zIndex,
+                          });
+                          current = current.parentElement;
+                        }
+                        return result;
+                      })(),
+                    } : null;
+                  })(),
                 };
               })(),
               target: (() => {
