@@ -16,6 +16,7 @@ import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoad
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
+import { inspectMigrationStartupGateInIndexedDb, MIGRATION_STARTUP_GATE_OUTCOMES } from "./migrationStartupGate";
 import { moveAllNotesToUncategorizedInIndexedDb, moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionAllNotesUnderCategoryInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
@@ -208,7 +209,69 @@ async function reassignNoteHierarchyAssociationAtomically({
 // ==================== STORAGE INTERFACE ====================
 // This is the abstract interface. Future cloud sync will implement this same API.
 
+async function requireMigrationStartupAllowed() {
+  const gateResult = await StorageService.inspectMigrationStartupGate();
+  if (gateResult?.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.ALLOW_NORMAL_STARTUP) {
+    return gateResult;
+  }
+
+  const error = new Error(
+    gateResult?.message ||
+    "A migration recovery check must complete successfully before this storage operation can continue."
+  );
+  error.code = "MIGRATION_STARTUP_BLOCKED";
+  error.outcome = gateResult?.outcome || MIGRATION_STARTUP_GATE_OUTCOMES.INVALID_JOURNAL;
+  throw error;
+}
+
 export const StorageService = {
+  /**
+   * Read-only inspection of the durable migration journal. This must complete
+   * successfully before destructive storage operations are allowed.
+   */
+  async inspectMigrationStartupGate() {
+    try {
+      await Promise.all([
+        notesStore.ready(),
+        settingsStore.ready(),
+        hierarchyStore.ready(),
+        metadataStore.ready(),
+      ]);
+    } catch (error) {
+      return {
+        outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+        message: error?.message || "Could not initialize required storage.",
+      };
+    }
+
+    const stores = [notesStore, settingsStore, hierarchyStore, metadataStore];
+    if (stores.some(store =>
+      store.driver() !== store.INDEXEDDB || !store._dbInfo?.db
+    )) {
+      return {
+        outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+        message: "Migration startup inspection requires native IndexedDB. No data was changed.",
+      };
+    }
+
+    const requiredStoreNames = ["notes", "settings", "hierarchy", "metadata"];
+    const dbInfo = stores.map(store => store._dbInfo).find(info => {
+      const db = info?.db;
+      return db
+        && db.name === "IronRabbit"
+        && requiredStoreNames.every(name => db.objectStoreNames.contains(name));
+    });
+
+    if (!dbInfo?.db) {
+      return {
+        outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+        message: "The required Iron Rabbit IndexedDB stores are not available in one database. No data was changed.",
+      };
+    }
+
+    return inspectMigrationStartupGateInIndexedDb({ db: dbInfo.db });
+  },
+
   // ========== NOTES ==========
   async getAllNotes() {
     const notes = [];
@@ -883,6 +946,7 @@ export const StorageService = {
 
   async importAllData(backupData, mode = "replace") {
     return runHierarchyMutation(async () => {
+    await requireMigrationStartupAllowed();
     if (!backupData || !backupData.data) {
       throw new Error('Invalid backup file');
     }
@@ -1004,6 +1068,7 @@ export const StorageService = {
 
   async clearAllData() {
     return runHierarchyMutation(async () => {
+      await requireMigrationStartupAllowed();
       await notesStore.clear();
       await settingsStore.clear();
       await templatesStore.clear();
