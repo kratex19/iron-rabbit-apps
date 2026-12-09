@@ -637,4 +637,91 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(onMoveNode).toHaveBeenCalledWith("main-c", null, 2);
   });
 
+
+  test("creates a Main Category from the root editor and closes after save", async () => {
+    const onCreateNode = jest.fn().mockResolvedValue({ id: "new-main-id" });
+    act(() => root.render(
+      <HomeHierarchyTree tree={[]} onCreateNode={onCreateNode} />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-create-main-category"]').click());
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-root"]')).not.toBeNull();
+    expect(Array.from(container.querySelector('[data-testid="hierarchy-create-type"]').options)
+      .map(option => option.value)).toEqual(["M"]);
+
+    const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    await act(async () => {
+      setter.call(input, "  Personal  ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      container.querySelector('[data-testid="hierarchy-create-editor-root"]')
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "M",
+      name: "Personal",
+      parentId: null,
+    });
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-root"]')).toBeNull();
+  });
+
+  test("opens a child editor outside a collapsed accordion and submits its permanent parent ID", async () => {
+    const onCreateNode = jest.fn().mockResolvedValue({ id: "new-child-id" });
+    act(() => root.render(
+      <HomeHierarchyTree tree={makeTree()} onCreateNode={onCreateNode} />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-create-child-main-1"]').click());
+    expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]')).toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).not.toBeNull();
+    expect(Array.from(container.querySelector('[data-testid="hierarchy-create-type"]').options)
+      .map(option => option.value)).toEqual(["L", "SC", "BR"]);
+
+    const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    await act(async () => {
+      setter.call(input, "New Level");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "L",
+      name: "New Level",
+      parentId: "main-1",
+    });
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).toBeNull();
+  });
+
+  test("renames by permanent node ID and leaves the editor open when storage rejects", async () => {
+    const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
+    act(() => root.render(
+      <HomeHierarchyTree tree={makeTree()} onRenameNode={onRenameNode} />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-rename-main-1"]').click());
+    const editor = container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]');
+    expect(editor).not.toBeNull();
+
+    const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    await act(async () => {
+      setter.call(input, "Work & Projects");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onRenameNode).toHaveBeenCalledWith({
+      nodeId: "main-1",
+      name: "Work & Projects",
+    });
+    expect(container.querySelector('[data-testid="hierarchy-editor-error"]').textContent)
+      .toBe("STALE_HIERARCHY_SNAPSHOT");
+    expect(container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]')).not.toBeNull();
+  });
 });
