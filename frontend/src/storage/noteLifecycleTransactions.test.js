@@ -1,3 +1,4 @@
+import { restoreStoredNoteLifecycles } from "../notes/categoryDeletionStorage";
 import {
   moveNoteToUncategorizedInIndexedDb,
   noteIsUnderCategoryPath,
@@ -993,6 +994,88 @@ describe("restoreNoteLifecycleIfUnchangedInIndexedDb", () => {
     expect(calls.map((call) => call.type)).toEqual(["transaction", "get"]);
     expect(calls[1].transaction.aborted).toBe(true);
     expect(records.get(original.id)).toEqual(original);
+  });
+
+  test("retries a partial Archive/Trash Undo through atomic IndexedDB restoration", async () => {
+    const records = new Map([
+      ["note-first", {
+        id: "note-first",
+        title: "First note",
+        archived_at: "archive-time",
+        deleted_at: null,
+        updated_at: "archive-time",
+      }],
+      ["note-second", {
+        id: "note-second",
+        title: "Second note",
+        archived_at: null,
+        deleted_at: "trash-time",
+        updated_at: "trash-time",
+      }],
+    ]);
+    const putError = new Error("temporary second-note IndexedDB write failure");
+    const { db, calls } = makeIndexedDb(records, { putError, putErrorAt: 2 });
+    const storage = {
+      restoreNoteLifecycleIfUnchanged: (id, previous) =>
+        restoreNoteLifecycleIfUnchangedInIndexedDb({
+          dbInfo: { db, storeName: "notes" },
+          noteId: id,
+          previous,
+          updatedAt: () => "undo-time",
+        }),
+    };
+    const firstSnapshot = { archived_at: null, deleted_at: null };
+    Object.defineProperty(firstSnapshot, "_expectedLifecycle", {
+      value: { archived_at: "archive-time", deleted_at: null },
+      enumerable: false,
+    });
+    const secondSnapshot = { archived_at: null, deleted_at: null };
+    Object.defineProperty(secondSnapshot, "_expectedLifecycle", {
+      value: { archived_at: null, deleted_at: "trash-time" },
+      enumerable: false,
+    });
+    const undoSnap = new Map([
+      ["note-first", firstSnapshot],
+      ["note-second", secondSnapshot],
+    ]);
+
+    await expect(restoreStoredNoteLifecycles({ storage, undoSnap }))
+      .rejects.toBe(putError);
+
+    // The first note committed. The failed second transaction rolled back only
+    // its own write, leaving that note safely in Trash for the retry.
+    expect(records.get("note-first")).toMatchObject({
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "undo-time",
+    });
+    expect(records.get("note-second")).toMatchObject({
+      archived_at: null,
+      deleted_at: "trash-time",
+      updated_at: "trash-time",
+    });
+
+    // A newer content edit after the first note restored must survive retry.
+    records.set("note-first", {
+      ...records.get("note-first"),
+      title: "First note edited after partial Undo",
+    });
+
+    await expect(restoreStoredNoteLifecycles({ storage, undoSnap })).resolves.toBe(2);
+
+    expect(records.get("note-first")).toMatchObject({
+      title: "First note edited after partial Undo",
+      archived_at: null,
+      deleted_at: null,
+    });
+    expect(records.get("note-second")).toMatchObject({
+      title: "Second note",
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "undo-time",
+    });
+    expect(calls.filter((call) => call.type === "put").map((call) => call.key))
+      .toEqual(["note-first", "note-second", "note-second"]);
   });
 
 });
