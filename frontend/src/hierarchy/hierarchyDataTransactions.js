@@ -325,9 +325,55 @@ export function createHierarchyDataNode(record, options = {}) {
     });
   }
 
+  let nextAssociations = record.note_associations;
+  if (record.note_associations) {
+    const byNoteId = {};
+    Object.entries(record.note_associations.by_note_id).forEach(
+      ([noteId, association]) => {
+        const nextPath = getHierarchyNodePath(
+          nextHierarchy,
+          association.hierarchy_node_id
+        );
+        if (!nextPath) {
+          throw new HierarchyDataTransactionError(
+            "A reviewed note association no longer has a verifiable hierarchy path after creation.",
+            "CREATED_ASSOCIATION_PATH_INVALID",
+            { noteId, hierarchyNodeId: association.hierarchy_node_id }
+          );
+        }
+
+        const previousTargetPath =
+          association.reviewed_target_path ?? association.reviewed_path;
+        const pathChanged =
+          !Array.isArray(previousTargetPath) ||
+          previousTargetPath.length !== nextPath.length ||
+          !nextPath.every((segment, index) =>
+            segment === previousTargetPath[index]
+          );
+
+        Object.defineProperty(byNoteId, noteId, {
+          value: pathChanged
+            ? { ...association, reviewed_target_path: nextPath }
+            : association,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    );
+
+    nextAssociations = {
+      ...record.note_associations,
+      by_note_id: byNoteId,
+    };
+  }
+
   const nextRecord = {
     ...record,
     hierarchy: nextHierarchy,
+    ...(nextAssociations !== undefined
+      ? { note_associations: nextAssociations }
+      : {}),
   };
   validateHierarchyDataRecord(nextRecord);
 
