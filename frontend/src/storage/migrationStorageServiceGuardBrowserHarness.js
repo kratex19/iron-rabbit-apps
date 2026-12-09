@@ -244,6 +244,11 @@ export async function runStorageServiceGuardIntegration() {
   }));
   assert(prepared.status === "PREPARED", "The real journal must be durably prepared.");
 
+  // The dedicated connection is only needed to prepare the journal. Release it
+  // before StorageService/localforage reopens its stores; otherwise a versioned
+  // IndexedDB open can remain blocked by this test-owned connection.
+  db.close();
+
   installIndexedDbGateDiagnostics();
   const activeGate = await guardStep("inspect PREPARED startup gate", () => StorageService.inspectMigrationStartupGate());
   assert(
