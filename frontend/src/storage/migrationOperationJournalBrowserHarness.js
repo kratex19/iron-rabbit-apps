@@ -168,6 +168,212 @@ async function deleteDatabase(name) {
   });
 }
 
+const RECOVERY_WRITING_AT = "2026-12-08T22:01:00.000Z";
+const RECOVERY_REQUIRED_AT = "2026-12-08T22:02:00.000Z";
+const RECOVERY_NOW = "2026-12-08T22:03:00.000Z";
+const RECOVERY_OPERATION_ID = "browser-recovery-operation";
+const RECOVERY_SNAPSHOT_ID = "browser-recovery-snapshot";
+
+function recoveryEvent(sequence, fromState, toState, eventType, occurredAt) {
+  return {
+    schema: MIGRATION_OPERATION_EVENT_SCHEMA,
+    version: MIGRATION_OPERATION_EVENT_VERSION,
+    operation_id: RECOVERY_OPERATION_ID,
+    sequence,
+    from_state: fromState,
+    to_state: toState,
+    event_type: eventType,
+    occurred_at: occurredAt,
+    owner_id: "browser-recovery-owner",
+    details: null,
+  };
+}
+
+async function seedRecoveryScenario(db, { conflict = false } = {}) {
+  const originalNote = { id: "recovery-note", title: "Original before migration", retained: true };
+  const migratedNote = { id: "recovery-note", title: "Migrated value", retained: true };
+  const currentNote = conflict
+    ? { id: "recovery-note", title: "Newer independent user edit", retained: true }
+    : migratedNote;
+  const originalSettings = { category_tree: { Original: {} }, keep: "original" };
+  const migratedSettings = { category_tree: { Migrated: {} }, keep: "original" };
+  const migratedHierarchy = { nodes: [{ id: "migration-node" }] };
+
+  const snapshot = {
+    schema: MIGRATION_SNAPSHOT_SCHEMA,
+    version: MIGRATION_SNAPSHOT_VERSION,
+    snapshot_id: RECOVERY_SNAPSHOT_ID,
+    operation_id: RECOVERY_OPERATION_ID,
+    created_at: FIXED_TIME,
+    status: MIGRATION_SNAPSHOT_READY,
+    note_count: 1,
+    record_counts: { notes: 1, settings: 1, hierarchy: 0 },
+    stores: {
+      notes: [{ key: "recovery-note", value: originalNote }],
+      settings: { present: true, value: originalSettings },
+      hierarchy: { present: false },
+    },
+    payload_sha256: "",
+  };
+  const digestPayload = { ...snapshot };
+  delete digestPayload.payload_sha256;
+  snapshot.payload_sha256 = computeMigrationSnapshotDigestSync(digestPayload);
+
+  const expectedState = buildMigrationExpectedStateManifest({
+    notes: [{ key: "recovery-note", value: migratedNote }],
+    settings: { present: true, value: migratedSettings },
+    hierarchy: { present: true, value: migratedHierarchy },
+    revision: 1,
+    capturedAt: RECOVERY_REQUIRED_AT,
+  });
+  const operation = {
+    schema: MIGRATION_OPERATION_SCHEMA,
+    version: MIGRATION_OPERATION_VERSION,
+    operation_id: RECOVERY_OPERATION_ID,
+    migration_kind: "legacy-category-tree",
+    snapshot_id: RECOVERY_SNAPSHOT_ID,
+    snapshot_storage_key: "migration_snapshot:" + RECOVERY_SNAPSHOT_ID,
+    state: MIGRATION_OPERATION_STATES.RECOVERY_REQUIRED,
+    created_at: FIXED_TIME,
+    updated_at: RECOVERY_REQUIRED_AT,
+    terminal_at: null,
+    writes_started: true,
+    sequence: 3,
+    owner_id: "browser-recovery-owner",
+    migration_version: "browser-recovery-v1",
+    expected_state: expectedState,
+    failure: null,
+  };
+  const pointer = {
+    schema: "iron-rabbit-migration-operation-active",
+    version: 1,
+    operation_id: RECOVERY_OPERATION_ID,
+    operation_storage_key: MIGRATION_OPERATION_KEY_PREFIX + RECOVERY_OPERATION_ID,
+    sequence: 3,
+    updated_at: RECOVERY_REQUIRED_AT,
+  };
+  const transaction = db.transaction(["notes", "settings", "hierarchy", "metadata"], "readwrite");
+  transaction.objectStore("notes").put(currentNote, "recovery-note");
+  transaction.objectStore("settings").put(migratedSettings, "app_settings");
+  transaction.objectStore("hierarchy").put(migratedHierarchy, "hierarchy_data");
+  const metadata = transaction.objectStore("metadata");
+  metadata.add(snapshot, "migration_snapshot:" + RECOVERY_SNAPSHOT_ID);
+  metadata.add(operation, MIGRATION_OPERATION_KEY_PREFIX + RECOVERY_OPERATION_ID);
+  metadata.add(recoveryEvent(1, null, MIGRATION_OPERATION_STATES.PREPARED, "PREPARED", FIXED_TIME),
+    MIGRATION_OPERATION_EVENT_KEY_PREFIX + RECOVERY_OPERATION_ID + ":1");
+  metadata.add(recoveryEvent(2, MIGRATION_OPERATION_STATES.PREPARED, MIGRATION_OPERATION_STATES.WRITING,
+    "WRITE_STARTED", RECOVERY_WRITING_AT),
+    MIGRATION_OPERATION_EVENT_KEY_PREFIX + RECOVERY_OPERATION_ID + ":2");
+  metadata.add(recoveryEvent(3, MIGRATION_OPERATION_STATES.WRITING, MIGRATION_OPERATION_STATES.RECOVERY_REQUIRED,
+    "RECOVERY_REQUIRED", RECOVERY_REQUIRED_AT),
+    MIGRATION_OPERATION_EVENT_KEY_PREFIX + RECOVERY_OPERATION_ID + ":3");
+  metadata.add(pointer, MIGRATION_OPERATION_ACTIVE_KEY);
+  await transactionDone(transaction);
+}
+
+async function inspectRecoveryDatabase(db) {
+  const transaction = db.transaction(["notes", "settings", "hierarchy", "metadata"], "readonly");
+  const result = { notes: [], settings: { present: false }, hierarchy: { present: false }, metadata: new Map() };
+  const notesRequest = transaction.objectStore("notes").openCursor();
+  notesRequest.onsuccess = () => {
+    const cursor = notesRequest.result;
+    if (!cursor) return;
+    result.notes.push({ key: cursor.primaryKey, value: cursor.value });
+    cursor.continue();
+  };
+  const metadataRequest = transaction.objectStore("metadata").openCursor();
+  metadataRequest.onsuccess = () => {
+    const cursor = metadataRequest.result;
+    if (!cursor) return;
+    result.metadata.set(cursor.primaryKey, cursor.value);
+    cursor.continue();
+  };
+  readOptionalRecord(
+    transaction.objectStore("settings"),
+    "app_settings",
+    entry => { result.settings = entry; },
+    error => { try { transaction.abort(); } catch { /* already closed */ } throw error; }
+  );
+  readOptionalRecord(
+    transaction.objectStore("hierarchy"),
+    "hierarchy_data",
+    entry => { result.hierarchy = entry; },
+    error => { try { transaction.abort(); } catch { /* already closed */ } throw error; }
+  );
+  await transactionDone(transaction);
+  return result;
+}
+
+async function runRecoveryCase({ conflict = false } = {}) {
+  const name = "IronRabbitMigrationRecoveryBrowserTest_" +
+    (conflict ? "conflict_" : "rollback_") + crypto.randomUUID().replace(/-/g, "");
+  const db = await openDatabase(name);
+  try {
+    await seedRecoveryScenario(db, { conflict });
+    const gate = await inspectMigrationStartupGateInIndexedDb({ db });
+    assert(
+      gate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.RECOVERY_REQUIRED,
+      "The recovery fixture must receive a validated recovery capability: " + gate.outcome
+    );
+
+    const recovery = await rollbackMigrationOperationInIndexedDb({
+      db,
+      capability: gate.capability,
+      now: () => RECOVERY_NOW,
+    });
+    const final = await inspectRecoveryDatabase(db);
+    const operation = final.metadata.get(MIGRATION_OPERATION_KEY_PREFIX + RECOVERY_OPERATION_ID);
+    const snapshot = final.metadata.get("migration_snapshot:" + RECOVERY_SNAPSHOT_ID);
+    const finalEvent = final.metadata.get(
+      MIGRATION_OPERATION_EVENT_KEY_PREFIX + RECOVERY_OPERATION_ID + ":4"
+    );
+
+    assert(snapshot?.status === MIGRATION_SNAPSHOT_READY, "Recovery must retain the immutable snapshot.");
+    if (conflict) {
+      assert(recovery.status === MIGRATION_OPERATION_STATES.CONFLICT, "Independent edit must produce CONFLICT.");
+      assert(operation?.state === MIGRATION_OPERATION_STATES.CONFLICT, "Conflict state must be durable.");
+      assert(final.notes[0]?.value.title === "Newer independent user edit",
+        "Conflict handling must preserve the newer user edit.");
+      assert(final.metadata.has(MIGRATION_OPERATION_ACTIVE_KEY),
+        "Conflict must keep the active pointer so startup remains gated.");
+      assert(finalEvent?.to_state === MIGRATION_OPERATION_STATES.CONFLICT,
+        "Conflict event must be append-only and durable.");
+      const gateAfterConflict = await inspectMigrationStartupGateInIndexedDb({ db });
+      assert(gateAfterConflict.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.RECOVERY_CONFLICT,
+        "The startup gate must continue to report RECOVERY_CONFLICT.");
+      return { status: "passed", outcome: "CONFLICT", userEditPreserved: true, startupStillGated: true };
+    }
+
+    assert(recovery.status === MIGRATION_OPERATION_STATES.ROLLED_BACK, "Matching expected state must roll back.");
+    assert(operation?.state === MIGRATION_OPERATION_STATES.ROLLED_BACK, "ROLLED_BACK state must be durable.");
+    assert(final.notes.length === 1 && final.notes[0].value.title === "Original before migration",
+      "Rollback must restore the exact original note.");
+    assert(final.settings.present && final.settings.value.keep === "original" &&
+      final.settings.value.category_tree.Original,
+      "Rollback must restore the original settings record.");
+    assert(!final.hierarchy.present, "Rollback must restore hierarchy-record absence.");
+    assert(!final.metadata.has(MIGRATION_OPERATION_ACTIVE_KEY),
+      "Successful rollback must remove the active pointer.");
+    assert(finalEvent?.to_state === MIGRATION_OPERATION_STATES.ROLLED_BACK,
+      "Rollback event must be durable.");
+    assert(final.metadata.has("migration_snapshot:" + RECOVERY_SNAPSHOT_ID),
+      "Rollback must retain the immutable snapshot.");
+    const gateAfterRollback = await inspectMigrationStartupGateInIndexedDb({ db });
+    assert(gateAfterRollback.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.ALLOW_NORMAL_STARTUP,
+      "A verified rollback must release the startup gate.");
+    return { status: "passed", outcome: "ROLLED_BACK", restoredNoteCount: recovery.restored_note_count };
+  } finally {
+    db.close();
+    await deleteDatabase(name);
+  }
+}
+
+async function runRecoveryBrowserTests() {
+  const rollback = await runRecoveryCase();
+  const conflict = await runRecoveryCase({ conflict: true });
+  return { status: "passed", rollback, conflict };
+}
+
 async function runTwoTabRaceTest() {
   const name = "IronRabbitMigrationJournalBrowserTest_" + crypto.randomUUID().replace(/-/g, "");
   try {
@@ -240,6 +446,7 @@ if (
 ) {
   window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST__ = {
     run: runTwoTabRaceTest,
+    runRecovery: runRecoveryBrowserTests,
     seed: seedDatabase,
     prepare: prepareDatabase,
     cancel: cancelDatabase,
