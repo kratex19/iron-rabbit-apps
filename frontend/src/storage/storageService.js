@@ -5,6 +5,8 @@
 
 import localforage from 'localforage';
 import {
+  createHierarchyDataNode,
+  renameHierarchyDataNode,
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
@@ -1259,6 +1261,61 @@ export const StorageService = {
         expectedNoteUpdatedAt,
       })
     );
+  },
+
+  /**
+   * Create a permanent-ID hierarchy node and persist the complete record.
+   * An optional hierarchy snapshot prevents a stale editor from overwriting
+   * changes made since it loaded the tree.
+   */
+  async createSavedHierarchyNode(options, expectedHierarchySnapshot) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available.");
+      }
+      if (
+        expectedHierarchySnapshot !== undefined &&
+        (typeof expectedHierarchySnapshot !== "string" ||
+          JSON.stringify(current.hierarchy) !== expectedHierarchySnapshot)
+      ) {
+        const staleSnapshotError = new Error(
+          "The hierarchy changed before this item could be created. Review the current hierarchy and try again."
+        );
+        staleSnapshotError.code = "STALE_HIERARCHY_SNAPSHOT";
+        throw staleSnapshotError;
+      }
+      const result = createHierarchyDataNode(current, options);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
+  },
+
+  /**
+   * Rename a permanent-ID hierarchy node and refresh reviewed target paths.
+   * Original reviewed paths and legacy note category paths are preserved.
+   */
+  async renameSavedHierarchyNode(nodeId, name, expectedHierarchySnapshot) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) {
+        throw new Error("No saved hierarchy data is available.");
+      }
+      if (
+        expectedHierarchySnapshot !== undefined &&
+        (typeof expectedHierarchySnapshot !== "string" ||
+          JSON.stringify(current.hierarchy) !== expectedHierarchySnapshot)
+      ) {
+        const staleSnapshotError = new Error(
+          "The hierarchy changed before this rename could be saved. Review the current hierarchy and try again."
+        );
+        staleSnapshotError.code = "STALE_HIERARCHY_SNAPSHOT";
+        throw staleSnapshotError;
+      }
+      const result = renameHierarchyDataNode(current, nodeId, name);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
   },
 
   /**
