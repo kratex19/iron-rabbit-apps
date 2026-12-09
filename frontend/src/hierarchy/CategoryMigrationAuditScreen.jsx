@@ -36,6 +36,7 @@ export default function CategoryMigrationAuditScreen() {
         ["Notes with category paths", summary.notes.withCategoryPath],
         ["Legacy-only category records", summary.notes.withLegacyOnly],
         ["Notes without a category", summary.notes.withoutCategory],
+        ["Malformed category paths", summary.notes.malformedCategoryPaths],
         ["Unique category paths", summary.notes.uniquePaths],
         ["Orphaned category paths", summary.notes.orphanedPaths],
         ["Ambiguous category paths", summary.notes.ambiguousPaths],
