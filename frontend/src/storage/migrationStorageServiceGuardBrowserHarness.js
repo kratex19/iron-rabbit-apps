@@ -37,7 +37,7 @@ async function guardStep(label, operation, timeoutMs = 15000) {
       Promise.resolve().then(operation),
       new Promise((_, reject) => {
         timer = window.setTimeout(
-          () => reject(new Error("StorageService guard step timed out: " + label)),
+          () => reject(new Error("StorageService guard step timed out: " + label + "; IndexedDB trace: " + JSON.stringify(window.__IR_STORAGE_GUARD_IDB_TRACE__ || []))),
           timeoutMs
         );
       }),
@@ -94,10 +94,23 @@ async function expectBlocked(label, operation) {
   return { code: caught.code, outcome: caught.outcome };
 }
 
+function recordIndexedDbGateDiagnostic(event, ...details) {
+  const trace = window.__IR_STORAGE_GUARD_IDB_TRACE__ || [];
+  trace.push({ at: new Date().toISOString(), event, details: details.map(value => {
+    if (value == null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+    return String(value);
+  }) });
+  if (trace.length > 100) trace.shift();
+  window.__IR_STORAGE_GUARD_IDB_TRACE__ = trace;
+  console.log("[storage-guard][idb]", event, ...details);
+}
+
 function installIndexedDbGateDiagnostics() {
   // Test-only instrumentation: observe whether the startup-gate call reaches
   // IndexedDB, and whether its read transaction completes or aborts. The
   // wrappers preserve the native arguments, return values, and event behavior.
+  window.__IR_STORAGE_GUARD_IDB_TRACE__ = [];
+  recordIndexedDbGateDiagnostic("INSTALLED", "IndexedDB gate instrumentation active");
   const databasePrototype = window.IDBDatabase?.prototype;
   const factoryPrototype = window.IDBFactory?.prototype;
   if (!databasePrototype || !factoryPrototype) {
@@ -111,16 +124,16 @@ function installIndexedDbGateDiagnostics() {
     databasePrototype.transaction = function (...args) {
       const names = Array.isArray(args[0]) ? args[0].join(",") : String(args[0]);
       const mode = args[1] || "readonly";
-      console.log("[storage-guard][idb] TRANSACTION START", names, mode);
+      recordIndexedDbGateDiagnostic("TRANSACTION START", names, mode);
       const transaction = originalTransaction.apply(this, args);
       transaction.addEventListener("complete", () =>
-        console.log("[storage-guard][idb] TRANSACTION COMPLETE", names, mode)
+        recordIndexedDbGateDiagnostic("TRANSACTION COMPLETE", names, mode)
       );
       transaction.addEventListener("abort", () =>
-        console.error("[storage-guard][idb] TRANSACTION ABORT", names, mode, transaction.error?.message)
+        recordIndexedDbGateDiagnostic("TRANSACTION ABORT", names, mode, transaction.error?.message)
       );
       transaction.addEventListener("error", event =>
-        console.error("[storage-guard][idb] TRANSACTION ERROR", names, mode, event.target?.error?.message)
+        recordIndexedDbGateDiagnostic("TRANSACTION ERROR", names, mode, event.target?.error?.message)
       );
       return transaction;
     };
@@ -130,16 +143,16 @@ function installIndexedDbGateDiagnostics() {
   if (!factoryPrototype.__irGuardOpenDiagnostic) {
     Object.defineProperty(factoryPrototype, "__irGuardOpenDiagnostic", { value: true });
     factoryPrototype.open = function (...args) {
-      console.log("[storage-guard][idb] OPEN START", args[0], args[1] ?? "default-version");
+      recordIndexedDbGateDiagnostic("OPEN START", args[0], args[1] ?? "default-version");
       const request = originalOpen.apply(this, args);
       request.addEventListener("success", () =>
-        console.log("[storage-guard][idb] OPEN SUCCESS", args[0], request.result?.name)
+        recordIndexedDbGateDiagnostic("OPEN SUCCESS", args[0], request.result?.name)
       );
       request.addEventListener("error", () =>
-        console.error("[storage-guard][idb] OPEN ERROR", args[0], request.error?.message)
+        recordIndexedDbGateDiagnostic("OPEN ERROR", args[0], request.error?.message)
       );
       request.addEventListener("blocked", () =>
-        console.error("[storage-guard][idb] OPEN BLOCKED", args[0])
+        recordIndexedDbGateDiagnostic("OPEN BLOCKED", args[0])
       );
       return request;
     };
@@ -149,7 +162,7 @@ function installIndexedDbGateDiagnostics() {
   if (!databasePrototype.__irGuardCloseDiagnostic) {
     Object.defineProperty(databasePrototype, "__irGuardCloseDiagnostic", { value: true });
     databasePrototype.close = function (...args) {
-      console.log("[storage-guard][idb] CONNECTION CLOSE", this.name);
+      recordIndexedDbGateDiagnostic("CONNECTION CLOSE", this.name);
       return originalClose.apply(this, args);
     };
   }
