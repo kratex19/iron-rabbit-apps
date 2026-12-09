@@ -277,4 +277,46 @@ describe("isolated hierarchy row", () => {
 
     expect(container.firstChild).toBeNull();
   });
+}
+  test("renders create-child and rename as separate permanent-ID sibling actions", () => {
+    const onCreateChild = jest.fn();
+    const onRename = jest.fn();
+    const node = {
+      id: "subcategory-id",
+      type: "SC",
+      label: "SC",
+      name: "Projects",
+      accordion_open: false,
+    };
+
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={node}
+          onCreateChild={onCreateChild}
+          onRename={onRename}
+          onToggle={() => {}}
+        />
+      );
+    });
+
+    const row = container.querySelector('[data-testid="hierarchy-row-subcategory-id"]');
+    const create = container.querySelector('[data-testid="hierarchy-create-child-subcategory-id"]');
+    const rename = container.querySelector('[data-testid="hierarchy-rename-subcategory-id"]');
+
+    expect(create).not.toBeNull();
+    expect(rename).not.toBeNull();
+    expect(row.contains(create)).toBe(false);
+    expect(row.contains(rename)).toBe(false);
+    expect(create.getAttribute("aria-label")).toBe("Add child to Projects");
+    expect(rename.getAttribute("aria-label")).toBe("Rename Projects");
+
+    act(() => {
+      create.click();
+      rename.click();
+    });
+
+    expect(onCreateChild).toHaveBeenCalledWith("subcategory-id", "SC");
+    expect(onRename).toHaveBeenCalledWith(node);
+  });
 });
