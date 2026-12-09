@@ -105,11 +105,6 @@ export async function runStorageServiceGuardIntegration() {
     metadataStore.driver() === metadataStore.INDEXEDDB,
     "StorageService integration test requires the real native IndexedDB driver."
   );
-  assert(
-    ["notes", "settings", "hierarchy", "metadata"].every(name => db.objectStoreNames.contains(name)),
-    "The isolated IronRabbit database must contain all protected stores."
-  );
-
   const snapshot = {
     schema: MIGRATION_SNAPSHOT_SCHEMA,
     version: MIGRATION_SNAPSHOT_VERSION,
@@ -137,6 +132,10 @@ export async function runStorageServiceGuardIntegration() {
   // all seeding writes are complete, so the journal transaction never uses a
   // connection owned by a localforage instance that can be closed underneath it.
   const db = await openNativeDatabase("IronRabbit");
+  assert(
+    ["notes", "settings", "hierarchy", "metadata"].every(name => db.objectStoreNames.contains(name)),
+    "The isolated IronRabbit database must contain all protected stores."
+  );
   const prepared = await prepareMigrationOperationInIndexedDb({
     db,
     operationId: OPERATION_ID,
