@@ -7,6 +7,22 @@ import {
   cancelPreparedMigrationOperationInIndexedDb,
   prepareMigrationOperationInIndexedDb,
 } from "./migrationOperationJournalTransactions";
+import { rollbackMigrationOperationInIndexedDb } from "./migrationRecoveryTransaction";
+import {
+  inspectMigrationStartupGateInIndexedDb,
+  MIGRATION_OPERATION_ACTIVE_KEY,
+  MIGRATION_OPERATION_EVENT_KEY_PREFIX,
+  MIGRATION_OPERATION_KEY_PREFIX,
+  MIGRATION_STARTUP_GATE_OUTCOMES,
+} from "./migrationStartupGate";
+import { buildMigrationExpectedStateManifest } from "../hierarchy/migrationExpectedStateSchema";
+import {
+  MIGRATION_OPERATION_EVENT_SCHEMA,
+  MIGRATION_OPERATION_EVENT_VERSION,
+  MIGRATION_OPERATION_SCHEMA,
+  MIGRATION_OPERATION_VERSION,
+  MIGRATION_OPERATION_STATES,
+} from "../hierarchy/migrationOperationJournalSchema";
 import {
   computeMigrationSnapshotDigestSync,
   MIGRATION_SNAPSHOT_READY,
