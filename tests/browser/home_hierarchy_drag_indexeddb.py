@@ -348,12 +348,66 @@ async def test_real_home_hierarchy_drag_persists_subtree_and_associations(browse
         assert set(before_record["hierarchy"]["nodes"]) == EXPECTED_NODE_IDS
         assert all(note is not None for note in before_notes.values())
 
-        # Exercise the visible dedicated handle and actual browser pointer events.
+        # Capture browser-level pointer delivery before exercising the dedicated
+        # drag handle. This tells us whether Playwright's mouse gesture reaches
+        # the handle and whether the pointer sensor receives its activation path.
+        await page.evaluate(
+            """() => {
+              window.__irPointerEvents = [];
+              for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+                document.addEventListener(type, event => {
+                  const tagged = event.target instanceof Element
+                    ? event.target.closest("[data-testid]")
+                    : null;
+                  window.__irPointerEvents.push({
+                    type,
+                    testid: tagged?.getAttribute("data-testid") ?? null,
+                    target: event.target?.tagName ?? null,
+                    x: Math.round(event.clientX),
+                    y: Math.round(event.clientY),
+                    pointerType: event.pointerType,
+                    isPrimary: event.isPrimary,
+                    button: event.button,
+                    buttons: event.buttons,
+                    defaultPrevented: event.defaultPrevented,
+                  });
+                }, true);
+              }
+            }"""
+        )
         await drag_with_real_pointer(
             page,
             "hierarchy-drag-handle-main-a",
             "hierarchy-row-main-b",
         )
+        pointer_diagnostics = await page.evaluate(
+            """() => ({
+              events: window.__irPointerEvents ?? [],
+              source: (() => {
+                const element = document.querySelector(
+                  '[data-testid="hierarchy-drag-handle-main-a"]'
+                );
+                if (!element) return null;
+                const rect = element.getBoundingClientRect();
+                const style = getComputedStyle(element);
+                return {
+                  rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+                  pointerEvents: style.pointerEvents,
+                  disabled: element.disabled,
+                  ariaDisabled: element.getAttribute("aria-disabled"),
+                };
+              })(),
+              target: (() => {
+                const element = document.querySelector(
+                  '[data-testid="hierarchy-row-main-b"]'
+                );
+                if (!element) return null;
+                const rect = element.getBoundingClientRect();
+                return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+              })(),
+            })"""
+        )
+        print("HOME HIERARCHY POINTER DIAGNOSTICS: " + str(pointer_diagnostics))
 
         # Sample both IndexedDB and the visible root list after the real pointer
         # interaction. This distinguishes a missed drag from a transient write
