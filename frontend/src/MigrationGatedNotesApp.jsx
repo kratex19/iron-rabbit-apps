@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import NotesApp from "./NotesApp";
+import GlobalFocusChip from "./components/GlobalFocusChip";
 import { StorageService } from "./storage/storageService";
 import { runMigrationStartupCoordinator } from "./storage/migrationStartupCoordinator";
 
@@ -122,5 +123,10 @@ export default function MigrationGatedNotesApp({
     );
   }
 
-  return <NotesApp />;
+  return (
+    <>
+      <GlobalFocusChip />
+      <NotesApp />
+    </>
+  );
 }
