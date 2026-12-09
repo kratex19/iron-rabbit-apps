@@ -261,4 +261,75 @@ describe("HomeHierarchyIntegration", () => {
     );
   });
 
+
+  test("forwards create and rename saves with the serialized hierarchy snapshot", async () => {
+    const hierarchy = {
+      version: 1,
+      root_ids: ["main-edit"],
+      nodes: {
+        "main-edit": { id: "main-edit", type: "M", parent_id: null },
+      },
+    };
+    const hierarchySnapshot = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const onCreateNode = jest.fn().mockResolvedValue({ id: "created-id" });
+    const onRenameNode = jest.fn().mockResolvedValue({ id: "main-edit" });
+    const renderData = {
+      tree: [{
+        id: "main-edit",
+        type: "M",
+        name: "Original",
+        depth: 0,
+        accordion_open: false,
+        notes: [],
+        children: [],
+      }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        hierarchySnapshot={hierarchySnapshot}
+        onCreateNode={onCreateNode}
+        onRenameNode={onRenameNode}
+      />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-create-child-main-edit"]').click());
+    const createEditor = container.querySelector('[data-testid="hierarchy-create-editor-main-edit"]');
+    const createInput = createEditor.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    await act(async () => {
+      setter.call(createInput, "New Level");
+      createInput.dispatchEvent(new Event("input", { bubbles: true }));
+      createEditor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith(
+      { type: "L", name: "New Level", parentId: "main-edit" },
+      JSON.stringify(hierarchy)
+    );
+
+    act(() => container.querySelector('[data-testid="hierarchy-rename-main-edit"]').click());
+    const renameEditor = container.querySelector('[data-testid="hierarchy-rename-editor-main-edit"]');
+    const renameInput = renameEditor.querySelector('[data-testid="hierarchy-editor-name"]');
+    await act(async () => {
+      setter.call(renameInput, "Renamed");
+      renameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      renameEditor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onRenameNode).toHaveBeenCalledWith(
+      "main-edit",
+      "Renamed",
+      JSON.stringify(hierarchy)
+    );
+  });
 });
