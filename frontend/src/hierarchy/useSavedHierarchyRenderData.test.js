@@ -6,6 +6,8 @@ import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./
 import {
   trashHierarchyDataNode,
   moveHierarchyDataNode,
+  createHierarchyDataNode,
+  renameHierarchyDataNode,
 } from "./hierarchyDataTransactions";
 
 function makeRecord() {
@@ -156,6 +158,82 @@ describe("useSavedHierarchyRenderData", () => {
     });
     expect(storage.setSavedHierarchyPinnedState).toHaveBeenNthCalledWith(2, "main", false);
     expect(mounted.getCurrent().pinnedShortcuts).toEqual([]);
+
+    mounted.unmount();
+  });
+
+  test("creates a hierarchy node through storage and reloads the saved tree", async () => {
+    const initialRecord = makeRecord();
+    const options = { type: T.MAIN, name: "Personal", id: "personal" };
+    const created = createHierarchyDataNode(initialRecord, options);
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(created.hierarchyData),
+      createSavedHierarchyNode: jest.fn().mockResolvedValue(created),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => { await Promise.resolve(); });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().createNode(
+        options,
+        JSON.stringify(initialRecord.hierarchy)
+      );
+    });
+
+    expect(storage.createSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.createSavedHierarchyNode).toHaveBeenCalledWith(
+      options,
+      JSON.stringify(initialRecord.hierarchy)
+    );
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ nodeId: "personal", parentId: null, position: 1 });
+    expect(mounted.getCurrent().hierarchyData).toBe(created.hierarchyData);
+    expect(mounted.getCurrent().renderTree.map(node => node.id)).toEqual(["main", "personal"]);
+    expect(mounted.getCurrent().error).toBe(null);
+
+    mounted.unmount();
+  });
+
+  test("renames a hierarchy node through storage and reloads without changing its ID", async () => {
+    const initialRecord = makeRecord();
+    const renamed = renameHierarchyDataNode(initialRecord, "main", "School & Office");
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockResolvedValueOnce(renamed.hierarchyData),
+      renameSavedHierarchyNode: jest.fn().mockResolvedValue(renamed),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => { await Promise.resolve(); });
+
+    let result;
+    await act(async () => {
+      result = await mounted.getCurrent().renameNode(
+        "main",
+        "School & Office",
+        JSON.stringify(initialRecord.hierarchy)
+      );
+    });
+
+    expect(storage.renameSavedHierarchyNode).toHaveBeenCalledTimes(1);
+    expect(storage.renameSavedHierarchyNode).toHaveBeenCalledWith(
+      "main",
+      "School & Office",
+      JSON.stringify(initialRecord.hierarchy)
+    );
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ nodeId: "main", name: "School & Office" });
+    expect(mounted.getCurrent().hierarchyData).toBe(renamed.hierarchyData);
+    expect(mounted.getCurrent().renderTree[0]).toMatchObject({
+      id: "main",
+      name: "School & Office",
+    });
+    expect(mounted.getCurrent().error).toBe(null);
 
     mounted.unmount();
   });
