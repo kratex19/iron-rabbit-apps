@@ -210,7 +210,16 @@ async function reassignNoteHierarchyAssociationAtomically({
 // This is the abstract interface. Future cloud sync will implement this same API.
 
 async function requireMigrationStartupAllowed() {
-  const gateResult = await StorageService.inspectMigrationStartupGate();
+  let gateResult;
+  try {
+    gateResult = await StorageService.inspectMigrationStartupGate();
+  } catch (inspectionError) {
+    gateResult = {
+      outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+      message: inspectionError?.message,
+    };
+  }
+
   if (gateResult?.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.ALLOW_NORMAL_STARTUP) {
     return gateResult;
   }
@@ -220,7 +229,7 @@ async function requireMigrationStartupAllowed() {
     "A migration recovery check must complete successfully before this storage operation can continue."
   );
   error.code = "MIGRATION_STARTUP_BLOCKED";
-  error.outcome = gateResult?.outcome || MIGRATION_STARTUP_GATE_OUTCOMES.INVALID_JOURNAL;
+  error.outcome = gateResult?.outcome || MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE;
   throw error;
 }
 
