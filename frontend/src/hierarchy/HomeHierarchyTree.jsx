@@ -16,6 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import HierarchyRow from "./HierarchyRow";
+import HierarchyNodeEditor from "./HierarchyNodeEditor";
 import AccordionNoteItem from "../notes/AccordionNoteItem";
 import CategoryHeader from "../notes/CategoryHeader";
 
@@ -80,6 +81,10 @@ function SortableHomeHierarchyNode({
   onReportGlitch,
   onMoveNode,
   onMoveError,
+  editorState,
+  setEditorState,
+  onCreateNode,
+  onRenameNode,
 }) {
   const {
     attributes,
@@ -123,6 +128,12 @@ function SortableHomeHierarchyNode({
     onTogglePin: onToggleNodePin,
     onTrash: onTrashNode,
     onReportGlitch,
+    onCreateChild: typeof onCreateNode === "function"
+      ? (parentId, parentType) => setEditorState({ mode: "create", parentId, parentType })
+      : null,
+    onRename: typeof onRenameNode === "function"
+      ? selectedNode => setEditorState({ mode: "rename", node: selectedNode })
+      : null,
     dragHandleProps: typeof onMoveNode === "function"
       ? { ...attributes, ...listeners }
       : null,
@@ -162,9 +173,36 @@ function SortableHomeHierarchyNode({
             onReportGlitch,
             onMoveNode,
             onMoveError,
+            editorState,
+            setEditorState,
+            onCreateNode,
+            onRenameNode,
           }),
         })
       )
+    : null;
+
+  const isCreatingChildHere = editorState?.mode === "create" &&
+    editorState.parentId === node.id;
+  const isRenamingHere = editorState?.mode === "rename" &&
+    editorState.node?.id === node.id;
+  const nodeEditor = isCreatingChildHere || isRenamingHere
+    ? React.createElement(HierarchyNodeEditor, {
+        mode: isRenamingHere ? "rename" : "create",
+        node: isRenamingHere ? editorState.node : null,
+        parentId: isCreatingChildHere ? editorState.parentId : null,
+        parentType: isCreatingChildHere ? editorState.parentType : null,
+        isDark,
+        onSave: async payload => {
+          if (isRenamingHere) {
+            await onRenameNode(payload);
+          } else {
+            await onCreateNode(payload);
+          }
+          setEditorState(null);
+        },
+        onCancel: () => setEditorState(null),
+      })
     : null;
 
   return React.createElement(
@@ -183,6 +221,7 @@ function SortableHomeHierarchyNode({
       },
     },
     row,
+    nodeEditor,
     contents
   );
 }
@@ -282,8 +321,11 @@ export default function HomeHierarchyTree({
   onReportGlitch = null,
   onMoveNode = null,
   onMoveError = null,
+  onCreateNode = null,
+  onRenameNode = null,
 }) {
   const [accordionOverrides, setAccordionOverrides] = useState({});
+  const [editorState, setEditorState] = useState(null);
   const [moveError, setMoveError] = useState("");
   const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
 
@@ -361,7 +403,25 @@ export default function HomeHierarchyTree({
     onReportGlitch,
     onMoveNode,
     onMoveError,
+    editorState,
+    setEditorState,
+    onCreateNode,
+    onRenameNode,
   });
+
+  const rootEditor = editorState?.mode === "create" && editorState.parentId == null
+    ? React.createElement(HierarchyNodeEditor, {
+        mode: "create",
+        parentId: null,
+        parentType: null,
+        isDark,
+        onSave: async payload => {
+          await onCreateNode(payload);
+          setEditorState(null);
+        },
+        onCancel: () => setEditorState(null),
+      })
+    : null;
 
   const treeContent = React.createElement(
     "div",
@@ -369,6 +429,24 @@ export default function HomeHierarchyTree({
       className: "min-w-0 space-y-3",
       "data-testid": "home-hierarchy-tree",
     },
+    typeof onCreateNode === "function"
+      ? React.createElement(
+          "div",
+          { className: "flex flex-wrap items-center gap-2" },
+          React.createElement(
+            "button",
+            {
+              type: "button",
+              className: "inline-flex min-h-9 items-center gap-2 rounded-lg border border-indigo-400/40 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/10",
+              onClick: () => setEditorState({ mode: "create", parentId: null, parentType: null }),
+              "data-testid": "hierarchy-create-main-category",
+            },
+            React.createElement("span", { "aria-hidden": "true" }, "+"),
+            "Main Category"
+          ),
+          rootEditor
+        )
+      : null,
     React.createElement(HierarchySortableList, {
       parentId: null,
       nodes: safeTree,
