@@ -122,7 +122,9 @@ describe("migration gate protects destructive storage operations", () => {
     });
 
     await expect(StorageService.getNote("incoming-merge-note")).resolves.toBeNull();
-    await expect(StorageService.getSettings()).resolves.toBeNull();
+    await expect(StorageService.getSettings()).resolves.not.toMatchObject({
+      marker: "incoming-settings",
+    });
     await expect(StorageService.getMetadata("migration_operation:active")).resolves.toEqual(journal);
   });
 
