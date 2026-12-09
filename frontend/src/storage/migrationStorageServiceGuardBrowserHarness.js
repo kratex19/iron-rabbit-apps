@@ -1,0 +1,205 @@
+/**
+ * End-to-end browser verification that StorageService honors the real
+ * IndexedDB migration journal before destructive operations.
+ *
+ * This harness runs only on the development-only migration journal test route.
+ * The Playwright caller must use a fresh browser context so the fixed
+ * IronRabbit database name is isolated from all user data.
+ */
+import localforage from "localforage";
+import StorageService from "./storageService";
+import { prepareMigrationOperationInIndexedDb } from "./migrationOperationJournalTransactions";
+import {
+  MIGRATION_STARTUP_GATE_OUTCOMES,
+  MIGRATION_SNAPSHOT_KEY_PREFIX,
+} from "./migrationStartupGate";
+import {
+  computeMigrationSnapshotDigestSync,
+  MIGRATION_SNAPSHOT_READY,
+  MIGRATION_SNAPSHOT_SCHEMA,
+  MIGRATION_SNAPSHOT_VERSION,
+} from "../hierarchy/migrationSnapshotSchema";
+
+const FIXED_TIME = "2026-12-09T20:00:00.000Z";
+const OPERATION_ID = "storage-service-guard-browser-operation";
+const SNAPSHOT_ID = "storage-service-guard-browser-snapshot";
+const OWNER_ID = "storage-service-guard-browser-owner";
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function expectBlocked(label, operation) {
+  let caught = null;
+  try {
+    await operation();
+  } catch (error) {
+    caught = error;
+  }
+  assert(caught, label + " unexpectedly completed.");
+  assert(
+    caught.code === "MIGRATION_STARTUP_BLOCKED",
+    label + " returned the wrong error code: " + (caught.code || caught.message)
+  );
+  assert(
+    caught.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.PREPARED_REQUIRES_CANCELLATION,
+    label + " returned the wrong gate outcome: " + caught.outcome
+  );
+  return { code: caught.code, outcome: caught.outcome };
+}
+
+export async function runStorageServiceGuardIntegration() {
+  const initialGate = await StorageService.inspectMigrationStartupGate();
+  assert(
+    initialGate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.ALLOW_NORMAL_STARTUP,
+    "Fresh isolated browser storage must begin with an empty, allowed migration journal."
+  );
+
+  const originalNote = {
+    id: "storage-service-guard-original-note",
+    title: "Keep this original note",
+    content: "A pending migration must block destructive storage operations.",
+  };
+  const originalSettingsPatch = { storage_guard_original_marker: "keep-settings" };
+  const hierarchy = {
+    schema: "storage-service-guard-fixture",
+    version: 1,
+    nodes: [{ id: "original-hierarchy-node", label: "Keep hierarchy" }],
+  };
+
+  await StorageService.saveNote(originalNote);
+  await StorageService.saveSettings(originalSettingsPatch);
+  const originalSettings = await StorageService.getSettings();
+  await StorageService.saveHierarchyData(hierarchy);
+
+  const metadataStore = localforage.createInstance({
+    name: "IronRabbit",
+    storeName: "metadata",
+    description: "Isolated browser migration guard integration test",
+  });
+  await metadataStore.ready();
+  assert(
+    metadataStore.driver() === metadataStore.INDEXEDDB && metadataStore._dbInfo?.db,
+    "StorageService integration test requires the real native IndexedDB driver."
+  );
+  const db = metadataStore._dbInfo.db;
+  assert(
+    ["notes", "settings", "hierarchy", "metadata"].every(name => db.objectStoreNames.contains(name)),
+    "The isolated IronRabbit database must contain all protected stores."
+  );
+
+  const snapshot = {
+    schema: MIGRATION_SNAPSHOT_SCHEMA,
+    version: MIGRATION_SNAPSHOT_VERSION,
+    snapshot_id: SNAPSHOT_ID,
+    operation_id: OPERATION_ID,
+    created_at: FIXED_TIME,
+    status: MIGRATION_SNAPSHOT_READY,
+    note_count: 1,
+    record_counts: { notes: 1, settings: 1, hierarchy: 1 },
+    stores: {
+      notes: [{ key: originalNote.id, value: originalNote }],
+      settings: { present: true, value: originalSettings },
+      hierarchy: { present: true, value: hierarchy },
+    },
+    payload_sha256: "",
+  };
+  const digestPayload = { ...snapshot };
+  delete digestPayload.payload_sha256;
+  snapshot.payload_sha256 = computeMigrationSnapshotDigestSync(digestPayload);
+
+  await metadataStore.setItem(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID, snapshot);
+  const prepared = await prepareMigrationOperationInIndexedDb({
+    db,
+    operationId: OPERATION_ID,
+    migrationKind: "legacy-category-tree",
+    snapshotId: SNAPSHOT_ID,
+    migrationVersion: "storage-service-guard-browser-v1",
+    ownerId: OWNER_ID,
+    now: () => FIXED_TIME,
+  });
+  assert(prepared.status === "PREPARED", "The real journal must be durably prepared.");
+
+  const activeGate = await StorageService.inspectMigrationStartupGate();
+  assert(
+    activeGate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.PREPARED_REQUIRES_CANCELLATION,
+    "StorageService must read the active PREPARED journal from its own IndexedDB database."
+  );
+
+  const backup = {
+    app: "Iron Rabbit",
+    data: {
+      notes: [{ id: "storage-guard-incoming-note", title: "Must not be imported" }],
+      templates: [],
+      files: {},
+      settings: { storage_guard_incoming_marker: "must-not-write" },
+    },
+  };
+
+  const clearResult = await expectBlocked(
+    "StorageService.clearAllData",
+    () => StorageService.clearAllData()
+  );
+  const replaceResult = await expectBlocked(
+    "StorageService.importAllData replace",
+    () => StorageService.importAllData(backup, "replace")
+  );
+  const mergeResult = await expectBlocked(
+    "StorageService.importAllData merge",
+    () => StorageService.importAllData(backup, "merge")
+  );
+
+  const retainedNote = await StorageService.getNote(originalNote.id);
+  const incomingNote = await StorageService.getNote("storage-guard-incoming-note");
+  const retainedSettings = await StorageService.getSettings();
+  const retainedHierarchy = await StorageService.getHierarchyData();
+  const retainedPointer = await StorageService.getMetadata("migration_operation:active");
+  const retainedOperation = await StorageService.getMetadata("migration_operation:" + OPERATION_ID);
+  const retainedSnapshot = await StorageService.getMetadata(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID);
+
+  assert(
+    JSON.stringify(retainedNote) === JSON.stringify(originalNote),
+    "The original note changed despite all destructive operations being blocked."
+  );
+  assert(incomingNote == null, "A blocked backup import wrote an incoming note.");
+  assert(
+    retainedSettings.storage_guard_original_marker === "keep-settings" &&
+    !Object.prototype.hasOwnProperty.call(retainedSettings, "storage_guard_incoming_marker"),
+    "A blocked backup import changed the existing settings."
+  );
+  assert(
+    JSON.stringify(retainedHierarchy) === JSON.stringify(hierarchy),
+    "A blocked Clear All Data operation changed the hierarchy."
+  );
+  assert(
+    retainedPointer?.operation_id === OPERATION_ID &&
+    retainedOperation?.state === "PREPARED" &&
+    retainedSnapshot?.status === MIGRATION_SNAPSHOT_READY,
+    "A blocked operation changed or removed the active migration journal or snapshot."
+  );
+
+  return {
+    status: "passed",
+    gateOutcome: activeGate.outcome,
+    operationsBlocked: {
+      clearAllData: clearResult,
+      replaceImport: replaceResult,
+      mergeImport: mergeResult,
+    },
+    originalNotePreserved: true,
+    originalSettingsPreserved: true,
+    hierarchyPreserved: true,
+    incomingNoteNotWritten: true,
+    activeJournalAndSnapshotPreserved: true,
+    database: "isolated Playwright browser-context IndexedDB",
+  };
+}
+
+if (
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("migrationOperationJournalTest") === "1"
+) {
+  window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST__ = runStorageServiceGuardIntegration;
+  window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST_ERROR__ = null;
+}
+
