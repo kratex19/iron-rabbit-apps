@@ -490,11 +490,14 @@ describe("reviewed note permanent-ID association record", () => {
 
   test("safely ignores older notes with missing or malformed category paths", () => {
     const record = buildNotePermanentIdAssociations(proposal);
+    const sparsePath = new Array(1);
     const notes = [
       { id: "note-work" },
       { id: "note-work", category_path: null },
       { id: "note-work", category_path: "Work" },
       { id: "note-work", category_path: ["Work", null] },
+      { id: "note-work", category_path: ["  "] },
+      { id: "note-work", category_path: sparsePath },
     ];
 
     expect(resolveReviewedNoteHierarchyAssociations(
@@ -502,6 +505,27 @@ describe("reviewed note permanent-ID association record", () => {
       record,
       makeHierarchy()
     )).toEqual({ by_note_id: {} });
+    expect(getReviewedNoteHierarchyAssociation(
+      notes[5],
+      record,
+      makeHierarchy()
+    )).toBeNull();
+  });
+
+  test("trims valid explicit category_path segments consistently with migration audits", () => {
+    const record = buildNotePermanentIdAssociations(proposal);
+    const note = { id: "note-work", category_path: [" Work "] };
+
+    expect(getReviewedNoteHierarchyAssociation(
+      note,
+      record,
+      makeHierarchy()
+    )).toBe(record.by_note_id["note-work"]);
+    expect(resolveReviewedNoteHierarchyAssociations(
+      [note],
+      record,
+      makeHierarchy()
+    ).by_note_id["note-work"]).toBe(record.by_note_id["note-work"]);
   });
 
   test("does not mistake inherited object properties for reviewed note IDs", () => {
