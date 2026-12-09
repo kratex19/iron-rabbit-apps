@@ -164,6 +164,21 @@ export function validateMigrationOperationRecord(record) {
     errors.push("Expected-state manifest field is missing.");
   } else {
     validateExpectedStateManifest(record.expected_state, errors);
+    const requiresCompleteExpectedState = [
+      MIGRATION_OPERATION_STATES.WRITING,
+      MIGRATION_OPERATION_STATES.RECOVERY_REQUIRED,
+      MIGRATION_OPERATION_STATES.COMMITTED,
+      MIGRATION_OPERATION_STATES.ROLLED_BACK,
+      MIGRATION_OPERATION_STATES.CONFLICT,
+    ].includes(record.state);
+    if (requiresCompleteExpectedState) {
+      const expectedStateValidation = validateMigrationExpectedStateManifest(record.expected_state);
+      if (!expectedStateValidation.valid) {
+        errors.push(
+          record.state + " state requires a complete, valid C5 expected-state manifest."
+        );
+      }
+    }
   }
 
   if (record.terminal_at !== null && record.terminal_at !== undefined && !isTimestamp(record.terminal_at)) {
