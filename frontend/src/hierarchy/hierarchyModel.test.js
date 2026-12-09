@@ -13,6 +13,7 @@ import {
   getHierarchyChildren,
   getHierarchyDisplayLabel,
   validateHierarchy,
+  getAllowedHierarchyChildTypes,
 } from "./hierarchyModel";
 
 const add = (state, type, name, parentId = null, id = name) =>
@@ -4087,5 +4088,36 @@ describe("Iron Rabbit hierarchy model — pinned subtree movement", () => {
     expect(state.nodes["pinned-sc"].parent_id).toBe("source");
     expect(state.nodes["pinned-sc"].pinned).toBe(true);
     expect(validateHierarchy(moved).valid).toBe(true);
+  });
+});
+
+
+describe("hierarchy child-type choices", () => {
+  test("exposes only the model-approved child types for each parent type", () => {
+    expect(getAllowedHierarchyChildTypes(null)).toEqual([T.MAIN]);
+    expect(getAllowedHierarchyChildTypes(T.MAIN)).toEqual([
+      T.LEVEL, T.SUBCATEGORY, T.BRANCH,
+    ]);
+    expect(getAllowedHierarchyChildTypes(T.SUBCATEGORY)).toEqual([
+      T.LEVEL, T.BRANCH,
+    ]);
+    expect(getAllowedHierarchyChildTypes(T.LEVEL)).toEqual([
+      T.LEVEL, T.SUBLEVEL, T.SUBCATEGORY, T.BRANCH,
+    ]);
+    const nestedTypes = [
+      T.MAIN, T.SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH,
+    ];
+    expect(getAllowedHierarchyChildTypes(T.SUBLEVEL)).toEqual(nestedTypes);
+    expect(getAllowedHierarchyChildTypes(T.BRANCH)).toEqual(nestedTypes);
+    expect(getAllowedHierarchyChildTypes("unknown-parent")).toEqual([]);
+  });
+
+  test("returns a fresh array so callers cannot mutate the model rules", () => {
+    const first = getAllowedHierarchyChildTypes(T.MAIN);
+    first.push(T.MAIN);
+
+    expect(getAllowedHierarchyChildTypes(T.MAIN)).toEqual([
+      T.LEVEL, T.SUBCATEGORY, T.BRANCH,
+    ]);
   });
 });
