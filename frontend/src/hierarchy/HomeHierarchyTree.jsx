@@ -188,6 +188,9 @@ function SortableHomeHierarchyNode({
     editorState.node?.id === node.id;
   const nodeEditor = isCreatingChildHere || isRenamingHere
     ? React.createElement(HierarchyNodeEditor, {
+        key: isRenamingHere
+          ? `rename:${editorState.node.id}`
+          : `create:${editorState.parentId}:${editorState.parentType}`,
         mode: isRenamingHere ? "rename" : "create",
         node: isRenamingHere ? editorState.node : null,
         parentId: isCreatingChildHere ? editorState.parentId : null,
@@ -411,6 +414,7 @@ export default function HomeHierarchyTree({
 
   const rootEditor = editorState?.mode === "create" && editorState.parentId == null
     ? React.createElement(HierarchyNodeEditor, {
+        key: "create:root",
         mode: "create",
         parentId: null,
         parentType: null,
