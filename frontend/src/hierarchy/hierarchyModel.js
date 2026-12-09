@@ -145,6 +145,15 @@ function allowedChildren(parentType) {
   }
 }
 
+/**
+ * Return the hierarchy item types that may be created beneath a parent.
+ * A null parent represents the root. Return a fresh array so callers cannot
+ * mutate the model's internal parent/child rules.
+ */
+export function getAllowedHierarchyChildTypes(parentType = null) {
+  return [...allowedChildren(parentType)];
+}
+
 
 function validateParent(state, parentId, childType) {
   if (!TYPES.has(childType)) {
