@@ -38,6 +38,7 @@ const ALLOWED_TRANSITIONS = Object.freeze({
     MIGRATION_OPERATION_STATES.BLOCKED,
   ]),
   [MIGRATION_OPERATION_STATES.WRITING]: Object.freeze([
+    MIGRATION_OPERATION_STATES.WRITING,
     MIGRATION_OPERATION_STATES.COMMITTED,
     MIGRATION_OPERATION_STATES.RECOVERY_REQUIRED,
     MIGRATION_OPERATION_STATES.CONFLICT,
@@ -283,6 +284,32 @@ export function validateMigrationOperationTransition(current, next, event) {
   const allowed = ALLOWED_TRANSITIONS[current.state] || [];
   if (!allowed.includes(next.state)) {
     errors.push("Transition from " + current.state + " to " + next.state + " is not allowed.");
+  }
+
+  if (
+    current.state === MIGRATION_OPERATION_STATES.PREPARED
+    && next.state === MIGRATION_OPERATION_STATES.WRITING
+  ) {
+    const baseline = validateMigrationExpectedStateManifest(next.expected_state);
+    if (!baseline.valid || next.expected_state.revision !== 0) {
+      errors.push("The WRITING transition requires a complete revision-zero expected-state baseline.");
+    }
+  }
+
+  if (
+    current.state === MIGRATION_OPERATION_STATES.WRITING
+    && next.state === MIGRATION_OPERATION_STATES.WRITING
+  ) {
+    const currentManifest = validateMigrationExpectedStateManifest(current.expected_state);
+    const nextManifest = validateMigrationExpectedStateManifest(next.expected_state);
+    if (!currentManifest.valid || !nextManifest.valid) {
+      errors.push("WRITING progress requires complete expected-state manifests.");
+    } else if (next.expected_state.revision !== current.expected_state.revision + 1) {
+      errors.push("WRITING progress must advance the expected-state revision by exactly one.");
+    }
+    if (event.event_type !== "MIGRATION_PROGRESS") {
+      errors.push("A WRITING-to-WRITING event must be MIGRATION_PROGRESS.");
+    }
   }
 
   if (current.writes_started === true && next.writes_started !== true) {
