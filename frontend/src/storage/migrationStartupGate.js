@@ -324,7 +324,7 @@ function inspectMetadata(db) {
         }
       }
       resolve(result(MIGRATION_STARTUP_GATE_OUTCOMES.ALLOW_NORMAL_STARTUP));
-    });
+    };
 
     try {
       transaction = db.transaction(["metadata"], "readonly");
