@@ -142,7 +142,7 @@ function validateEventChain(operation, events) {
     previousTime = Date.parse(event.occurred_at);
   }
 
-  const finalEvent = events[events.length - 1];
+  const finalEvent = orderedEvents[orderedEvents.length - 1];
   if (previousState !== operation.state ||
       finalEvent?.occurred_at !== operation.updated_at ||
       finalEvent?.owner_id !== operation.owner_id) {
