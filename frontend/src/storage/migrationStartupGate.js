@@ -110,10 +110,11 @@ function validateEventChain(operation, events) {
     return { valid: false, errors: ["Journal event count does not match operation sequence."] };
   }
 
+  const orderedEvents = [...events].sort((left, right) => left.sequence - right.sequence);
   let previousState = null;
   let previousTime = null;
-  for (let index = 0; index < events.length; index += 1) {
-    const event = events[index];
+  for (let index = 0; index < orderedEvents.length; index += 1) {
+    const event = orderedEvents[index];
     const expectedSequence = index + 1;
     const validation = validateMigrationOperationEvent(event);
     errors.push(...validation.errors.map(item => "Event " + expectedSequence + ": " + item));
@@ -193,6 +194,29 @@ function inspectMetadata(db) {
       const failClosed = (outcome, errors = [], extra = {}) =>
         resolve(result(outcome, { errors, ...extra }));
 
+      for (const [eventOperationId] of events) {
+        if (!operations.has(eventOperationId)) {
+          failClosed(MIGRATION_STARTUP_GATE_OUTCOMES.INVALID_JOURNAL,
+            ["A migration event exists without its operation record."],
+            { operation_id: eventOperationId });
+          return;
+        }
+      }
+      for (const [id, operation] of operations) {
+        const validation = validateMigrationOperationRecord(operation);
+        if (!validation.valid) {
+          failClosed(MIGRATION_STARTUP_GATE_OUTCOMES.INVALID_JOURNAL,
+            validation.errors, { operation_id: id });
+          return;
+        }
+        const chainValidation = validateEventChain(operation, events.get(id) || []);
+        if (!chainValidation.valid) {
+          failClosed(MIGRATION_STARTUP_GATE_OUTCOMES.INVALID_JOURNAL,
+            chainValidation.errors, { operation_id: id });
+          return;
+        }
+      }
+
       if (activeOperation) {
         const operationValidation = validateMigrationOperationRecord(activeOperation);
         if (!operationValidation.valid) {
@@ -226,6 +250,15 @@ function inspectMetadata(db) {
           sequence: activeOperation.sequence,
           snapshot_id: activeOperation.snapshot_id,
         };
+        for (const [otherId, otherOperation] of operations) {
+          if (otherId !== activeOperation.operation_id &&
+              !MIGRATION_OPERATION_TERMINAL_STATES.includes(otherOperation.state)) {
+            failClosed(MIGRATION_STARTUP_GATE_OUTCOMES.INVALID_JOURNAL,
+              ["Another nonterminal operation exists beside the active operation."],
+              { operation_id: otherId, state: otherOperation.state });
+            return;
+          }
+        }
         if (activeOperation.state === STATES.PREPARED) {
           resolve(result(MIGRATION_STARTUP_GATE_OUTCOMES.PREPARED_REQUIRES_CANCELLATION, details));
           return;
