@@ -144,4 +144,28 @@ describe("migration gate protects destructive storage operations", () => {
 
     await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
   });
+
+  test("fails closed when migration gate inspection rejects unexpectedly", async () => {
+    const note = { id: "gate-rejected-note", title: "Keep this note" };
+    await StorageService.saveNote(note);
+
+    StorageService.inspectMigrationStartupGate.mockRejectedValue(
+      new Error("Unexpected IndexedDB inspection failure.")
+    );
+
+    await expect(StorageService.importAllData({
+      app: "Iron Rabbit",
+      data: {
+        notes: [{ id: "rejected-gate-incoming-note", title: "Do not import" }],
+        templates: [],
+        files: {},
+      },
+    }, "replace")).rejects.toMatchObject({
+      code: "MIGRATION_STARTUP_BLOCKED",
+      outcome: "STORAGE_UNAVAILABLE",
+    });
+
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
+    await expect(StorageService.getNote("rejected-gate-incoming-note")).resolves.toBeNull();
+  });
 });
