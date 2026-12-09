@@ -1,4 +1,5 @@
 import { restoreStoredNoteLifecycles } from "../notes/categoryDeletionStorage";
+import { restorePinnedRefs } from "../notes/categoryDeletionHelpers";
 import {
   moveNoteToUncategorizedInIndexedDb,
   noteIsUnderCategoryPath,
@@ -1196,6 +1197,129 @@ describe("updateSettingsAtomicallyInIndexedDb", () => {
 
 });
 
+
+
+describe("combined lifecycle Undo and pinned-shortcut retry", () => {
+  test("restores notes once and retries a failed pin-settings write without duplicates or losing newer pins", async () => {
+    const notes = new Map([[
+      "note-1",
+      {
+        id: "note-1",
+        title: "Keep this note",
+        content: "Original content",
+        category_path: ["Home", "School"],
+        archived_at: null,
+        deleted_at: "trash-operation-time",
+        updated_at: "trash-operation-time",
+      },
+    ]]);
+    const noteDb = makeIndexedDb(notes);
+    const settings = new Map([[
+      "app_settings",
+      {
+        pinned_categories: ["Work"],
+        category_order: ["Work"],
+        sticky_categories: [],
+        pinned_subcategory_paths: [["Work", "Office"]],
+        theme: "dark",
+      },
+    ]]);
+    const settingsPutError = new Error("temporary pinned-settings write failure");
+    // Fail only the first settings put. A retry uses the same database and succeeds.
+    const settingsDb = makeIndexedDb(settings, {
+      putThrowError: settingsPutError,
+      putThrowAt: 1,
+    });
+    const undoSnap = new Map([[
+      "note-1",
+      {
+        archived_at: null,
+        deleted_at: null,
+        _expectedLifecycle: {
+          archived_at: null,
+          deleted_at: "trash-operation-time",
+        },
+      },
+    ]]);
+    const pinSnap = {
+      pinned_categories: [{ value: "Home", index: 0 }],
+      category_order: [{ value: "Home", index: 0 }],
+      sticky_categories: [],
+      pinned_subcategory_paths: [{ path: ["Home", "School"], index: 0 }],
+    };
+
+    const restoreUndo = async () => {
+      await restoreStoredNoteLifecycles({
+        storage: {
+          restoreNoteLifecycleIfUnchanged: (noteId, previous) =>
+            restoreNoteLifecycleIfUnchangedInIndexedDb({
+              dbInfo: { db: noteDb.db, storeName: "notes" },
+              noteId,
+              previous,
+              updatedAt: () => "undo-operation-time",
+            }),
+        },
+        undoSnap,
+      });
+      return updateSettingsAtomicallyInIndexedDb({
+        dbInfo: { db: settingsDb.db, storeName: "settings" },
+        update: (current) => ({
+          ...current,
+          ...restorePinnedRefs(current, pinSnap),
+        }),
+      });
+    };
+
+    await expect(restoreUndo()).rejects.toBe(settingsPutError);
+
+    // Notes are restored, but the failed settings transaction leaves pins untouched.
+    expect(notes.get("note-1")).toMatchObject({
+      title: "Keep this note",
+      category_path: ["Home", "School"],
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "undo-operation-time",
+    });
+    expect(settings.get("app_settings")).toMatchObject({
+      pinned_categories: ["Work"],
+      pinned_subcategory_paths: [["Work", "Office"]],
+      theme: "dark",
+    });
+    expect(settingsDb.calls.filter((call) => call.type === "put")).toHaveLength(1);
+    expect(settingsDb.calls[0].transaction.aborted).toBe(true);
+
+    // A newer pin is added before retry. The retry must merge with latest settings.
+    settings.set("app_settings", {
+      ...settings.get("app_settings"),
+      pinned_categories: ["Work", "Travel"],
+      category_order: ["Work", "Travel"],
+      pinned_subcategory_paths: [["Work", "Office"], ["Travel", "Beach"]],
+      pack_pins: ["newer-pack-pin"],
+    });
+
+    await expect(restoreUndo()).resolves.toMatchObject({
+      pinned_categories: ["Home", "Work", "Travel"],
+      category_order: ["Home", "Work", "Travel"],
+      pinned_subcategory_paths: [
+        ["Home", "School"],
+        ["Work", "Office"],
+        ["Travel", "Beach"],
+      ],
+      pack_pins: ["newer-pack-pin"],
+      theme: "dark",
+    });
+
+    // The second note restore recognizes its already-restored lifecycle; it does not write twice.
+    expect(noteDb.calls.filter((call) => call.type === "put")).toHaveLength(1);
+    expect(settingsDb.calls.filter((call) => call.type === "put")).toHaveLength(2);
+    expect(settings.get("app_settings").pinned_categories).toEqual(["Home", "Work", "Travel"]);
+    expect(settings.get("app_settings").pinned_subcategory_paths).toEqual([
+      ["Home", "School"],
+      ["Work", "Office"],
+      ["Travel", "Beach"],
+    ]);
+  });
+});
 
 describe("category-wide IndexedDB note transactions", () => {
   const dbInfo = (db) => ({ db, storeName: "notes" });
