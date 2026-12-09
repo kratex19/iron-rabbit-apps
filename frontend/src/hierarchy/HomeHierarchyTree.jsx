@@ -213,6 +213,7 @@ function SortableHomeHierarchyNode({
     {
       ref: setNodeRef,
       className: `min-w-0 space-y-2 ${isDragging ? "opacity-40" : ""}`,
+      id: `home-hierarchy-node-${node.id}`,
       "data-testid": `home-hierarchy-node-${node.id}`,
       "data-hierarchy-node-id": node.id,
       "data-hierarchy-node-type": node.type,
@@ -304,6 +305,17 @@ function findNode(nodes, id) {
   return null;
 }
 
+function findNodePath(nodes, id, ancestors = []) {
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    if (!node || typeof node.id !== "string") continue;
+    const path = [...ancestors, node];
+    if (node.id === id) return path;
+    const found = findNodePath(node.children, id, path);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
  * Render the permanent-ID Home tree. Dragging is enabled only when the
  * parent supplies the storage-backed onMoveNode callback. The renderer
@@ -357,6 +369,41 @@ export default function HomeHierarchyTree({
   useEffect(() => {
     setAccordionOverrides({});
   }, [tree]);
+
+  useEffect(() => {
+    if (!pendingPinnedNodeId || !Array.isArray(tree)) return;
+    const path = findNodePath(tree, pendingPinnedNodeId);
+    if (!path) {
+      onPinnedNodeOpened?.(pendingPinnedNodeId);
+      return;
+    }
+
+    const accordionAncestors = path
+      .slice(0, -1)
+      .filter(node => node.type === "M" || node.type === "SC");
+
+    if (accordionAncestors.length > 0) {
+      setAccordionOverrides(current => ({
+        ...current,
+        ...Object.fromEntries(accordionAncestors.map(node => [node.id, true])),
+      }));
+
+      for (const node of accordionAncestors) {
+        if (accordionOverrides[node.id] !== true && node.accordion_open !== true) {
+          onToggleAccordion?.(node.id, true);
+        }
+      }
+    }
+  }, [pendingPinnedNodeId, tree, accordionOverrides, onToggleAccordion, onPinnedNodeOpened]);
+
+  useEffect(() => {
+    if (!pendingPinnedNodeId || typeof document === "undefined") return;
+    const target = document.getElementById(`home-hierarchy-node-${pendingPinnedNodeId}`);
+    if (!target) return;
+
+    target.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    onPinnedNodeOpened?.(pendingPinnedNodeId);
+  }, [pendingPinnedNodeId, accordionOverrides, tree, onPinnedNodeOpened]);
 
   if (!safeTree) return null;
 
