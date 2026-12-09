@@ -29,6 +29,29 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function openNativeDatabase(name) {
+  return new Promise((resolve, reject) => {
+    let request;
+    try {
+      request = window.indexedDB.open(name);
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    request.onerror = () => reject(request.error || new Error("Could not open native IndexedDB."));
+    request.onblocked = () => reject(new Error("Native IndexedDB open was blocked."));
+    request.onupgradeneeded = () => {
+      try {
+        request.transaction.abort();
+      } catch {
+        // The database must already exist after StorageService seeded it.
+      }
+      reject(new Error("Expected the seeded IronRabbit database to already exist."));
+    };
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
 async function expectBlocked(label, operation) {
   let caught = null;
   try {
@@ -79,10 +102,9 @@ export async function runStorageServiceGuardIntegration() {
   });
   await metadataStore.ready();
   assert(
-    metadataStore.driver() === metadataStore.INDEXEDDB && metadataStore._dbInfo?.db,
+    metadataStore.driver() === metadataStore.INDEXEDDB,
     "StorageService integration test requires the real native IndexedDB driver."
   );
-  const db = metadataStore._dbInfo.db;
   assert(
     ["notes", "settings", "hierarchy", "metadata"].every(name => db.objectStoreNames.contains(name)),
     "The isolated IronRabbit database must contain all protected stores."
@@ -109,6 +131,12 @@ export async function runStorageServiceGuardIntegration() {
   snapshot.payload_sha256 = computeMigrationSnapshotDigestSync(digestPayload);
 
   await metadataStore.setItem(MIGRATION_SNAPSHOT_KEY_PREFIX + SNAPSHOT_ID, snapshot);
+
+  // StorageService and localforage may retire their cached connection while
+  // other instances initialize. Open a dedicated native connection only after
+  // all seeding writes are complete, so the journal transaction never uses a
+  // connection owned by a localforage instance that can be closed underneath it.
+  const db = await openNativeDatabase("IronRabbit");
   const prepared = await prepareMigrationOperationInIndexedDb({
     db,
     operationId: OPERATION_ID,
