@@ -10,6 +10,7 @@
 import {
   buildMigrationExpectedStateManifest,
   compareMigrationExpectedStateManifest,
+  validateMigrationExpectedStateManifest,
 } from "../hierarchy/migrationExpectedStateSchema";
 import {
   MIGRATION_OPERATION_EVENT_SCHEMA,
@@ -155,20 +156,12 @@ export function rollbackMigrationOperationInIndexedDb({
                 "INVALID_RECOVERY_STATE"
               );
             }
-            const expectedValidation = buildMigrationExpectedStateManifest({
-              notes: [],
-              settings: { present: false },
-              hierarchy: { present: false },
-              revision: operation.expected_state?.revision,
-              capturedAt: operation.expected_state?.captured_at,
-            });
-            // Validate the authoritative manifest before reading or changing
-            // source data. The builder above also rejects invalid revision/time.
-            if (!operation.expected_state ||
-                operation.expected_state.schema !== expectedValidation.schema) {
+            const expectedValidation = validateMigrationExpectedStateManifest(operation.expected_state);
+            if (!expectedValidation.valid) {
               throw recoveryError(
                 "The operation has no complete C5 expected-state manifest.",
-                "INVALID_EXPECTED_STATE"
+                "INVALID_EXPECTED_STATE",
+                expectedValidation.errors
               );
             }
 
