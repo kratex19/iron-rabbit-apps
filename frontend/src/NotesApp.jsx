@@ -3047,6 +3047,8 @@ export default function NotesApp() {
             isDark={isDark}
             hierarchySnapshot={savedHierarchyRenderData.hierarchyData}
             onMoveNode={savedHierarchyRenderData.moveNode}
+            onCreateNode={savedHierarchyRenderData.createNode}
+            onRenameNode={savedHierarchyRenderData.renameNode}
             onToggleAccordion={handleSavedHierarchyAccordion}
             onToggleNodePin={handleSavedHierarchyPin}
             onTrashNode={handleSavedHierarchyTrash}
