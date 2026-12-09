@@ -383,10 +383,15 @@ export default function HomeHierarchyTree({
       .filter(node => node.type === "M" || node.type === "SC");
 
     if (accordionAncestors.length > 0) {
-      setAccordionOverrides(current => ({
-        ...current,
-        ...Object.fromEntries(accordionAncestors.map(node => [node.id, true])),
-      }));
+      setAccordionOverrides(current => {
+        if (accordionAncestors.every(node => current[node.id] === true)) {
+          return current;
+        }
+        return {
+          ...current,
+          ...Object.fromEntries(accordionAncestors.map(node => [node.id, true])),
+        };
+      });
 
       for (const node of accordionAncestors) {
         if (accordionOverrides[node.id] !== true && node.accordion_open !== true) {
