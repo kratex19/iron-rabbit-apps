@@ -310,6 +310,8 @@ describe("Iron Rabbit category migration preflight", () => {
     expect(report.notes.withoutCategory).toBe(1);
     expect(report.notes.uniquePaths).toBe(0);
     expect(report.notes.orphanedPaths).toEqual([]);
+    expect(report.notes.malformedCategoryPaths).toEqual([]);
+    expect(report.safeToProceed).toBe(true);
   });
 
   test.each([
@@ -337,7 +339,12 @@ describe("Iron Rabbit category migration preflight", () => {
 
     expect(report.notes.withLegacyOnly).toBe(0);
     expect(report.notes.orphanedPaths).toEqual([]);
-    expect(report.notes.withoutCategory).toBe(1);
+    expect(report.notes.withoutCategory).toBe(0);
+    expect(report.notes.malformedCategoryPaths).toHaveLength(1);
+    expect(report.safeToProceed).toBe(false);
+    expect(report.issues).toContain(
+      "Some notes have malformed category_path values."
+    );
   });
 
 });
