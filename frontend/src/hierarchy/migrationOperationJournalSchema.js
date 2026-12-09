@@ -1,3 +1,5 @@
+import { validateMigrationExpectedStateManifest } from "./migrationExpectedStateSchema";
+
 /**
  * IRON RABBIT — MIGRATION OPERATION JOURNAL SCHEMA
  *
@@ -67,6 +69,18 @@ function validateExpectedStateManifest(manifest, errors) {
     errors.push("Expected-state manifest must be a plain object or null.");
     return;
   }
+
+  // C5's complete, versioned manifest is the recovery-authoritative format.
+  // Keep the earlier compact journal shape readable for existing PREPARED
+  // records/tests, but recovery must separately require the complete C5 shape.
+  if (hasOwn(manifest, "schema") || hasOwn(manifest, "stores")) {
+    const validation = validateMigrationExpectedStateManifest(manifest);
+    errors.push(...validation.errors.map(error => "Expected-state manifest: " + error));
+    return;
+  }
+
+  // Legacy compact shape retained only for backwards-compatible journal
+  // validation. It is not sufficient evidence for C5 automatic recovery.
   if (!Number.isInteger(manifest.revision) || manifest.revision < 0) {
     errors.push("Expected-state manifest revision must be a non-negative integer.");
   }
@@ -74,6 +88,11 @@ function validateExpectedStateManifest(manifest, errors) {
     errors.push("Expected-state manifest records must be a plain object.");
     return;
   }
+  Object.entries(manifest.records).forEach(([key, digest]) => {
+    if (!isNonEmptyString(key) || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) {
+      errors.push("Expected-state manifest contains an invalid record digest.");
+    }
+  });
 }
 
 /**
