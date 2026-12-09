@@ -1,4 +1,3 @@
-
 /**
  * IRON RABBIT — CATEGORY MIGRATION PREFLIGHT
  *
@@ -13,7 +12,8 @@
  *
  * Legacy note format:
  *   note.category_path = ["Main", "Subcategory", "Level 1"]
- *   or legacy fallback fields: category / subcategory
+ *   or legacy fallback fields: category / subcategory, only when category_path
+ *   is completely absent.
  *
  * Legacy tree format:
  *   {
@@ -39,15 +39,44 @@ const cleanPath = (value) => {
     .filter(Boolean);
 };
 
+/**
+ * An explicitly present category_path is authoritative.
+ * Empty arrays mean uncategorized; malformed values are reported and never
+ * replaced with legacy category/subcategory fields.
+ */
 const getNotePath = (note) => {
-  if (Array.isArray(note?.category_path) && note.category_path.length > 0) {
-    return cleanPath(note.category_path);
+  if (
+    note &&
+    Object.prototype.hasOwnProperty.call(note, "category_path")
+  ) {
+    const modernPath = note.category_path;
+
+    if (!Array.isArray(modernPath)) {
+      return { path: [], source: "modern", malformed: true };
+    }
+
+    for (let index = 0; index < modernPath.length; index += 1) {
+      if (
+        !Object.prototype.hasOwnProperty.call(modernPath, index) ||
+        typeof modernPath[index] !== "string" ||
+        !modernPath[index].trim()
+      ) {
+        return { path: [], source: "modern", malformed: true };
+      }
+    }
+
+    return {
+      path: modernPath.map((segment) => segment.trim()),
+      source: "modern",
+      malformed: false,
+    };
   }
 
-  return [note?.category, note?.subcategory]
-    .filter((segment) => typeof segment === "string")
-    .map((segment) => segment.trim())
-    .filter(Boolean);
+  return {
+    path: cleanPath([note?.category, note?.subcategory]),
+    source: "legacy",
+    malformed: false,
+  };
 };
 
 const pathKey = (path) => JSON.stringify(path);
@@ -172,16 +201,28 @@ export function analyzeCategoryMigration({
     uniquePaths: 0,
     orphanedPaths: [],
     ambiguousPaths: [],
+    malformedCategoryPaths: [],
   };
 
   const uniquePaths = new Set();
 
   safeNotes.forEach((note, index) => {
-    const path = getNotePath(note);
+    const pathResult = getNotePath(note);
+    const { path } = pathResult;
 
-    if (Array.isArray(note?.category_path) && note.category_path.length > 0) {
+    if (pathResult.malformed) {
+      noteReport.malformedCategoryPaths.push({
+        noteId: note?.id ?? null,
+        title: note?.title ?? null,
+        noteIndex: index,
+        issue: "The explicitly present category_path is malformed.",
+      });
+      return;
+    }
+
+    if (pathResult.source === "modern" && path.length > 0) {
       noteReport.withCategoryPath += 1;
-    } else if (path.length > 0) {
+    } else if (pathResult.source === "legacy" && path.length > 0) {
       noteReport.withLegacyOnly += 1;
     } else {
       noteReport.withoutCategory += 1;
@@ -223,6 +264,9 @@ export function analyzeCategoryMigration({
   }
   if (treeReport.repeatedNodeReferences.length > 0) {
     issues.push("The category tree contains repeated or cyclic node references.");
+  }
+  if (noteReport.malformedCategoryPaths.length > 0) {
+    issues.push("Some notes have malformed category_path values.");
   }
   if (noteReport.orphanedPaths.length > 0) {
     issues.push("Some note category paths do not exist in the category tree.");
