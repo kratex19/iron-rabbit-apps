@@ -89,7 +89,7 @@ describe("legacy hierarchy migration audit", () => {
     const audit = buildLegacyHierarchyMigrationAudit({
       legacyTree: {},
       notes: [
-        { id: "empty", category_path: [] },
+        { id: "empty", category: "Home", subcategory: "Garden", category_path: [] },
         { id: "missing", category_path: ["Missing"] },
       ],
     });
@@ -100,6 +100,38 @@ describe("legacy hierarchy migration audit", () => {
       UNCATEGORIZED: 1,
       PATH_NOT_FOUND: 1,
     });
+  });
+
+  test.each([
+    ["null", null],
+    ["string", "Home"],
+    ["array with a non-string segment", ["Home", null]],
+    ["array with a blank segment", ["Home", "  "]],
+  ])("does not fall back to legacy fields for malformed category_path (%s)", (_label, categoryPath) => {
+    const audit = buildLegacyHierarchyMigrationAudit({
+      legacyTree: {
+        Home: {
+          id: "home",
+          children: {
+            Garden: { id: "garden", children: {} },
+          },
+        },
+      },
+      notes: [{
+        id: "malformed-modern",
+        category: "Home",
+        subcategory: "Garden",
+        category_path: categoryPath,
+      }],
+    });
+
+    expect(audit.results[0]).toMatchObject({
+      note_id: "malformed-modern",
+      path: [],
+      status: "MALFORMED_CATEGORY_PATH",
+    });
+    expect(audit.uncategorized_count).toBe(0);
+    expect(audit.unresolved_count).toBe(1);
   });
 
   test("flags duplicate legacy IDs instead of guessing which node owns a note", () => {
