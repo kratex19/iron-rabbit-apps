@@ -150,6 +150,7 @@ describe("HomeHierarchyIntegration", () => {
 
     expect(container.querySelector('[data-testid="home-hierarchy-node-level-pinned"]'))
       .not.toBeNull();
+    expect(onToggleAccordion).toHaveBeenCalledTimes(2);
     expect(onToggleAccordion).toHaveBeenCalledWith("main-pinned", true);
     expect(onToggleAccordion).toHaveBeenCalledWith("sub-pinned", true);
     expect(onPinnedNodeOpened).toHaveBeenCalledWith("level-pinned");
