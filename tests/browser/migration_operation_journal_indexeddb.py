@@ -143,8 +143,13 @@ async def main() -> None:
             ):
                 raise AssertionError("Cancellation lost an append-only event or the immutable snapshot.")
 
+            recovery = await page_a.evaluate(
+                "() => window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST__.runRecovery()"
+            )
+
             print(json.dumps({
                 "status": "passed",
+                "recovery": recovery,
                 "tabs": 2,
                 "successfulPreparations": len(successes),
                 "rejectedPreparations": len(failures),
