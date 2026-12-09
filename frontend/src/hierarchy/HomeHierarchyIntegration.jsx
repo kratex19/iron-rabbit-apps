@@ -29,6 +29,8 @@ export default function HomeHierarchyIntegration({
   onMoveNode = null,
   onCreateNode = null,
   onRenameNode = null,
+  pendingPinnedNodeId = null,
+  onPinnedNodeOpened = null,
 }) {
   const safeRenderData = renderData && typeof renderData === "object"
     ? renderData
@@ -57,6 +59,8 @@ export default function HomeHierarchyIntegration({
     onToggleNodePin,
     onTrashNode,
     onReportGlitch,
+    pendingPinnedNodeId,
+    onPinnedNodeOpened,
     onMoveNode: typeof onMoveNode === "function"
       ? (nodeId, newParentId, position) => onMoveNode(
         nodeId,
