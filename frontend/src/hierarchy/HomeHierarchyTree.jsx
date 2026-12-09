@@ -338,6 +338,8 @@ export default function HomeHierarchyTree({
   onMoveError = null,
   onCreateNode = null,
   onRenameNode = null,
+  pendingPinnedNodeId = null,
+  onPinnedNodeOpened = null,
 }) {
   const [accordionOverrides, setAccordionOverrides] = useState({});
   const [editorState, setEditorState] = useState(null);
