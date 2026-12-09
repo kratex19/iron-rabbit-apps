@@ -1,6 +1,7 @@
 import {
   getMigrationRecoveryCapabilityContext,
   inspectMigrationStartupGateInIndexedDb,
+  revalidateMigrationRecoveryCapabilityInTransaction,
   MIGRATION_OPERATION_ACTIVE_KEY,
   MIGRATION_OPERATION_EVENT_KEY_PREFIX,
   MIGRATION_OPERATION_KEY_PREFIX,
@@ -178,14 +179,18 @@ function makeRecoveryMetadata({ longJournal = false } = {}) {
   ];
 }
 
-function makeDatabase(initialEntries = []) {
+function makeDatabase(initialEntries = [], { allowReadWrite = false } = {}) {
   const records = new Map(initialEntries);
   const storeNames = ["notes", "settings", "hierarchy", "metadata"];
   const db = {
     objectStoreNames: { contains: name => storeNames.includes(name) },
     transaction: jest.fn((names, mode) => {
-      if (mode !== "readonly") throw new Error("Startup gate must use a read-only transaction.");
+      if (mode !== "readonly" && !(allowReadWrite && mode === "readwrite")) {
+        throw new Error("Unexpected transaction mode: " + mode);
+      }
       const transaction = {
+        mode,
+        objectStoreNames: { contains: name => storeNames.includes(name) },
         error: null,
         abort: jest.fn(() => transaction.onabort?.()),
         objectStore: name => {
@@ -302,5 +307,65 @@ describe("read-only migration startup gate", () => {
       state: STATES.RECOVERY_REQUIRED,
     });
     expect(getMigrationRecoveryCapabilityContext({})).toBeNull();
+  });
+
+  test("revalidates a gate-issued capability inside the caller's read/write transaction", async () => {
+    const entries = makeRecoveryMetadata();
+    const gateResult = await inspectMigrationStartupGateInIndexedDb({
+      db: makeDatabase(entries),
+    });
+    const db = makeDatabase(entries, { allowReadWrite: true });
+    const transaction = db.transaction(
+      ["notes", "settings", "hierarchy", "metadata"],
+      "readwrite"
+    );
+    const completed = new Promise(resolve => { transaction.oncomplete = resolve; });
+    const authorized = jest.fn();
+    const rejected = jest.fn();
+
+    revalidateMigrationRecoveryCapabilityInTransaction({
+      transaction,
+      capability: gateResult.capability,
+      onAuthorized: authorized,
+      onRejected: rejected,
+    });
+    await completed;
+
+    expect(authorized).toHaveBeenCalledTimes(1);
+    expect(authorized.mock.calls[0][0].transaction).toBe(transaction);
+    expect(authorized.mock.calls[0][0].operation.operation_id).toBe(OPERATION_ID);
+    expect(authorized.mock.calls[0][0].snapshot.snapshot_id).toBe(SNAPSHOT_ID);
+    expect(rejected).not.toHaveBeenCalled();
+  });
+
+  test("rejects a stale capability when the active pointer changes before the write transaction", async () => {
+    const entries = makeRecoveryMetadata();
+    const gateResult = await inspectMigrationStartupGateInIndexedDb({
+      db: makeDatabase(entries),
+    });
+    const changedEntries = entries.map(([key, value]) => {
+      if (key !== MIGRATION_OPERATION_ACTIVE_KEY) return [key, value];
+      return [key, { ...value, sequence: value.sequence + 1 }];
+    });
+    const db = makeDatabase(changedEntries, { allowReadWrite: true });
+    const transaction = db.transaction(
+      ["notes", "settings", "hierarchy", "metadata"],
+      "readwrite"
+    );
+    const aborted = new Promise(resolve => { transaction.onabort = resolve; });
+    const authorized = jest.fn();
+    const rejected = jest.fn();
+
+    revalidateMigrationRecoveryCapabilityInTransaction({
+      transaction,
+      capability: gateResult.capability,
+      onAuthorized: authorized,
+      onRejected: rejected,
+    });
+    await aborted;
+
+    expect(authorized).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledTimes(1);
+    expect(transaction.abort).toHaveBeenCalledTimes(1);
   });
 });
