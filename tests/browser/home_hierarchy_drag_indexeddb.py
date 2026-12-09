@@ -285,6 +285,13 @@ async def prepare_page(browser, base_url: str):
     await page.locator('[data-testid="home-hierarchy-node-main-b"]').wait_for(
         timeout=10000
     )
+    # The React hierarchy can render before the inline startup splash finishes
+    # its 1.4s delay and fade. Wait for the overlay to be removed so real mouse
+    # input reaches the drag handle rather than the fixed splash layer.
+    await page.locator("#ir-boot-splash").wait_for(
+        state="detached",
+        timeout=10000,
+    )
     return context, page
 
 
