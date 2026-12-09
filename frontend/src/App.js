@@ -14,7 +14,7 @@ import TermsPage from "./site/pages/TermsPage";
 import ContactPage from "./site/pages/ContactPage";
 import BlogPage from "./site/pages/BlogPage";
 import BlogPostPage from "./site/pages/BlogPostPage";
-import NotesApp from "./NotesApp";
+import MigrationGatedNotesApp from "./MigrationGatedNotesApp";
 import CommunityDashboard from "./admin/CommunityDashboard";
 import ContributorWall from "./community/ContributorWall";
 import RecoverLandingPage from "./community/RecoverLandingPage";
@@ -49,9 +49,9 @@ export default function App() {
       <GlobalFocusChip />
       <Routes>
         {/* Notes App — default landing */}
-        <Route path="/" element={<NotesApp />} />
+        <Route path="/" element={<MigrationGatedNotesApp />} />
         {/* Legacy alias so existing links keep working */}
-        <Route path="/apps/iron-rabbit-notes/launch" element={<NotesApp />} />
+        <Route path="/apps/iron-rabbit-notes/launch" element={<MigrationGatedNotesApp />} />
 
         {/* Development-only category migration audit; excluded from production builds */}
         {process.env.NODE_ENV === "development" && (
