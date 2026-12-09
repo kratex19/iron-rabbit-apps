@@ -30,7 +30,11 @@ describe("HierarchyNodeEditor", () => {
 
     const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
     await act(async () => {
-      input.value = "  Personal  ";
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value"
+      ).set;
+      setter.call(input, "  Personal  ");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
