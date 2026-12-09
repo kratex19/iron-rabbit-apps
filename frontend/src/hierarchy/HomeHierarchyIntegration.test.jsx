@@ -108,6 +108,53 @@ describe("HomeHierarchyIntegration", () => {
       .not.toBeNull();
   });
 
+  test("forwards pinned-node navigation into the permanent-ID tree", () => {
+    const onToggleAccordion = jest.fn();
+    const onPinnedNodeOpened = jest.fn();
+    const renderData = {
+      tree: [{
+        id: "main-pinned",
+        type: "M",
+        name: "Work",
+        depth: 0,
+        accordion_open: false,
+        notes: [],
+        children: [{
+          id: "sub-pinned",
+          type: "SC",
+          name: "Projects",
+          depth: 1,
+          accordion_open: false,
+          notes: [],
+          children: [{
+            id: "level-pinned",
+            type: "L",
+            name: "Current",
+            depth: 2,
+            notes: [],
+            children: [],
+          }],
+        }],
+      }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        pendingPinnedNodeId="level-pinned"
+        onPinnedNodeOpened={onPinnedNodeOpened}
+        onToggleAccordion={onToggleAccordion}
+      />
+    ));
+
+    expect(container.querySelector('[data-testid="home-hierarchy-node-level-pinned"]'))
+      .not.toBeNull();
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-pinned", true);
+    expect(onToggleAccordion).toHaveBeenCalledWith("sub-pinned", true);
+    expect(onPinnedNodeOpened).toHaveBeenCalledWith("level-pinned");
+  });
+
   test("forwards note actions and permanent-ID hierarchy actions unchanged", () => {
     const note = { id: "note-bridge", title: "Bridge note" };
     const callbacks = {
