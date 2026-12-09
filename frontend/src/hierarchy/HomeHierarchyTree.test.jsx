@@ -169,6 +169,37 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
   });
 
+  test("opens and scrolls to a pinned descendant by permanent ID", () => {
+    const onToggleAccordion = jest.fn();
+    const onPinnedNodeOpened = jest.fn();
+    const tree = makeTree().map(main => ({
+      ...main,
+      children: main.children.map(subcategory => ({
+        ...subcategory,
+        accordion_open: false,
+      })),
+    }));
+
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={tree}
+        pendingPinnedNodeId="level-1"
+        onPinnedNodeOpened={onPinnedNodeOpened}
+        onToggleAccordion={onToggleAccordion}
+      />
+    ));
+
+    expect(container.querySelector('[data-testid="home-hierarchy-node-level-1"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
+    expect(container.querySelector('[data-testid="hierarchy-row-sub-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
+    expect(onToggleAccordion).toHaveBeenCalledWith("sub-1", true);
+    expect(onPinnedNodeOpened).toHaveBeenCalledWith("level-1");
+  });
+
   test("keeps lower-level descendants visible without an accordion toggle", () => {
     const tree = [{
       id: "level-root",
