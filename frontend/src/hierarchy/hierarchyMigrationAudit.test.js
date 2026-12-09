@@ -207,4 +207,26 @@ describe("legacy hierarchy migration audit", () => {
     expect(audit.status_counts.MATCHED).toBe(1);
     expect(audit.status_counts.PATH_NOT_FOUND).toBe(1);
   });
+
+  test("reports cyclic node references without recursing indefinitely", () => {
+    const loopNode = { id: "loop-id", children: {} };
+    loopNode.children.Back = loopNode;
+
+    const audit = buildLegacyHierarchyMigrationAudit({
+      legacyTree: { Loop: loopNode },
+      notes: [
+        { id: "valid-parent", category_path: ["Loop"] },
+        { id: "cyclic-path", category_path: ["Loop", "Back"] },
+      ],
+    });
+
+    expect(audit.results.map(result => result.status)).toEqual([
+      "MATCHED",
+      "CYCLIC_NODE_REFERENCE",
+    ]);
+    expect(audit.matched_count).toBe(1);
+    expect(audit.unresolved_count).toBe(1);
+    expect(loopNode.children.Back).toBe(loopNode);
+  });
+
 });
