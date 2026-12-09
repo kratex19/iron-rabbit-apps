@@ -76,6 +76,7 @@ import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNo
 import { continueCategoryWarning } from "./notes/categoryDeletionConfirmation";
 import { routeCategoryDeleteToChoice } from "./notes/categoryDeletionRouting";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
+import PinnedHierarchyShortcut from "./hierarchy/PinnedHierarchyShortcut";
 import CategoryGroup from "./notes/CategoryGroup";
 import { useSavedHierarchyRenderData } from "./hierarchy/useSavedHierarchyRenderData";
 import { buildHomeHierarchyRenderData } from "./hierarchy/homeHierarchyRenderAdapter";
@@ -427,6 +428,10 @@ export default function NotesApp() {
   const [pinnedSubsSectionOpen, setPinnedSubsSectionOpen] = useState(() => {
     try { return localStorage.getItem("ir_pinned_subs_open") === "1"; } catch { return false; }
   });
+  const [pendingPinnedHierarchyNodeId, setPendingPinnedHierarchyNodeId] = useState(null);
+  const clearPendingPinnedHierarchyNode = useCallback(() => {
+    setPendingPinnedHierarchyNodeId(null);
+  }, []);
   const togglePinnedTilesSection = () => {
     setPinnedTilesSectionOpen((v) => {
       const next = !v;
@@ -448,6 +453,12 @@ export default function NotesApp() {
       return next;
     });
   };
+  const handleOpenSavedHierarchyPin = useCallback((nodeId) => {
+    if (typeof nodeId !== "string" || !nodeId) return;
+    setPendingPinnedHierarchyNodeId(nodeId);
+    setPinnedSubsSectionOpen(true);
+    try { localStorage.setItem("ir_pinned_subs_open", "1"); } catch { /* ignore */ }
+  }, []);
 
   // Q8: Tile Pack accordion — Grid view only. Setting lives at
   // `settings.pack_accordion_mode`: "off" | "open" | "closed". Off keeps the
@@ -2104,6 +2115,16 @@ export default function NotesApp() {
   // in their original hierarchy; the Green "Pinned N subcategories" rail
   // displays shortcuts to them. Path is stored as an array of strings;
   // comparisons use a joined key.
+  const handleUnpinSavedHierarchyNode = async (nodeId) => {
+    try {
+      await savedHierarchyRenderData.setPinned(nodeId, false);
+      toast.success("Hierarchy item unpinned.");
+    } catch (error) {
+      toast.error(error?.message || "Could not unpin hierarchy item.");
+      await savedHierarchyRenderData.reload();
+    }
+  };
+
   const handleTogglePinSubcategory = async (path) => {
     try {
       const arr = Array.isArray(path) ? path : [];
@@ -2646,15 +2667,20 @@ export default function NotesApp() {
     );
   };
 
-  const renderPinnedSubcategoriesRail = () => {
+  const renderPinnedSubcategoriesRail = (includePermanentHierarchy = false) => {
     const GREEN_ACCENT = "linear-gradient(135deg, #10b981 0%, #14b8a6 100%)";
-    const isEmpty = pinnedSubcategoryBuckets.length === 0;
+    const hierarchyShortcuts = includePermanentHierarchy
+      ? savedHierarchyRenderData.pinnedShortcuts
+      : [];
+    const isEmpty = pinnedSubcategoryBuckets.length === 0 && hierarchyShortcuts.length === 0;
     return (
       <div className="mb-4" data-testid="pinned-subcategories-rail">
         <CategoryHeader
           title="Pinned"
-          count={pinnedSubcategoryCount}
-          countNoun={{ singular: "subcategory", plural: "subcategories" }}
+          count={pinnedSubcategoryCount + hierarchyShortcuts.length}
+          countNoun={includePermanentHierarchy
+            ? { singular: "item", plural: "items" }
+            : { singular: "subcategory", plural: "subcategories" }}
           accent={GREEN_ACCENT}
           pinned
           isDark={isDark}
@@ -2676,7 +2702,7 @@ export default function NotesApp() {
                 whole subcategory up here.
               </div>
             )}
-            {!isEmpty && pinnedSubcategoryBuckets.map(({ path, notes: bucketNotes }) => {
+            {pinnedSubcategoryBuckets.map(({ path, notes: bucketNotes }) => {
               const key = categoryPathKey(path);
               const label = formatPinnedSubLabel(path);
               return (
@@ -2692,6 +2718,25 @@ export default function NotesApp() {
                 />
               );
             })}
+            {hierarchyShortcuts.length > 0 && (
+              <div
+                className={`mt-2 border-t pt-2 ${isDark ? "border-white/10" : "border-gray-200"}`}
+                data-testid="pinned-permanent-hierarchy"
+              >
+                <div className={`px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide ${isDark ? "text-slate-400" : "text-gray-500"}`}>
+                  Permanent hierarchy
+                </div>
+                {hierarchyShortcuts.map(shortcut => (
+                  <PinnedHierarchyShortcut
+                    key={shortcut.nodeId}
+                    shortcut={shortcut}
+                    isDark={isDark}
+                    onOpen={handleOpenSavedHierarchyPin}
+                    onUnpin={handleUnpinSavedHierarchyNode}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </AccordionBody>
       </div>
@@ -3041,7 +3086,7 @@ export default function NotesApp() {
       return (
         <div data-testid="notes-grouped-permanent-hierarchy">
           {renderPinnedCategoriesHeader("pinned-categories-rail")}
-          {renderPinnedSubcategoriesRail()}
+          {renderPinnedSubcategoriesRail(true)}
           <HomeHierarchyIntegration
             renderData={homeHierarchyRenderData}
             isDark={isDark}
@@ -3053,6 +3098,8 @@ export default function NotesApp() {
             onToggleNodePin={handleSavedHierarchyPin}
             onTrashNode={handleSavedHierarchyTrash}
             onReportGlitch={handleReportHierarchyGlitch}
+            pendingPinnedNodeId={pendingPinnedHierarchyNodeId}
+            onPinnedNodeOpened={clearPendingPinnedHierarchyNode}
             uncategorizedOpen={uncategorizedOpen}
             onToggleUncategorized={toggleUncategorized}
             noteItemProps={{
