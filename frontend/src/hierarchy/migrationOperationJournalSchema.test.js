@@ -1,3 +1,4 @@
+import { buildMigrationExpectedStateManifest } from "./migrationExpectedStateSchema";
 import {
   MIGRATION_OPERATION_EVENT_SCHEMA,
   MIGRATION_OPERATION_EVENT_VERSION,
@@ -11,6 +12,16 @@ import {
 
 const time1 = "2026-12-08T20:00:00.000Z";
 const time2 = "2026-12-08T20:01:00.000Z";
+
+function expectedState(revision = 0) {
+  return buildMigrationExpectedStateManifest({
+    notes: [],
+    settings: { present: false },
+    hierarchy: { present: false },
+    revision,
+    capturedAt: time1,
+  });
+}
 
 function operation(overrides = {}) {
   return {
@@ -51,6 +62,13 @@ function event(overrides = {}) {
 }
 
 function transition(current, nextState, overrides = {}) {
+  const isProgress = current.state === S.WRITING && nextState === S.WRITING;
+  let nextExpectedState = current.expected_state;
+  if (current.state === S.PREPARED && nextState === S.WRITING) {
+    nextExpectedState = expectedState(0);
+  } else if (isProgress) {
+    nextExpectedState = expectedState(current.expected_state.revision + 1);
+  }
   const next = operation({
     ...current,
     state: nextState,
@@ -61,6 +79,7 @@ function transition(current, nextState, overrides = {}) {
     writes_started: [
       S.WRITING, S.RECOVERY_REQUIRED, S.COMMITTED, S.ROLLED_BACK, S.CONFLICT,
     ].includes(nextState),
+    expected_state: nextExpectedState,
     sequence: current.sequence + 1,
     ...overrides,
   });
@@ -68,7 +87,7 @@ function transition(current, nextState, overrides = {}) {
     sequence: next.sequence,
     from_state: current.state,
     to_state: nextState,
-    event_type: "STATE_" + nextState,
+    event_type: isProgress ? "MIGRATION_PROGRESS" : "STATE_" + nextState,
     occurred_at: next.updated_at,
     owner_id: next.owner_id,
   });
@@ -173,6 +192,26 @@ describe("migration operation journal schema", () => {
     });
   });
 
+  test("accepts WRITING progress only when the complete expected-state revision advances once", () => {
+    const current = operation({
+      state: S.WRITING,
+      writes_started: true,
+      sequence: 2,
+      updated_at: time2,
+      expected_state: expectedState(0),
+    });
+    const { next, nextEvent } = transition(current, S.WRITING, {
+      updated_at: "2026-12-08T20:02:00.000Z",
+    });
+    expect(next.expected_state.revision).toBe(1);
+    expect(validateMigrationOperationTransition(current, next, nextEvent)).toEqual({ valid: true, errors: [] });
+
+    const badRevision = { ...next, expected_state: expectedState(2) };
+    expect(validateMigrationOperationTransition(current, badRevision, nextEvent).valid).toBe(false);
+    const badEvent = { ...nextEvent, event_type: "STATE_WRITING" };
+    expect(validateMigrationOperationTransition(current, next, badEvent).valid).toBe(false);
+  });
+
   test.each([
     [S.COMMITTED, { writes_started: true }],
     [S.RECOVERY_REQUIRED, { writes_started: true }],
@@ -183,6 +222,7 @@ describe("migration operation journal schema", () => {
       writes_started: true,
       sequence: 2,
       updated_at: time2,
+      expected_state: expectedState(0),
     });
     const { next, nextEvent } = transition(current, state, {
       updated_at: "2026-12-08T20:02:00.000Z",
@@ -200,6 +240,7 @@ describe("migration operation journal schema", () => {
       writes_started: true,
       sequence: 3,
       updated_at: "2026-12-08T20:02:00.000Z",
+      expected_state: expectedState(1),
     });
     const { next, nextEvent } = transition(current, state, {
       updated_at: "2026-12-08T20:03:00.000Z",
