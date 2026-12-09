@@ -10,12 +10,25 @@ import { HIERARCHY_TYPES } from "./hierarchyModel";
 const ALLOWED_TYPES = new Set(Object.values(HIERARCHY_TYPES));
 
 function getNoteCategoryPath(note) {
-  if (Array.isArray(note?.category_path)) return note.category_path;
-
-  // An explicitly present but malformed modern path must remain unresolved;
-  // do not hide corruption by silently falling back to legacy fields.
+  // Match the migration audits: an explicitly present modern path is
+  // authoritative, must contain only nonblank string segments, and is
+  // normalized by trimming. Never fall back when that property is present.
   if (note && Object.prototype.hasOwnProperty.call(note, "category_path")) {
-    return [];
+    const modernPath = note.category_path;
+    if (!Array.isArray(modernPath)) return [];
+
+    const path = [];
+    for (let index = 0; index < modernPath.length; index += 1) {
+      if (
+        !Object.prototype.hasOwnProperty.call(modernPath, index) ||
+        typeof modernPath[index] !== "string" ||
+        !modernPath[index].trim()
+      ) {
+        return [];
+      }
+      path.push(modernPath[index].trim());
+    }
+    return path;
   }
 
   return [note?.category, note?.subcategory]
