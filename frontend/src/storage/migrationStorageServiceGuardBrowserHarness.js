@@ -94,6 +94,67 @@ async function expectBlocked(label, operation) {
   return { code: caught.code, outcome: caught.outcome };
 }
 
+function installIndexedDbGateDiagnostics() {
+  // Test-only instrumentation: observe whether the startup-gate call reaches
+  // IndexedDB, and whether its read transaction completes or aborts. The
+  // wrappers preserve the native arguments, return values, and event behavior.
+  const databasePrototype = window.IDBDatabase?.prototype;
+  const factoryPrototype = window.IDBFactory?.prototype;
+  if (!databasePrototype || !factoryPrototype) {
+    console.warn("[storage-guard][idb] Native IndexedDB prototypes are unavailable.");
+    return;
+  }
+
+  const originalTransaction = databasePrototype.transaction;
+  if (!databasePrototype.__irGuardTransactionDiagnostic) {
+    Object.defineProperty(databasePrototype, "__irGuardTransactionDiagnostic", { value: true });
+    databasePrototype.transaction = function (...args) {
+      const names = Array.isArray(args[0]) ? args[0].join(",") : String(args[0]);
+      const mode = args[1] || "readonly";
+      console.log("[storage-guard][idb] TRANSACTION START", names, mode);
+      const transaction = originalTransaction.apply(this, args);
+      transaction.addEventListener("complete", () =>
+        console.log("[storage-guard][idb] TRANSACTION COMPLETE", names, mode)
+      );
+      transaction.addEventListener("abort", () =>
+        console.error("[storage-guard][idb] TRANSACTION ABORT", names, mode, transaction.error?.message)
+      );
+      transaction.addEventListener("error", event =>
+        console.error("[storage-guard][idb] TRANSACTION ERROR", names, mode, event.target?.error?.message)
+      );
+      return transaction;
+    };
+  }
+
+  const originalOpen = factoryPrototype.open;
+  if (!factoryPrototype.__irGuardOpenDiagnostic) {
+    Object.defineProperty(factoryPrototype, "__irGuardOpenDiagnostic", { value: true });
+    factoryPrototype.open = function (...args) {
+      console.log("[storage-guard][idb] OPEN START", args[0], args[1] ?? "default-version");
+      const request = originalOpen.apply(this, args);
+      request.addEventListener("success", () =>
+        console.log("[storage-guard][idb] OPEN SUCCESS", args[0], request.result?.name)
+      );
+      request.addEventListener("error", () =>
+        console.error("[storage-guard][idb] OPEN ERROR", args[0], request.error?.message)
+      );
+      request.addEventListener("blocked", () =>
+        console.error("[storage-guard][idb] OPEN BLOCKED", args[0])
+      );
+      return request;
+    };
+  }
+
+  const originalClose = databasePrototype.close;
+  if (!databasePrototype.__irGuardCloseDiagnostic) {
+    Object.defineProperty(databasePrototype, "__irGuardCloseDiagnostic", { value: true });
+    databasePrototype.close = function (...args) {
+      console.log("[storage-guard][idb] CONNECTION CLOSE", this.name);
+      return originalClose.apply(this, args);
+    };
+  }
+}
+
 export async function runStorageServiceGuardIntegration() {
   const initialGate = await guardStep("inspect fresh startup gate", () => StorageService.inspectMigrationStartupGate());
   assert(
@@ -170,6 +231,7 @@ export async function runStorageServiceGuardIntegration() {
   }));
   assert(prepared.status === "PREPARED", "The real journal must be durably prepared.");
 
+  installIndexedDbGateDiagnostics();
   const activeGate = await guardStep("inspect PREPARED startup gate", () => StorageService.inspectMigrationStartupGate());
   assert(
     activeGate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.PREPARED_REQUIRES_CANCELLATION,
