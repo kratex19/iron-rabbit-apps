@@ -186,6 +186,21 @@ export async function runStorageServiceGuardIntegration() {
     },
   };
 
+  // Narrow the guard failure before exercising the destructive API: verify
+  // the hierarchy mutation queue still drains and that the PREPARED gate can
+  // be inspected repeatedly immediately before clearAllData enters its queue.
+  await guardStep("verify hierarchy mutation queue before destructive guard", () =>
+    StorageService.saveHierarchyData(hierarchy)
+  );
+  const immediateGate = await guardStep(
+    "reinspect PREPARED startup gate immediately before clear",
+    () => StorageService.inspectMigrationStartupGate()
+  );
+  assert(
+    immediateGate.outcome === MIGRATION_STARTUP_GATE_OUTCOMES.PREPARED_REQUIRES_CANCELLATION,
+    "The repeated startup gate inspection must continue blocking destructive operations."
+  );
+
   const clearResult = await expectBlocked(
     "StorageService.clearAllData",
     () => guardStep("StorageService.clearAllData", () => StorageService.clearAllData())
