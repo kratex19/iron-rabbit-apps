@@ -133,12 +133,14 @@ export default function HierarchyRow({
   const canTrash = typeof onTrash === "function";
   const canReportGlitch = typeof onReportGlitch === "function";
   const canTogglePin = typeof onTogglePin === "function";
+  const canCreateChild = typeof onCreateChild === "function";
+  const canRename = typeof onRename === "function";
   const TrashIcon = LucideIcons.Trash2 || LucideIcons.Trash;
   const BugIcon = LucideIcons.Bug;
   const PlusIcon = LucideIcons.Plus;
   const PencilIcon = LucideIcons.Pencil;
   const PinIcon = LucideIcons.Pin || LucideIcons.Star;
-  const hasActions = canTrash || canReportGlitch || canTogglePin;
+  const hasActions = canTrash || canReportGlitch || canTogglePin || canCreateChild || canRename;
   const hasDragHandle = !!dragHandleProps;
   const rowClassName = (hasActions || hasDragHandle) ? className.replace("w-full", "min-w-0 flex-1") : className;
   const actionButtonClass = `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`;
