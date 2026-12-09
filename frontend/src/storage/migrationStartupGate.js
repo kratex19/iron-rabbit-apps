@@ -172,6 +172,194 @@ export function getMigrationRecoveryCapabilityContext(capability) {
   return RECOVERY_CAPABILITIES.get(capability) || null;
 }
 
+/**
+ * Revalidate a gate-issued recovery capability inside the caller's native
+ * read/write transaction. The caller must include notes, settings, hierarchy,
+ * and metadata in that transaction. onAuthorized runs synchronously while the
+ * transaction is active, so recovery writes can be queued in that same atomic
+ * transaction. Promise-returning callbacks are rejected.
+ *
+ * This is an internal transaction boundary, not a general-purpose write API.
+ */
+export function revalidateMigrationRecoveryCapabilityInTransaction({
+  transaction,
+  capability,
+  onAuthorized,
+  onRejected = () => {},
+}) {
+  const reject = error => {
+    try { onRejected(error); } catch { /* preserve fail-closed transaction abort */ }
+    try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+  };
+
+  const capabilityContext = RECOVERY_CAPABILITIES.get(capability);
+  if (!capabilityContext) {
+    reject(new Error("A valid gate-issued migration recovery capability is required."));
+    return;
+  }
+  if (!transaction || transaction.mode !== "readwrite" ||
+      !transaction.objectStoreNames ||
+      !REQUIRED_STORES.every(name => transaction.objectStoreNames.contains(name)) ||
+      typeof onAuthorized !== "function" || typeof onRejected !== "function") {
+    reject(new Error("Recovery requires a read/write transaction covering all protected stores and callbacks."));
+    return;
+  }
+
+  let settled = false;
+  let pointerReady = false;
+  let cursorReady = false;
+  let snapshotReady = false;
+  let pointer;
+  let snapshot;
+  let activeOperation = null;
+  const operations = new Map();
+  const events = new Map();
+
+  const fail = message => {
+    if (settled) return;
+    settled = true;
+    reject(new Error(message));
+  };
+
+  const finish = () => {
+    if (settled || !pointerReady || !cursorReady ||
+        (activeOperation && !snapshotReady)) return;
+
+    for (const [eventOperationId] of events) {
+      if (!operations.has(eventOperationId)) {
+        fail("A migration event exists without its operation record.");
+        return;
+      }
+    }
+    for (const [id, operation] of operations) {
+      const validation = validateMigrationOperationRecord(operation);
+      if (!validation.valid) {
+        fail("Migration operation " + id + " is invalid: " + validation.errors.join("; "));
+        return;
+      }
+      const chain = validateEventChain(operation, events.get(id) || []);
+      if (!chain.valid) {
+        fail("Migration operation " + id + " has an invalid event chain: " + chain.errors.join("; "));
+        return;
+      }
+    }
+
+    if (!isPlainObject(pointer) || !isNonEmptyString(pointer.operation_id)) {
+      fail("The active migration pointer is missing or malformed.");
+      return;
+    }
+    activeOperation = operations.get(pointer.operation_id) || null;
+    if (!activeOperation) {
+      fail("The active migration pointer does not reference an operation.");
+      return;
+    }
+    if (!validatePointer(pointer, activeOperation)) {
+      fail("The active migration pointer does not match the operation record.");
+      return;
+    }
+    if (activeOperation.operation_id !== capabilityContext.operation_id ||
+        activeOperation.sequence !== capabilityContext.sequence ||
+        activeOperation.snapshot_id !== capabilityContext.snapshot_id ||
+        activeOperation.state !== capabilityContext.state ||
+        ![STATES.WRITING, STATES.RECOVERY_REQUIRED].includes(activeOperation.state)) {
+      fail("The recovery capability is stale or does not match the active operation.");
+      return;
+    }
+    for (const [id, operation] of operations) {
+      if (id !== activeOperation.operation_id &&
+          !MIGRATION_OPERATION_TERMINAL_STATES.includes(operation.state)) {
+        fail("Another nonterminal migration operation exists.");
+        return;
+      }
+    }
+    const snapshotValidation = validateSnapshot(snapshot, activeOperation);
+    if (!snapshotValidation.valid) {
+      fail("The active migration snapshot is invalid: " + snapshotValidation.errors.join("; "));
+      return;
+    }
+
+    settled = true;
+    try {
+      const callbackResult = onAuthorized({
+        transaction,
+        operation: activeOperation,
+        snapshot,
+      });
+      if (callbackResult && typeof callbackResult.then === "function") {
+        throw new Error("The authorized recovery callback must be synchronous.");
+      }
+    } catch (error) {
+      reject(error);
+    }
+  };
+
+  try {
+    const metadata = transaction.objectStore("metadata");
+    const pointerRequest = metadata.get(MIGRATION_OPERATION_ACTIVE_KEY);
+    const cursorRequest = metadata.openCursor();
+
+    pointerRequest.onsuccess = () => {
+      pointer = pointerRequest.result;
+      pointerReady = true;
+      finish();
+    };
+    pointerRequest.onerror = () => fail("Unable to re-read the active migration pointer.");
+
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) {
+        cursorReady = true;
+        const activeId = pointer?.operation_id;
+        activeOperation = operations.get(activeId) || null;
+        if (!activeOperation) {
+          snapshotReady = true;
+          finish();
+          return;
+        }
+        const snapshotRequest = metadata.get(activeOperation.snapshot_storage_key);
+        snapshotRequest.onsuccess = () => {
+          snapshot = snapshotRequest.result;
+          snapshotReady = true;
+          finish();
+        };
+        snapshotRequest.onerror = () => fail("Unable to re-read the migration snapshot.");
+        finish();
+        return;
+      }
+
+      const key = cursor.primaryKey;
+      if (typeof key === "string" &&
+          key.startsWith(MIGRATION_OPERATION_KEY_PREFIX) &&
+          key !== MIGRATION_OPERATION_ACTIVE_KEY) {
+        const operation = cursor.value;
+        if (!isPlainObject(operation) || !isNonEmptyString(operation.operation_id) ||
+            key !== operationKey(operation.operation_id) ||
+            operations.has(operation.operation_id)) {
+          fail("A malformed or duplicate migration operation record was found.");
+          return;
+        }
+        operations.set(operation.operation_id, operation);
+      } else if (typeof key === "string" &&
+          key.startsWith(MIGRATION_OPERATION_EVENT_KEY_PREFIX)) {
+        const event = cursor.value;
+        if (!isPlainObject(event) || !isNonEmptyString(event.operation_id) ||
+            !Number.isInteger(event.sequence) ||
+            key !== eventKey(event.operation_id, event.sequence)) {
+          fail("A malformed migration operation event key was found.");
+          return;
+        }
+        const list = events.get(event.operation_id) || [];
+        list.push(event);
+        events.set(event.operation_id, list);
+      }
+      cursor.continue();
+    };
+    cursorRequest.onerror = () => fail("Unable to re-read the migration journal.");
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
 function inspectMetadata(db) {
   return new Promise(resolve => {
     let transaction;
