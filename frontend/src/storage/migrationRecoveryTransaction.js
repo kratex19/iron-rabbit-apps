@@ -26,8 +26,6 @@ import {
 } from "./migrationStartupGate";
 
 const REQUIRED_STORES = ["notes", "settings", "hierarchy", "metadata"];
-const ACTIVE_POINTER_SCHEMA = "iron-rabbit-migration-operation-active";
-const ACTIVE_POINTER_VERSION = 1;
 
 function recoveryError(message, code, cause) {
   const error = new Error(message);
@@ -221,14 +219,10 @@ export function rollbackMigrationOperationInIndexedDb({
                   }
                   metadata.add(event, eventKey(operation.operation_id, nextSequence));
                   metadata.put(next, operationKey(operation.operation_id));
-                  metadata.put({
-                    schema: ACTIVE_POINTER_SCHEMA,
-                    version: ACTIVE_POINTER_VERSION,
-                    operation_id: operation.operation_id,
-                    operation_storage_key: operationKey(operation.operation_id),
-                    sequence: nextSequence,
-                    updated_at: timestamp,
-                  }, MIGRATION_OPERATION_ACTIVE_KEY);
+                  // CONFLICT is terminal, so remove the active pointer. The
+                  // durable terminal operation record still keeps startup
+                  // gated until the conflict is explicitly resolved.
+                  metadata.delete(MIGRATION_OPERATION_ACTIVE_KEY);
                   result = {
                     status: STATES.CONFLICT,
                     operation_id: operation.operation_id,
