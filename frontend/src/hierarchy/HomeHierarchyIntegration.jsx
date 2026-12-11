@@ -31,10 +31,20 @@ export default function HomeHierarchyIntegration({
   onRenameNode = null,
   pendingPinnedNodeId = null,
   onPinnedNodeOpened = null,
+  loadError = null,
+  onRetry = null,
 }) {
   const safeRenderData = renderData && typeof renderData === "object"
     ? renderData
     : EMPTY_RENDER_DATA;
+
+  const loadErrorMessage = loadError instanceof Error
+    ? loadError.message
+    : typeof loadError === "string"
+      ? loadError
+      : loadError
+        ? String(loadError)
+        : "";
 
   // NotesApp supplies the complete saved hierarchy record. The storage
   // move API compares the hierarchy portion as a serialized snapshot, so
@@ -47,7 +57,7 @@ export default function HomeHierarchyIntegration({
       ? JSON.stringify(hierarchySnapshot.hierarchy)
       : hierarchySnapshot;
 
-  return React.createElement(HomeHierarchyTree, {
+  const hierarchyTree = React.createElement(HomeHierarchyTree, {
     tree: safeRenderData.tree,
     unresolvedNotes: safeRenderData.unresolved_notes,
     uncategorizedNotes: safeRenderData.uncategorized_notes,
@@ -80,4 +90,31 @@ export default function HomeHierarchyIntegration({
       )
       : null,
   });
+
+  return React.createElement(
+    React.Fragment,
+    null,
+    loadErrorMessage
+      ? React.createElement(
+        "div",
+        {
+          role: "alert",
+          "data-testid": "home-hierarchy-load-error",
+        },
+        React.createElement("span", null, loadErrorMessage),
+        React.createElement(
+          "button",
+          {
+            type: "button",
+            "data-testid": "home-hierarchy-retry",
+            onClick: () => {
+              if (typeof onRetry === "function") onRetry();
+            },
+          },
+          "Retry"
+        )
+      )
+      : null,
+    hierarchyTree
+  );
 }
