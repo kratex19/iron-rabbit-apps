@@ -41,6 +41,7 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const mountedRef = useRef(false);
+  const hasLoadedRef = useRef(false);
   const requestIdRef = useRef(0);
 
   const reload = useCallback(async () => {
@@ -58,13 +59,16 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
       setRenderTree(result.renderTree);
       setTrash(result.trash);
       setNoteAssociations(result.noteAssociations ?? null);
+      hasLoadedRef.current = true;
     } catch (err) {
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
 
-      setHierarchyData(null);
-      setRenderTree([]);
-      setTrash([]);
-      setNoteAssociations(null);
+      if (!hasLoadedRef.current) {
+        setHierarchyData(null);
+        setRenderTree([]);
+        setTrash([]);
+        setNoteAssociations(null);
+      }
       setError(err?.message || String(err));
     } finally {
       if (mountedRef.current && requestId === requestIdRef.current) {
