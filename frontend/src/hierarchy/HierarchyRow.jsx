@@ -48,6 +48,38 @@ export function getHierarchyTypeStyle(type) {
   return TYPE_STYLES[type] || null;
 }
 
+const LEVEL_STYLES = Object.freeze([
+  {
+    color: "text-red-300",
+    background: "bg-red-500/15",
+    border: "border-red-400/50",
+  },
+  {
+    color: "text-blue-300",
+    background: "bg-blue-500/15",
+    border: "border-blue-400/50",
+  },
+  {
+    color: "text-emerald-300",
+    background: "bg-emerald-500/15",
+    border: "border-emerald-400/50",
+  },
+  {
+    color: "text-yellow-300",
+    background: "bg-yellow-500/15",
+    border: "border-yellow-400/50",
+  },
+]);
+
+function getNodeTypeStyle(node) {
+  if (node.type !== "L") return TYPE_STYLES[node.type] || null;
+
+  const match = typeof node.label === "string" ? node.label.match(/^L([1-9]\\d*)$/) : null;
+  if (!match) return TYPE_STYLES.L;
+
+  return LEVEL_STYLES[(Number(match[1]) - 1) % LEVEL_STYLES.length];
+}
+
 const TYPE_DEFAULT_ICONS = Object.freeze({
   M: "folder",
   SC: "folder-open",
@@ -85,7 +117,7 @@ export default function HierarchyRow({
 }) {
   if (!node || !TYPE_STYLES[node.type]) return null;
 
-  const typeStyle = TYPE_STYLES[node.type];
+  const typeStyle = getNodeTypeStyle(node);
   const ItemIcon = resolveLucideIcon(node.icon) || resolveLucideIcon(TYPE_DEFAULT_ICONS[node.type]);
   const isAccordion = node.type === "M" || node.type === "SC";
   const canToggle = isAccordion && typeof onToggle === "function";
