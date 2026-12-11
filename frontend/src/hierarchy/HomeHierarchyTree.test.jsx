@@ -759,7 +759,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       typeSelect.dispatchEvent(new Event("change", { bubbles: true }));
       inputSetter.call(input, "Inserted Subcategory");
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      container.querySelector('[data-testid="hierarchy-create-editor-level-1]')
+      container.querySelector('[data-testid="hierarchy-create-editor-level-1"]')
         ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await Promise.resolve();
     });
