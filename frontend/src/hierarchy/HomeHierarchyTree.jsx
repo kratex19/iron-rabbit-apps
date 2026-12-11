@@ -83,6 +83,8 @@ function SortableHomeHierarchyNode({
   onMoveError,
   editorState,
   setEditorState,
+  insertionAnimationNodeId,
+  setInsertionAnimationNodeId,
   onCreateNode,
   onRenameNode,
 }) {
@@ -129,7 +131,13 @@ function SortableHomeHierarchyNode({
     onTrash: onTrashNode,
     onReportGlitch,
     onCreateChild: typeof onCreateNode === "function"
-      ? (parentId, parentType) => setEditorState({ mode: "create", parentId, parentType })
+      ? (parentId, parentType) => {
+          setEditorState({ mode: "create", parentId, parentType });
+          if (parentType === "M" || parentType === "SC") {
+            setAccordionOverrides(current => ({ ...current, [parentId]: true }));
+            onToggleAccordion?.(parentId, true);
+          }
+        }
       : null,
     onRename: typeof onRenameNode === "function"
       ? selectedNode => setEditorState({ mode: "rename", node: selectedNode })
@@ -157,6 +165,7 @@ function SortableHomeHierarchyNode({
           note,
           isDark,
         })),
+        nodeEditor,
         React.createElement(HierarchySortableList, {
           parentId: node.id,
           nodes: children,
@@ -175,6 +184,8 @@ function SortableHomeHierarchyNode({
             onMoveError,
             editorState,
             setEditorState,
+            insertionAnimationNodeId,
+            setInsertionAnimationNodeId,
             onCreateNode,
             onRenameNode,
           }),
@@ -200,7 +211,10 @@ function SortableHomeHierarchyNode({
           if (isRenamingHere) {
             await onRenameNode(payload);
           } else {
-            await onCreateNode(payload);
+            const result = await onCreateNode(payload);
+            if (payload.type === "SC" && typeof result?.nodeId === "string") {
+              setInsertionAnimationNodeId(result.nodeId);
+            }
           }
           setEditorState(null);
         },
@@ -224,9 +238,19 @@ function SortableHomeHierarchyNode({
         zIndex: isDragging ? 20 : "auto",
       },
     },
-    row,
-    nodeEditor,
-    contents
+    React.createElement(
+      "div",
+      {
+        className: insertionAnimationNodeId === node.id
+          ? "ir-hierarchy-insertion-enter"
+          : undefined,
+        "data-testid": insertionAnimationNodeId === node.id
+          ? `hierarchy-insertion-animation-${node.id}`
+          : undefined,
+      },
+      row,
+      contents
+    )
   );
 }
 
@@ -343,6 +367,7 @@ export default function HomeHierarchyTree({
 }) {
   const [accordionOverrides, setAccordionOverrides] = useState({});
   const [editorState, setEditorState] = useState(null);
+  const [insertionAnimationNodeId, setInsertionAnimationNodeId] = useState(null);
   const [moveError, setMoveError] = useState("");
   const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
 
@@ -371,6 +396,12 @@ export default function HomeHierarchyTree({
   useEffect(() => {
     setAccordionOverrides({});
   }, [tree]);
+
+  useEffect(() => {
+    if (!insertionAnimationNodeId) return undefined;
+    const timeoutId = setTimeout(() => setInsertionAnimationNodeId(null), 700);
+    return () => clearTimeout(timeoutId);
+  }, [insertionAnimationNodeId]);
 
   useEffect(() => {
     if (!pendingPinnedNodeId || !Array.isArray(tree)) return;
@@ -462,6 +493,8 @@ export default function HomeHierarchyTree({
     onMoveError,
     editorState,
     setEditorState,
+    insertionAnimationNodeId,
+    setInsertionAnimationNodeId,
     onCreateNode,
     onRenameNode,
   });
