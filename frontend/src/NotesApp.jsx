@@ -3091,6 +3091,8 @@ export default function NotesApp() {
             renderData={homeHierarchyRenderData}
             isDark={isDark}
             hierarchySnapshot={savedHierarchyRenderData.hierarchyData}
+            loadError={savedHierarchyRenderData.error}
+            onRetry={savedHierarchyRenderData.reload}
             onMoveNode={savedHierarchyRenderData.moveNode}
             onCreateNode={savedHierarchyRenderData.createNode}
             onRenameNode={savedHierarchyRenderData.renameNode}
