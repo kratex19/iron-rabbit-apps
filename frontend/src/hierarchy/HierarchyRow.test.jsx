@@ -20,7 +20,12 @@ describe("isolated hierarchy row", () => {
   test.each([
     ["main", "M", "M", "folder", "text-red-300"],
     ["subcategory", "SC", "SC", "palette", "text-blue-300"],
-    ["level", "L", "L3", "layers", "text-emerald-300"],
+    ["level-1", "L", "L1", "layers", "text-red-300"],
+    ["level-2", "L", "L2", "layers", "text-blue-300"],
+    ["level-3", "L", "L3", "layers", "text-emerald-300"],
+    ["level-4", "L", "L4", "layers", "text-yellow-300"],
+    ["level-5", "L", "L5", "layers", "text-red-300"],
+    ["level-6", "L", "L6", "layers", "text-blue-300"],
     ["sublevel", "SL", "SL2", "list", "text-amber-300"],
     ["branch", "BR", "BR", "git-branch", "text-purple-300"],
   ])("shows the correct type, label, icon and color for %s", (id, type, label, icon, color) => {
