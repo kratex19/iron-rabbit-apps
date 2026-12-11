@@ -381,6 +381,100 @@ describe("HomeHierarchyIntegration", () => {
     );
   });
 
+
+  test("forwards green-plus Subcategory creation under a Level with the saved hierarchy snapshot", async () => {
+    const hierarchy = {
+      version: 1,
+      root_ids: ["main-school"],
+      nodes: {
+        "main-school": {
+          id: "main-school",
+          type: "M",
+          name: "School Supplies",
+          parent_id: null,
+          children_ids: ["level-writing"],
+        },
+        "level-writing": {
+          id: "level-writing",
+          type: "L",
+          name: "Writing",
+          parent_id: "main-school",
+          children_ids: [],
+        },
+      },
+    };
+    const hierarchySnapshot = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    };
+    const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "writing-tools" });
+    const renderData = {
+      tree: [{
+        id: "main-school",
+        type: "M",
+        name: "School Supplies",
+        depth: 0,
+        accordion_open: true,
+        notes: [],
+        children: [{
+          id: "level-writing",
+          type: "L",
+          name: "Writing",
+          depth: 1,
+          notes: [],
+          children: [],
+        }],
+      }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        hierarchySnapshot={hierarchySnapshot}
+        onCreateNode={onCreateNode}
+      />
+    ));
+
+    act(() => container.querySelector(
+      '[data-testid="hierarchy-create-child-level-writing"]'
+    ).click());
+    const editor = container.querySelector(
+      '[data-testid="hierarchy-create-editor-level-writing"]'
+    );
+    expect(editor).not.toBeNull();
+
+    const typeSelect = editor.querySelector('[data-testid="hierarchy-create-type"]');
+    act(() => {
+      typeSelect.value = "SC";
+      typeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const input = editor.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    ).set;
+    await act(async () => {
+      setter.call(input, "Writing Tools");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledTimes(1);
+    expect(onCreateNode).toHaveBeenCalledWith(
+      {
+        type: "SC",
+        name: "Writing Tools",
+        parentId: "level-writing",
+      },
+      JSON.stringify(hierarchy)
+    );
+  });
+
   test("shows a recoverable Home hierarchy refresh error with a Retry action", () => {
     const onRetry = jest.fn();
     const renderData = {
