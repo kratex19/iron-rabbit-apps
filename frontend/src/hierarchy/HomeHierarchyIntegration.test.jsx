@@ -380,4 +380,38 @@ describe("HomeHierarchyIntegration", () => {
       JSON.stringify(hierarchy)
     );
   });
+
+  test("shows a recoverable Home hierarchy refresh error with a Retry action", () => {
+    const onRetry = jest.fn();
+    const renderData = {
+      tree: [{
+        id: "main-refresh",
+        type: "M",
+        name: "Work",
+        depth: 0,
+        accordion_open: true,
+        notes: [],
+        children: [],
+      }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        loadError="temporary refresh failure"
+        onRetry={onRetry}
+      />
+    ));
+
+    const alert = container.querySelector('[data-testid="home-hierarchy-load-error"]');
+    expect(alert).not.toBeNull();
+    expect(alert.textContent).toContain("temporary refresh failure");
+
+    const retryButton = alert.querySelector('[data-testid="home-hierarchy-retry"]');
+    expect(retryButton).not.toBeNull();
+    act(() => retryButton.click());
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
 });
