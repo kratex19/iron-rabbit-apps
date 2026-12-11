@@ -1543,7 +1543,9 @@ async def test_legacy_category_trash_preserves_permanent_id_hierarchy(
         )
 
         await page.reload(wait_until="domcontentloaded")
-        await page.locator('[data-testid="notes-icon-grouped"]').wait_for(timeout=30000)
+        # The only active note was just moved to Trash, so Home correctly
+        # renders its empty state instead of the grouped Grid View wrapper.
+        await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
         after_reload = await read_hierarchy_data(page)
         assert after_reload == before, (
             "Permanent-ID hierarchy changed or disappeared after app reload: "
