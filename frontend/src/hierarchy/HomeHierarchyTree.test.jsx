@@ -796,7 +796,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
 
     expect(container.querySelector('[data-testid="hierarchy-insertion-animation-new-subcategory-id"]'))
       .not.toBeNull();
-    expect(container.querySelector('[data-testid="hierarchy-create-editor-level-1]'))
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-level-1"]'))
       .toBeNull();
   });
 
