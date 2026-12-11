@@ -74,7 +74,7 @@ const LEVEL_STYLES = Object.freeze([
 function getNodeTypeStyle(node) {
   if (node.type !== "L") return TYPE_STYLES[node.type] || null;
 
-  const match = typeof node.label === "string" ? node.label.match(/^L([1-9]\\d*)$/) : null;
+  const match = typeof node.label === "string" ? node.label.match(/^L([1-9]\d*)$/) : null;
   if (!match) return TYPE_STYLES.L;
 
   return LEVEL_STYLES[(Number(match[1]) - 1) % LEVEL_STYLES.length];
