@@ -809,6 +809,10 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => container.querySelector('[data-testid="hierarchy-rename-main-1"]').click());
     const editor = container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]');
     expect(editor).not.toBeNull();
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
+    expect(mainContents.contains(editor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
 
     const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
