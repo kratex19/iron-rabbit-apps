@@ -59,6 +59,7 @@ async def seed_test_database(
     page: Page,
     notes: list[dict],
     pinned_subcategory_paths: list[list[str]] | None = None,
+    hierarchy_data: dict | None = None,
 ) -> None:
     settings = {
         "id": "app_settings",
@@ -74,7 +75,7 @@ async def seed_test_database(
     }
 
     await page.evaluate(
-        """async ({ databaseName, notes, settings }) => {
+        """async ({ databaseName, notes, settings, hierarchyData }) => {
           // The caller has already opened the local app in this fresh
           // browser context, so its localforage connection may be active.
           // Reuse the newly-created test database rather than deleting it
@@ -84,7 +85,7 @@ async def seed_test_database(
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
           });
-          const requiredStores = ["notes", "settings", "metadata"];
+          const requiredStores = ["notes", "settings", "metadata", "hierarchy"];
           for (const storeName of requiredStores) {
             if (!db.objectStoreNames.contains(storeName)) {
               db.close();
@@ -101,6 +102,11 @@ async def seed_test_database(
             // Skip the one-time server migration. This test intentionally has
             // no backend dependency and uses only the records seeded above.
             tx.objectStore("metadata").put(true, "migrated_from_backend");
+            const hierarchyStore = tx.objectStore("hierarchy");
+            hierarchyStore.clear();
+            if (hierarchyData !== null) {
+              hierarchyStore.put(hierarchyData, "hierarchy_data");
+            }
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error || new Error("Seed transaction aborted"));
@@ -111,6 +117,7 @@ async def seed_test_database(
             "databaseName": DATABASE_NAME,
             "notes": notes,
             "settings": settings,
+            "hierarchyData": hierarchy_data,
         },
     )
 
@@ -133,6 +140,27 @@ async def read_note(page: Page, note_id: str) -> dict | None:
           return value;
         }""",
         {"databaseName": DATABASE_NAME, "noteId": note_id},
+    )
+
+
+async def read_hierarchy_data(page: Page) -> dict | None:
+    return await page.evaluate(
+        """async ({ databaseName }) => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          const value = await new Promise((resolve, reject) => {
+            const tx = db.transaction("hierarchy", "readonly");
+            const request = tx.objectStore("hierarchy").get("hierarchy_data");
+            request.onsuccess = () => resolve(request.result ?? null);
+            request.onerror = () => reject(request.error);
+          });
+          db.close();
+          return value;
+        }""",
+        {"databaseName": DATABASE_NAME},
     )
 
 
@@ -237,6 +265,7 @@ async def prepare_page(
     base_url: str,
     notes: list[dict],
     pinned_subcategory_paths: list[list[str]] | None = None,
+    hierarchy_data: dict | None = None,
 ):
     context = await browser.new_context(service_workers="block")
     page = await context.new_page()
@@ -254,7 +283,7 @@ async def prepare_page(
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
     await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
-    await seed_test_database(page, notes, pinned_subcategory_paths)
+    await seed_test_database(page, notes, pinned_subcategory_paths, hierarchy_data)
     await page.reload(wait_until="domcontentloaded")
     await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
     return context, page
@@ -1415,6 +1444,102 @@ async def test_note_moved_out_while_warning_is_open_is_not_deleted(
         await context.close()
 
 
+
+async def test_legacy_category_trash_preserves_permanent_id_hierarchy(
+    browser, base_url: str
+) -> None:
+    target = make_note(
+        "browser-legacy-delete-hierarchy-isolation",
+        "Legacy category deletion target",
+        "Projects",
+    )
+    now = now_iso()
+    main_node = {
+        "id": "permanent-main",
+        "type": "M",
+        "name": "Permanent Main",
+        "parent_id": None,
+        "children_ids": ["permanent-level"],
+        "position": 0,
+        "accordion_open": False,
+        "favorite": False,
+        "pinned": False,
+        "icon": None,
+        "appearance": {},
+        "description": "",
+        "seo": {
+            "slug": None,
+            "canonical_url": None,
+            "title": None,
+            "description": None,
+            "keywords": [],
+        },
+        "ecommerce": {
+            "enabled": False,
+            "sku": None,
+            "product_id": None,
+            "attributes": {},
+        },
+        "created_at": now,
+        "updated_at": now,
+    }
+    level_node = {
+        **main_node,
+        "id": "permanent-level",
+        "type": "L",
+        "name": "Permanent Level",
+        "parent_id": "permanent-main",
+        "children_ids": [],
+    }
+    hierarchy_data = {
+        "version": 1,
+        "hierarchy": {
+            "version": 1,
+            "root_ids": ["permanent-main"],
+            "nodes": {
+                "permanent-main": main_node,
+                "permanent-level": level_node,
+            },
+        },
+        "trash": [],
+    }
+    context, page = await prepare_page(
+        browser, base_url, [target], hierarchy_data=hierarchy_data
+    )
+    try:
+        before = await read_hierarchy_data(page)
+        assert before == hierarchy_data, (
+            f"Permanent-ID hierarchy fixture did not persist exactly: {before!r}"
+        )
+
+        await open_category_delete_warning(page, "Projects")
+        await page.locator('[data-testid="delete-choice-trash"]').click()
+        await page.locator('[data-testid="recent-action-pill"]').wait_for()
+
+        trashed = await wait_for_lifecycle(
+            page, target["id"], "deleted_at", should_be_set=True
+        )
+        assert trashed.get("category_path") == ["Projects"], (
+            f"Legacy category Trash unexpectedly rewrote category_path: {trashed!r}"
+        )
+
+        after = await read_hierarchy_data(page)
+        assert after == before, (
+            "Legacy category Trash changed the separate permanent-ID hierarchy "
+            f"record. Before={before!r}; after={after!r}"
+        )
+
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+        after_reload = await read_hierarchy_data(page)
+        assert after_reload == before, (
+            "Permanent-ID hierarchy changed or disappeared after app reload: "
+            f"{after_reload!r}"
+        )
+    finally:
+        await context.close()
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -1436,6 +1561,8 @@ async def run(base_url: str) -> None:
             print("PASS: archiving a subcategory archives direct and deep descendants only; Undo restores paths")
             await test_trash_persists_in_indexeddb(browser, base_url)
             print("PASS: category Trash persists in IndexedDB without rewriting category_path")
+            await test_legacy_category_trash_preserves_permanent_id_hierarchy(browser, base_url)
+            print("PASS: legacy category Trash leaves permanent-ID hierarchy data unchanged")
             await test_category_delete_write_failure_aborts_atomically(browser, base_url)
             print("PASS: category write failure aborts atomically; no partial Trash or Undo action is reported")
             await test_category_delete_includes_note_added_while_warning_is_open(browser, base_url)
