@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 
 // Keep AppModals and the two deletion dialogs real. Everything unrelated to
 // this handoff is stubbed so the test exercises the actual modal wiring.
-jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock("uuid", () => ({ v4: () => "test-uuid" }));
 jest.mock("@/components/ui/button", () => ({
   Button: ({ children, ...props }) => require("react").createElement("button", props, children),
@@ -118,12 +118,15 @@ jest.mock("../quickguide/QuickGuideProvider", () => ({
 }));
 
 import AppModals from "./AppModals";
+import { toast } from "sonner";
+import { recoverCategoryLifecycleFailure } from "./categoryLifecycleRecovery";
 
 function AppModalsDeletionHarness({ archiveAction, trashAction } = {}) {
   const [warning, setWarning] = useState(null);
   const [deleteChoice, setDeleteChoice] = useState(null);
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState(null);
   const [result, setResult] = useState("none");
+  const fetchData = jest.fn();
 
   const props = {
     notes: [],
@@ -148,16 +151,16 @@ function AppModalsDeletionHarness({ archiveAction, trashAction } = {}) {
       try {
         if (archiveAction) await archiveAction(ids);
       } catch (err) {
-        // Match NotesApp's category-lifecycle recovery handoff.
-        if (pendingCategoryDelete?.path) {
-          setPendingCategoryDelete(null);
-          setWarning({
-            path: pendingCategoryDelete.path,
-            ids,
-            label: pendingCategoryDelete.path[pendingCategoryDelete.path.length - 1],
-            kind: pendingCategoryDelete.path.length === 1 ? "category" : "subcategory",
-          });
-        }
+        const recovery = recoverCategoryLifecycleFailure({
+          error: err,
+          path: pendingCategoryDelete?.path,
+          ids,
+          setPendingCategoryDelete,
+          setCategoryDeleteWarning: setWarning,
+          toast,
+          fetchData,
+        });
+        if (recovery === "membership-changed") return;
         throw err;
       }
       setResult(JSON.stringify({
@@ -171,16 +174,16 @@ function AppModalsDeletionHarness({ archiveAction, trashAction } = {}) {
       try {
         if (trashAction) await trashAction(ids);
       } catch (err) {
-        // Match NotesApp's category-lifecycle recovery handoff.
-        if (pendingCategoryDelete?.path) {
-          setPendingCategoryDelete(null);
-          setWarning({
-            path: pendingCategoryDelete.path,
-            ids,
-            label: pendingCategoryDelete.path[pendingCategoryDelete.path.length - 1],
-            kind: pendingCategoryDelete.path.length === 1 ? "category" : "subcategory",
-          });
-        }
+        const recovery = recoverCategoryLifecycleFailure({
+          error: err,
+          path: pendingCategoryDelete?.path,
+          ids,
+          setPendingCategoryDelete,
+          setCategoryDeleteWarning: setWarning,
+          toast,
+          fetchData,
+        });
+        if (recovery === "membership-changed") return;
         throw err;
       }
       setResult(JSON.stringify({
@@ -190,7 +193,7 @@ function AppModalsDeletionHarness({ archiveAction, trashAction } = {}) {
       }));
       setPendingCategoryDelete(null);
     },
-    fetchData: jest.fn(),
+    fetchData,
     clearSelection: jest.fn(),
     setRecentAction: jest.fn(),
     undoRecentAction: jest.fn(),
