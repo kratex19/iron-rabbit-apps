@@ -60,6 +60,7 @@ async def seed_test_database(
     notes: list[dict],
     pinned_subcategory_paths: list[list[str]] | None = None,
     hierarchy_data: dict | None = None,
+  view_mode: str = "list",
 ) -> None:
     settings = {
         "id": "app_settings",
@@ -68,7 +69,7 @@ async def seed_test_database(
         "tour_completed": True,
         "quick_access_wizard_seen": True,
         "category_tree": {},
-        "view_mode": "list",
+        "view_mode": view_mode,
         "sort_by": "newest",
         "trash_retention_days": 7,
         "pinned_subcategory_paths": pinned_subcategory_paths or [],
@@ -266,6 +267,7 @@ async def prepare_page(
     notes: list[dict],
     pinned_subcategory_paths: list[list[str]] | None = None,
     hierarchy_data: dict | None = None,
+    view_mode: str = "list",
 ):
     context = await browser.new_context(service_workers="block")
     page = await context.new_page()
@@ -283,12 +285,18 @@ async def prepare_page(
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
     await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
-    await seed_test_database(page, notes, pinned_subcategory_paths, hierarchy_data)
+    await seed_test_database(
+        page, notes, pinned_subcategory_paths, hierarchy_data, view_mode
+    )
     await page.reload(wait_until="domcontentloaded")
     home_marker = (
-        "notes-grouped-permanent-hierarchy"
-        if hierarchy_data is not None
-        else "notes-grouped"
+        "notes-icon-grouped"
+        if view_mode == "icon"
+        else (
+            "notes-grouped-permanent-hierarchy"
+            if hierarchy_data is not None
+            else "notes-grouped"
+        )
     )
     await page.locator(f'[data-testid="{home_marker}"]').wait_for(timeout=30000)
     return context, page
@@ -1509,7 +1517,7 @@ async def test_legacy_category_trash_preserves_permanent_id_hierarchy(
         "trash": [],
     }
     context, page = await prepare_page(
-        browser, base_url, [target], hierarchy_data=hierarchy_data
+        browser, base_url, [target], hierarchy_data=hierarchy_data, view_mode="icon"
     )
     try:
         before = await read_hierarchy_data(page)
@@ -1535,7 +1543,7 @@ async def test_legacy_category_trash_preserves_permanent_id_hierarchy(
         )
 
         await page.reload(wait_until="domcontentloaded")
-        await page.locator('[data-testid="notes-grouped-permanent-hierarchy"]').wait_for(timeout=30000)
+        await page.locator('[data-testid="notes-icon-grouped"]').wait_for(timeout=30000)
         after_reload = await read_hierarchy_data(page)
         assert after_reload == before, (
             "Permanent-ID hierarchy changed or disappeared after app reload: "
