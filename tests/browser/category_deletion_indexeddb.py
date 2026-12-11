@@ -285,7 +285,12 @@ async def prepare_page(
     await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
     await seed_test_database(page, notes, pinned_subcategory_paths, hierarchy_data)
     await page.reload(wait_until="domcontentloaded")
-    await page.locator('[data-testid="notes-grouped"]').wait_for(timeout=30000)
+    home_marker = (
+        "notes-grouped-permanent-hierarchy"
+        if hierarchy_data is not None
+        else "notes-grouped"
+    )
+    await page.locator(f'[data-testid="{home_marker}"]').wait_for(timeout=30000)
     return context, page
 
 
