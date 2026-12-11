@@ -148,6 +148,35 @@ function SortableHomeHierarchyNode({
     dragHandleRef: setActivatorNodeRef,
   });
 
+  const isCreatingChildHere = editorState?.mode === "create" &&
+    editorState.parentId === node.id;
+  const isRenamingHere = editorState?.mode === "rename" &&
+    editorState.node?.id === node.id;
+  const nodeEditor = isCreatingChildHere || isRenamingHere
+    ? React.createElement(HierarchyNodeEditor, {
+        key: isRenamingHere
+          ? `rename:${editorState.node.id}`
+          : `create:${editorState.parentId}:${editorState.parentType}`,
+        mode: isRenamingHere ? "rename" : "create",
+        node: isRenamingHere ? editorState.node : null,
+        parentId: isCreatingChildHere ? editorState.parentId : null,
+        parentType: isCreatingChildHere ? editorState.parentType : null,
+        isDark,
+        onSave: async payload => {
+          if (isRenamingHere) {
+            await onRenameNode(payload);
+          } else {
+            const result = await onCreateNode(payload);
+            if (payload.type === "SC" && typeof result?.nodeId === "string") {
+              setInsertionAnimationNodeId(result.nodeId);
+            }
+          }
+          setEditorState(null);
+        },
+        onCancel: () => setEditorState(null),
+      })
+    : null;
+
   const showContents = !isAccordion || isOpen;
   const contents = showContents
     ? React.createElement(
@@ -191,35 +220,6 @@ function SortableHomeHierarchyNode({
           }),
         })
       )
-    : null;
-
-  const isCreatingChildHere = editorState?.mode === "create" &&
-    editorState.parentId === node.id;
-  const isRenamingHere = editorState?.mode === "rename" &&
-    editorState.node?.id === node.id;
-  const nodeEditor = isCreatingChildHere || isRenamingHere
-    ? React.createElement(HierarchyNodeEditor, {
-        key: isRenamingHere
-          ? `rename:${editorState.node.id}`
-          : `create:${editorState.parentId}:${editorState.parentType}`,
-        mode: isRenamingHere ? "rename" : "create",
-        node: isRenamingHere ? editorState.node : null,
-        parentId: isCreatingChildHere ? editorState.parentId : null,
-        parentType: isCreatingChildHere ? editorState.parentType : null,
-        isDark,
-        onSave: async payload => {
-          if (isRenamingHere) {
-            await onRenameNode(payload);
-          } else {
-            const result = await onCreateNode(payload);
-            if (payload.type === "SC" && typeof result?.nodeId === "string") {
-              setInsertionAnimationNodeId(result.nodeId);
-            }
-          }
-          setEditorState(null);
-        },
-        onCancel: () => setEditorState(null),
-      })
     : null;
 
   return React.createElement(
