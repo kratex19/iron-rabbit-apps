@@ -1,10 +1,37 @@
-import React, { act, useState } from "react";
+import React, { act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 // Keep AppModals and the two deletion dialogs real. Everything unrelated to
 // this handoff is stubbed so the test exercises the actual modal wiring.
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock("uuid", () => ({ v4: () => "test-uuid" }));
+jest.mock("@/components/ui/badge", () => ({
+  Badge: ({ children, ...props }) => require("react").createElement("span", props, children),
+}), { virtual: true });
+jest.mock("../components/AccordionBody", () => ({
+  __esModule: true,
+  default: ({ open, children }) => open
+    ? require("react").createElement("div", null, children)
+    : null,
+}));
+jest.mock("./AccordionNoteItem", () => ({
+  __esModule: true,
+  default: ({ note }) => require("react").createElement("div", null, note.title),
+}));
+jest.mock("@hello-pangea/dnd", () => {
+  const R = require("react");
+  return {
+    DragDropContext: ({ children }) => R.createElement("div", null, children),
+    Droppable: ({ children }) => children(
+      { innerRef: () => {}, droppableProps: {}, placeholder: null },
+      { isDraggingOver: false }
+    ),
+    Draggable: ({ children }) => children(
+      { innerRef: () => {}, draggableProps: {}, dragHandleProps: {} },
+      { isDragging: false }
+    ),
+  };
+});
 jest.mock("@/components/ui/button", () => ({
   Button: ({ children, ...props }) => require("react").createElement("button", props, children),
 }), { virtual: true });
@@ -118,6 +145,10 @@ jest.mock("../quickguide/QuickGuideProvider", () => ({
 }));
 
 import AppModals from "./AppModals";
+import CategoryGroup from "./CategoryGroup";
+import { routeCategoryDeleteToChoice } from "./categoryDeletionRouting";
+import { continueCategoryWarning } from "./categoryDeletionConfirmation";
+import { applyStoredNoteLifecycle } from "./categoryDeletionStorage";
 import { toast } from "sonner";
 import { recoverCategoryLifecycleFailure } from "./categoryLifecycleRecovery";
 
@@ -403,4 +434,190 @@ describe("AppModals category deletion handoff", () => {
     expect(container.querySelector('[data-testid="deletion-result"]').textContent)
       .toBe(JSON.stringify({ action: "archive", ids: ["unrelated-note"], path: null }));
   });
+});
+
+
+function HomeCategoryDeletionHarness({ action, fail = false }) {
+  const [warning, setWarning] = useState(null);
+  const [deleteChoice, setDeleteChoice] = useState(null);
+  const [pendingCategoryDelete, setPendingCategoryDelete] = useState(null);
+  const [result, setResult] = useState("none");
+  const inFlightPaths = useRef(new Set());
+  const note = {
+    id: "home-note-1",
+    title: "Home category note",
+    category: "Home",
+    subcategory: "",
+    category_path: ["Home"],
+  };
+  const storage = {
+    getAllNotes: jest.fn().mockResolvedValue([note]),
+    transitionAllNotesUnderCategory: jest.fn(async (path, transitionAction) => {
+      if (fail) throw new Error("category lifecycle storage failure");
+      expect(path).toEqual(["Home"]);
+      expect(transitionAction).toBe(action);
+      return new Map([["home-note-1", { archived_at: null, deleted_at: null }]]);
+    }),
+    restoreNoteLifecycleIfUnchanged: jest.fn().mockResolvedValue(true),
+  };
+  const cleanupPinnedRefs = jest.fn().mockResolvedValue(null);
+  const fetchData = jest.fn();
+  const routeDelete = async (path) => {
+    const routed = await routeCategoryDeleteToChoice({
+      storage,
+      rawPath: path,
+      cleanupPinnedRefs,
+      inFlightPaths: inFlightPaths.current,
+    });
+    if (routed.status === "warning") setWarning(routed.warning);
+  };
+  const runLifecycle = async (transitionAction, ids) => {
+    try {
+      await applyStoredNoteLifecycle({
+        storage,
+        ids,
+        transitionAction,
+        transitionNote: jest.fn(),
+        cleanupPinnedRefs,
+        path: pendingCategoryDelete?.path,
+      });
+      setResult(JSON.stringify({ action: transitionAction, ids, path: pendingCategoryDelete?.path }));
+      setPendingCategoryDelete(null);
+    } catch (error) {
+      const recovery = recoverCategoryLifecycleFailure({
+        error,
+        path: pendingCategoryDelete?.path,
+        ids,
+        setPendingCategoryDelete,
+        setCategoryDeleteWarning: setWarning,
+        toast,
+        fetchData,
+      });
+      if (recovery === "membership-changed") return;
+      throw error;
+    }
+  };
+  const props = {
+    notes: [note],
+    grouped: [],
+    selectedIds: new Set(),
+    settings: { trash_retention_days: 7 },
+    autoLock: { locked: false, unlock: jest.fn(), refresh: jest.fn() },
+    categoryDeleteWarning: warning,
+    setCategoryDeleteWarning: setWarning,
+    deleteChoice,
+    setDeleteChoice,
+    pendingCategoryDelete,
+    setPendingCategoryDelete,
+    handleCategoryWarningMove: jest.fn(),
+    handleCategoryWarningContinue: async () => {
+      const status = await continueCategoryWarning({
+        storage,
+        warning,
+        setWarning,
+        setPendingCategoryDelete,
+        setDeleteChoice,
+        toast,
+        onError: jest.fn(),
+      });
+      return status;
+    },
+    performArchive: (ids) => runLifecycle("archive", ids),
+    performTrash: (ids) => runLifecycle("trash", ids),
+    fetchData,
+    clearSelection: jest.fn(),
+    setRecentAction: jest.fn(),
+    undoRecentAction: jest.fn(),
+    onClearHierarchyGlitchContext: jest.fn(),
+    setClearStep: jest.fn(),
+  };
+
+  return (
+    <div>
+      <CategoryGroup
+        category="Home"
+        notes={[note]}
+        isDark={false}
+        isOpen
+        onDeleteCategory={() => routeDelete(["Home"])}
+      />
+      <AppModals {...props} />
+      <output data-testid="home-category-delete-result">{result}</output>
+      <output data-testid="home-category-warning-count">{warning?.ids?.length ?? 0}</output>
+      <output data-testid="home-category-pending-path">
+        {pendingCategoryDelete?.path?.join(" / ") || "none"}
+      </output>
+    </div>
+  );
+}
+
+describe("Home category deletion end-to-end wiring", () => {
+  let container;
+  let root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const click = async (selector) => {
+    const element = container.querySelector(selector);
+    expect(element).not.toBeNull();
+    await act(async () => {
+      element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+  };
+
+  test.each(["archive", "trash"])(
+    "Home category button routes through the real warning and %s flow",
+    async (action) => {
+      act(() => root.render(<HomeCategoryDeletionHarness action={action} />));
+
+      await click('[data-testid="category-delete-Home"]');
+      expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="category-delete-warning-dialog"]').textContent)
+        .toContain("1 note");
+
+      await click('[data-testid="category-delete-warning-continue"]');
+      expect(container.querySelector('[data-testid="delete-choice-dialog"]')).not.toBeNull();
+
+      await click(action === "archive"
+        ? '[data-testid="delete-choice-archive"]'
+        : '[data-testid="delete-choice-trash"]');
+
+      expect(container.querySelector('[data-testid="delete-choice-dialog"]')).toBeNull();
+      expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).toBeNull();
+      expect(container.querySelector('[data-testid="home-category-delete-result"]').textContent)
+        .toBe(JSON.stringify({ action, ids: ["home-note-1"], path: ["Home"] }));
+      expect(container.querySelector('[data-testid="home-category-pending-path"]').textContent).toBe("none");
+    }
+  );
+
+  test.each(["archive", "trash"])(
+    "a failed category %s returns to the warning with the confirmed note count",
+    async (action) => {
+      act(() => root.render(<HomeCategoryDeletionHarness action={action} fail />));
+
+      await click('[data-testid="category-delete-Home"]');
+      await click('[data-testid="category-delete-warning-continue"]');
+      await click(action === "archive"
+        ? '[data-testid="delete-choice-archive"]'
+        : '[data-testid="delete-choice-trash"]');
+
+      expect(container.querySelector('[data-testid="delete-choice-dialog"]')).toBeNull();
+      expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="category-delete-warning-dialog"]').textContent)
+        .toContain("1 note");
+      expect(container.querySelector('[data-testid="home-category-warning-count"]').textContent).toBe("1");
+      expect(container.querySelector('[data-testid="home-category-pending-path"]').textContent).toBe("none");
+      expect(container.querySelector('[data-testid="home-category-delete-result"]').textContent).toBe("none");
+    }
+  );
 });
