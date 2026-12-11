@@ -537,7 +537,7 @@ describe("HomeHierarchyIntegration", () => {
       type: "SC",
       name: "Writing Tools",
       parentId: "level-writing",
-    });
+    }, null);
     editor = container.querySelector(editorSelector);
     expect(editor).not.toBeNull();
     expect(editor.querySelector('[data-testid="hierarchy-editor-error"]').textContent)
