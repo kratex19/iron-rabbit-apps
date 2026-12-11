@@ -492,6 +492,58 @@ describe("useSavedHierarchyRenderData", () => {
 
     mounted.unmount();
   });
+  test("preserves the last successful hierarchy when a later reload fails and recovers on retry", async () => {
+    const initialRecord = makeRecord();
+    const recoveredRecord = makeRecord();
+    recoveredRecord.hierarchy.nodes.main.name = "Recovered Supplies";
+    recoveredRecord.note_associations.by_note_id["note-1"].reviewed_path = [
+      "Recovered Supplies",
+    ];
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(initialRecord)
+        .mockRejectedValueOnce(new Error("temporary refresh failure"))
+        .mockResolvedValueOnce(recoveredRecord),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mounted.getCurrent().renderTree[0].name).toBe("School Supplies");
+
+    await act(async () => {
+      await mounted.getCurrent().reload();
+    });
+
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: initialRecord,
+      loading: false,
+      error: "temporary refresh failure",
+    });
+    expect(mounted.getCurrent().renderTree[0]).toMatchObject({
+      id: "main",
+      name: "School Supplies",
+    });
+
+    await act(async () => {
+      await mounted.getCurrent().reload();
+    });
+
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(3);
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: recoveredRecord,
+      loading: false,
+      error: null,
+    });
+    expect(mounted.getCurrent().renderTree[0]).toMatchObject({
+      id: "main",
+      name: "Recovered Supplies",
+    });
+
+    mounted.unmount();
+  });
+
   test("persists accordion state by permanent ID, then reloads the saved hierarchy", async () => {
     const initialRecord = makeRecord();
     const updatedRecord = makeRecord();
