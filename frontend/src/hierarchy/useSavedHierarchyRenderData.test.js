@@ -492,6 +492,41 @@ describe("useSavedHierarchyRenderData", () => {
 
     mounted.unmount();
   });
+  test("preserves a successfully loaded empty hierarchy when a later reload fails", async () => {
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error("empty-state refresh failure")),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: null,
+      renderTree: [],
+      trash: [],
+      loading: false,
+      error: null,
+    });
+
+    await act(async () => {
+      await mounted.getCurrent().reload();
+    });
+
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: null,
+      renderTree: [],
+      trash: [],
+      loading: false,
+      error: "empty-state refresh failure",
+    });
+    expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+
+    mounted.unmount();
+  });
+
   test("preserves the last successful hierarchy when a later reload fails and recovers on retry", async () => {
     const initialRecord = makeRecord();
     const recoveredRecord = makeRecord();
