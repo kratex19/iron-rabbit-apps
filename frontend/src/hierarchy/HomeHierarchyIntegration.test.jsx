@@ -475,6 +475,84 @@ describe("HomeHierarchyIntegration", () => {
     );
   });
 
+  test("keeps a failed Subcategory save open and allows a successful retry", async () => {
+    const onCreateNode = jest.fn()
+      .mockRejectedValueOnce(new Error("Temporary save failure"))
+      .mockResolvedValueOnce({ nodeId: "writing-tools" });
+    const renderData = {
+      tree: [{
+        id: "main-school",
+        type: "M",
+        name: "School Supplies",
+        depth: 0,
+        accordion_open: true,
+        notes: [],
+        children: [{
+          id: "level-writing",
+          type: "L",
+          name: "Writing",
+          depth: 1,
+          notes: [],
+          children: [],
+        }],
+      }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        onCreateNode={onCreateNode}
+      />
+    ));
+
+    act(() => container.querySelector(
+      '[data-testid="hierarchy-create-child-level-writing"]'
+    ).click());
+    const editorSelector = '[data-testid="hierarchy-create-editor-level-writing"]';
+    let editor = container.querySelector(editorSelector);
+    expect(editor).not.toBeNull();
+
+    const typeSelect = editor.querySelector('[data-testid="hierarchy-create-type"]');
+    act(() => {
+      typeSelect.value = "SC";
+      typeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const input = editor.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    ).set;
+    await act(async () => {
+      setter.call(input, "Writing Tools");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledTimes(1);
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "SC",
+      name: "Writing Tools",
+      parentId: "level-writing",
+    });
+    editor = container.querySelector(editorSelector);
+    expect(editor).not.toBeNull();
+    expect(editor.querySelector('[data-testid="hierarchy-editor-error"]').textContent)
+      .toContain("Temporary save failure");
+
+    await act(async () => {
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledTimes(2);
+    expect(container.querySelector(editorSelector)).toBeNull();
+  });
+
   test("shows a recoverable Home hierarchy refresh error with a Retry action", () => {
     const onRetry = jest.fn();
     const renderData = {
