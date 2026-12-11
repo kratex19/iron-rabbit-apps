@@ -1962,3 +1962,16 @@
   box-shadow: 0 0 16px rgba(139, 92, 246, 0.4);
 }
 
+
+
+/* Home hierarchy: settle a newly inserted Subcategory without touching the sortable section transform. */
+@keyframes ir-hierarchy-insertion-enter {
+    from { opacity: 0.55; transform: translateY(-0.75rem); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.ir-hierarchy-insertion-enter {
+    animation: ir-hierarchy-insertion-enter 620ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .ir-hierarchy-insertion-enter { animation: none; }
+}

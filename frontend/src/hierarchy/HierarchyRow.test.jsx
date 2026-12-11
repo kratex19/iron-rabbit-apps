@@ -309,6 +309,7 @@ describe("isolated hierarchy row", () => {
     expect(row.contains(create)).toBe(false);
     expect(row.contains(rename)).toBe(false);
     expect(create.getAttribute("aria-label")).toBe("Add child to Projects");
+    expect(create.className).toMatch(/emerald/);
     expect(rename.getAttribute("aria-label")).toBe("Rename Projects");
 
     act(() => {

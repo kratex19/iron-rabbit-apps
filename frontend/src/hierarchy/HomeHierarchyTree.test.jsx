@@ -698,15 +698,20 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-root"]')).toBeNull();
   });
 
-  test("opens a child editor outside a collapsed accordion and submits its permanent parent ID", async () => {
+  test("opens a child editor inside its expanded accordion and submits its permanent parent ID", async () => {
     const onCreateNode = jest.fn().mockResolvedValue({ id: "new-child-id" });
     act(() => root.render(
       <HomeHierarchyTree tree={makeTree()} onCreateNode={onCreateNode} />
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-create-child-main-1"]').click());
-    expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]')).toBeNull();
-    expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).not.toBeNull();
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
+    const mainEditor = container.querySelector('[data-testid="hierarchy-create-editor-main-1"]');
+    expect(mainContents).not.toBeNull();
+    expect(mainEditor).not.toBeNull();
+    expect(mainContents.contains(mainEditor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
     expect(Array.from(container.querySelector('[data-testid="hierarchy-create-type"]').options)
       .map(option => option.value)).toEqual(["L", "SC", "BR"]);
 
@@ -728,6 +733,73 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).toBeNull();
   });
 
+  test("animates a newly created Subcategory by its returned permanent ID", async () => {
+    const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "new-subcategory-id" });
+    const expandedTree = makeTree().map(main => ({
+      ...main,
+      accordion_open: true,
+      children: main.children.map(subcategory => ({
+        ...subcategory,
+        accordion_open: true,
+      })),
+    }));
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={expandedTree} onCreateNode={onCreateNode} />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-create-child-level-1"]').click());
+    const typeSelect = container.querySelector('[data-testid="hierarchy-create-type"]');
+    const selectSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set;
+    const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    const inputSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+
+    await act(async () => {
+      selectSetter.call(typeSelect, "SC");
+      typeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      inputSetter.call(input, "Inserted Subcategory");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      container.querySelector('[data-testid="hierarchy-create-editor-level-1"]')
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "SC",
+      name: "Inserted Subcategory",
+      parentId: "level-1",
+    });
+
+    const updatedTree = expandedTree.map(main => ({
+      ...main,
+      children: main.children.map(subcategory => ({
+        ...subcategory,
+        children: subcategory.children.map(level => ({
+          ...level,
+          children: [{
+            id: "new-subcategory-id",
+            type: "SC",
+            name: "Inserted Subcategory",
+            label: "SC",
+            depth: 3,
+            accordion_open: false,
+            notes: [],
+            children: [],
+          }],
+        })),
+      })),
+    }));
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+    ));
+
+    expect(container.querySelector('[data-testid="hierarchy-insertion-animation-new-subcategory-id"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-level-1"]'))
+      .toBeNull();
+  });
+
   test("renames by permanent node ID and leaves the editor open when storage rejects", async () => {
     const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
     act(() => root.render(
@@ -737,6 +809,10 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => container.querySelector('[data-testid="hierarchy-rename-main-1"]').click());
     const editor = container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]');
     expect(editor).not.toBeNull();
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
+    expect(mainContents.contains(editor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
 
     const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
