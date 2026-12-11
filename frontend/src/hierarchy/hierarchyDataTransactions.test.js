@@ -4,6 +4,7 @@ import {
   HIERARCHY_TYPES as T,
 } from "./hierarchyModel";
 import {
+  createHierarchyDataNode,
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
   setHierarchyDataAccordionState,
@@ -80,6 +81,76 @@ function makeRecord({ withAssociations = true } = {}) {
 }
 
 describe("atomic permanent-ID hierarchy data transactions", () => {
+  test("creates an SC beneath a Level and preserves existing permanent-ID descendants and note associations", () => {
+    let record = makeRecord();
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.LEVEL,
+      name: "Erasers",
+      parentId: "pencils",
+      id: "erasers",
+    });
+    record.note_associations.by_note_id["note-erasers"] = {
+      hierarchy_node_id: "erasers",
+      approved_type: T.LEVEL,
+      legacy_node_id: "legacy-erasers",
+      reviewed_path: ["School Supplies", "Writing", "Pencils", "Erasers"],
+      reviewed: true,
+    };
+    const original = JSON.parse(JSON.stringify(record));
+
+    const result = createHierarchyDataNode(record, {
+      type: "SC",
+      name: "Writing Tools",
+      parentId: "writing",
+      id: "writing-tools",
+    });
+    const next = result.hierarchyData;
+
+    expect(result).toMatchObject({
+      nodeId: "writing-tools",
+      parentId: "writing",
+      position: 0,
+    });
+    expect(next.hierarchy.nodes["writing-tools"]).toMatchObject({
+      id: "writing-tools",
+      type: "SC",
+      name: "Writing Tools",
+      parent_id: "writing",
+      children_ids: ["pencils"],
+    });
+    expect(next.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools"]);
+    expect(next.hierarchy.nodes.pencils).toMatchObject({
+      id: "pencils",
+      parent_id: "writing-tools",
+      children_ids: ["erasers"],
+    });
+    expect(next.hierarchy.nodes.erasers).toMatchObject({
+      id: "erasers",
+      parent_id: "pencils",
+    });
+
+    const associations = next.note_associations.by_note_id;
+    expect(associations["note-writing"])
+      .toEqual(original.note_associations.by_note_id["note-writing"]);
+    expect(associations["note-pencils"]).toMatchObject({
+      hierarchy_node_id: "pencils",
+      reviewed_path: ["School Supplies", "Writing", "Pencils"],
+      reviewed_target_path: ["School Supplies", "Writing", "Writing Tools", "Pencils"],
+    });
+    expect(associations["note-erasers"]).toMatchObject({
+      hierarchy_node_id: "erasers",
+      reviewed_path: ["School Supplies", "Writing", "Pencils", "Erasers"],
+      reviewed_target_path: [
+        "School Supplies", "Writing", "Writing Tools", "Pencils", "Erasers",
+      ],
+    });
+    expect(associations["note-personal"])
+      .toEqual(original.note_associations.by_note_id["note-personal"]);
+
+    expect(validateSavedHierarchyDataRecord(next).valid).toBe(true);
+    expect(record).toEqual(original);
+  });
+
 
   test("Trash and Undo keep legacy note paths separate from renamed permanent targets", () => {
     let hierarchy = createEmptyHierarchy();
