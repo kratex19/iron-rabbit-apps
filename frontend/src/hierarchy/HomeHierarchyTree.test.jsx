@@ -728,6 +728,79 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).toBeNull();
   });
 
+  test("Home green-plus submits a Subcategory under the selected Level by permanent ID", async () => {
+    const onCreateNode = jest.fn().mockResolvedValue({ id: "new-subcategory-id" });
+    const tree = [{
+      id: "main-school",
+      type: "M",
+      name: "School Supplies",
+      label: "M",
+      depth: 0,
+      accordion_open: true,
+      notes: [],
+      children: [{
+        id: "level-writing",
+        type: "L",
+        name: "Writing",
+        label: "L1",
+        depth: 1,
+        accordion_open: false,
+        notes: [],
+        children: [{
+          id: "level-pencils",
+          type: "L",
+          name: "Pencils",
+          label: "L2",
+          depth: 2,
+          accordion_open: false,
+          notes: [],
+          children: [{
+            id: "level-yellow",
+            type: "L",
+            name: "Yellow",
+            label: "L3",
+            depth: 3,
+            accordion_open: false,
+            notes: [],
+            children: [],
+          }],
+        }],
+      }],
+    }];
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={tree} onCreateNode={onCreateNode} />
+    ));
+
+    act(() => container.querySelector('[data-testid="hierarchy-create-child-level-writing"]').click());
+    const editor = container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]');
+    expect(editor).not.toBeNull();
+    expect(Array.from(editor.querySelector('[data-testid="hierarchy-create-type"]').options)
+      .map(option => option.value)).toEqual(["L", "SL", "SC", "BR"]);
+
+    const select = editor.querySelector('[data-testid="hierarchy-create-type"]');
+    act(() => {
+      select.value = "SC";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const input = editor.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    await act(async () => {
+      setter.call(input, "Writing Tools");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "SC",
+      name: "Writing Tools",
+      parentId: "level-writing",
+    });
+    expect(container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]')).toBeNull();
+  });
+
   test("renames by permanent node ID and leaves the editor open when storage rejects", async () => {
     const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
     act(() => root.render(
