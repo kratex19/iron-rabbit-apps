@@ -140,7 +140,13 @@ function SortableHomeHierarchyNode({
         }
       : null,
     onRename: typeof onRenameNode === "function"
-      ? selectedNode => setEditorState({ mode: "rename", node: selectedNode })
+      ? selectedNode => {
+          setEditorState({ mode: "rename", node: selectedNode });
+          if (selectedNode.type === "M" || selectedNode.type === "SC") {
+            setAccordionOverrides(current => ({ ...current, [selectedNode.id]: true }));
+            onToggleAccordion?.(selectedNode.id, true);
+          }
+        }
       : null,
     dragHandleProps: typeof onMoveNode === "function"
       ? { ...attributes, ...listeners }
