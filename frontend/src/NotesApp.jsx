@@ -74,6 +74,7 @@ import { categoryPathKey, createEmptyCategoryRemovalUndoAction } from "./notes/c
 import { removePinnedRefsForPath, restorePinnedRefs } from "./notes/categoryDeletionHelpers";
 import { applyStoredNoteLifecycle, getCurrentNoteIdsUnderCategoryPath, hasSameNoteIdMembership, moveStoredNotesToUncategorized, restoreStoredNoteCategories, restoreStoredNoteLifecycles } from "./notes/categoryDeletionStorage";
 import { continueCategoryWarning } from "./notes/categoryDeletionConfirmation";
+import { recoverCategoryLifecycleFailure } from "./notes/categoryLifecycleRecovery";
 import { routeCategoryDeleteToChoice } from "./notes/categoryDeletionRouting";
 import PinnedSubcategoryShortcut from "./notes/PinnedSubcategoryShortcut";
 import PinnedHierarchyShortcut from "./hierarchy/PinnedHierarchyShortcut";
@@ -1336,24 +1337,16 @@ export default function NotesApp() {
           : undefined,
       });
     } catch (err) {
-      // A transaction-level membership mismatch means no notes were changed.
-      // Reopen the warning with the exact IDs observed by that transaction.
-      if (pendingPath) {
-        setPendingCategoryDelete(null);
-        setCategoryDeleteWarning({
-          path: pendingPath,
-          ids: err?.code === "CATEGORY_MEMBERSHIP_CHANGED" && Array.isArray(err.currentNoteIds)
-            ? err.currentNoteIds
-            : ids,
-          label: pendingPath[pendingPath.length - 1],
-          kind: pendingPath.length === 1 ? "category" : "subcategory",
-        });
-      }
-      if (err?.code === "CATEGORY_MEMBERSHIP_CHANGED") {
-        toast.info("The notes in this category changed. Review the updated count and confirm again.");
-        fetchData();
-        return;
-      }
+      const recovery = recoverCategoryLifecycleFailure({
+        error: err,
+        path: pendingPath,
+        ids,
+        setPendingCategoryDelete,
+        setCategoryDeleteWarning,
+        toast,
+        fetchData,
+      });
+      if (recovery === "membership-changed") return;
       throw err;
     }
     const { undoSnap, pinSnap } = lifecycleResult;
@@ -1379,24 +1372,16 @@ export default function NotesApp() {
           : undefined,
       });
     } catch (err) {
-      // A transaction-level membership mismatch means no notes were changed.
-      // Reopen the warning with the exact IDs observed by that transaction.
-      if (pendingPath) {
-        setPendingCategoryDelete(null);
-        setCategoryDeleteWarning({
-          path: pendingPath,
-          ids: err?.code === "CATEGORY_MEMBERSHIP_CHANGED" && Array.isArray(err.currentNoteIds)
-            ? err.currentNoteIds
-            : ids,
-          label: pendingPath[pendingPath.length - 1],
-          kind: pendingPath.length === 1 ? "category" : "subcategory",
-        });
-      }
-      if (err?.code === "CATEGORY_MEMBERSHIP_CHANGED") {
-        toast.info("The notes in this category changed. Review the updated count and confirm again.");
-        fetchData();
-        return;
-      }
+      const recovery = recoverCategoryLifecycleFailure({
+        error: err,
+        path: pendingPath,
+        ids,
+        setPendingCategoryDelete,
+        setCategoryDeleteWarning,
+        toast,
+        fetchData,
+      });
+      if (recovery === "membership-changed") return;
       throw err;
     }
     const { undoSnap, pinSnap } = lifecycleResult;
