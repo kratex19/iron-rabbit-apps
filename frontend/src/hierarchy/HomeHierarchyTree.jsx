@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   DndContext,
   closestCenter,
@@ -85,7 +85,10 @@ function SortableHomeHierarchyNode({
   setEditorState,
   onCreateNode,
   onRenameNode,
+  pendingInsertionAnimation,
+  onInsertionAnimationComplete,
 }) {
+  const animationSurfaceRef = useRef(null);
   const {
     attributes,
     listeners,
@@ -119,6 +122,60 @@ function SortableHomeHierarchyNode({
       }
     : null;
 
+  useEffect(() => {
+    if (!pendingInsertionAnimation ||
+        pendingInsertionAnimation.nodeId !== node.id) return undefined;
+
+    const surface = animationSurfaceRef.current;
+    const origin = pendingInsertionAnimation.origin;
+    if (!surface || !origin || typeof surface.getBoundingClientRect !== "function") {
+      onInsertionAnimationComplete?.(node.id);
+      return undefined;
+    }
+
+    const reducedMotion = typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || typeof surface.animate !== "function") {
+      onInsertionAnimationComplete?.(node.id);
+      return undefined;
+    }
+
+    const destination = surface.getBoundingClientRect();
+    const deltaX = origin.left + origin.width / 2 -
+      (destination.left + destination.width / 2);
+    const deltaY = origin.top + origin.height / 2 -
+      (destination.top + destination.height / 2);
+
+    if (![deltaX, deltaY].every(Number.isFinite)) {
+      onInsertionAnimationComplete?.(node.id);
+      return undefined;
+    }
+
+    let animation;
+    try {
+      animation = surface.animate(
+        [
+          { transform: `translate(${deltaX}px, ${deltaY}px)`, opacity: 0.35 },
+          { transform: "translate(0, 0)", opacity: 1 },
+        ],
+        { duration: 560, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+      );
+    } catch (_error) {
+      onInsertionAnimationComplete?.(node.id);
+      return undefined;
+    }
+
+    const finish = () => onInsertionAnimationComplete?.(node.id);
+    animation.onfinish = finish;
+    animation.oncancel = finish;
+    return () => {
+      animation.onfinish = null;
+      animation.oncancel = null;
+      animation.cancel();
+    };
+  }, [node.id, pendingInsertionAnimation, onInsertionAnimationComplete]);
+
   const notes = Array.isArray(node.notes) ? node.notes : [];
   const children = Array.isArray(node.children) ? node.children : [];
   const row = React.createElement(HierarchyRow, {
@@ -129,7 +186,19 @@ function SortableHomeHierarchyNode({
     onTrash: onTrashNode,
     onReportGlitch,
     onCreateChild: typeof onCreateNode === "function"
-      ? (parentId, parentType) => {
+      ? (parentId, parentType, buttonElement) => {
+          const buttonRect = buttonElement?.getBoundingClientRect?.();
+          if (buttonRect) {
+            setInsertionOrigin({
+              parentId,
+              origin: {
+                left: buttonRect.left,
+                top: buttonRect.top,
+                width: buttonRect.width,
+                height: buttonRect.height,
+              },
+            });
+          }
           setEditorState({ mode: "create", parentId, parentType });
           if (parentType === "M" || parentType === "SC") {
             setAccordionOverrides(current => ({ ...current, [parentId]: true }));
@@ -170,7 +239,22 @@ function SortableHomeHierarchyNode({
           if (isRenamingHere) {
             await onRenameNode(payload);
           } else {
-            await onCreateNode(payload);
+            const result = await onCreateNode(payload);
+            const createdNodeId = result?.nodeId || result?.id;
+            if (payload.type === "SC" &&
+                typeof createdNodeId === "string" &&
+                createdNodeId) {
+              const savedOrigin = insertionOrigin?.parentId === payload.parentId
+                ? insertionOrigin.origin
+                : null;
+              if (savedOrigin) {
+                setPendingInsertionAnimation({
+                  nodeId: createdNodeId,
+                  origin: savedOrigin,
+                });
+              }
+            }
+            setInsertionOrigin(null);
           }
           setEditorState(null);
         },
@@ -216,6 +300,8 @@ function SortableHomeHierarchyNode({
             setEditorState,
             onCreateNode,
             onRenameNode,
+            pendingInsertionAnimation,
+            onInsertionAnimationComplete,
           }),
         })
       )
@@ -239,8 +325,16 @@ function SortableHomeHierarchyNode({
         zIndex: isDragging ? 20 : "auto",
       },
     },
-    row,
-    contents
+    React.createElement(
+      "div",
+      {
+        ref: animationSurfaceRef,
+        className: "min-w-0 space-y-2",
+        "data-testid": `home-hierarchy-animation-surface-${node.id}`,
+      },
+      row,
+      contents
+    )
   );
 }
 
@@ -357,6 +451,8 @@ export default function HomeHierarchyTree({
 }) {
   const [accordionOverrides, setAccordionOverrides] = useState({});
   const [editorState, setEditorState] = useState(null);
+  const [insertionOrigin, setInsertionOrigin] = useState(null);
+  const [pendingInsertionAnimation, setPendingInsertionAnimation] = useState(null);
   const [moveError, setMoveError] = useState("");
   const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
 
@@ -462,6 +558,12 @@ export default function HomeHierarchyTree({
     }
   };
 
+  const handleInsertionAnimationComplete = nodeId => {
+    setPendingInsertionAnimation(current =>
+      current?.nodeId === nodeId ? null : current
+    );
+  };
+
   const renderNode = node => renderHomeHierarchyNode({
     node,
     isDark,
@@ -478,6 +580,8 @@ export default function HomeHierarchyTree({
     setEditorState,
     onCreateNode,
     onRenameNode,
+    pendingInsertionAnimation,
+    onInsertionAnimationComplete: handleInsertionAnimationComplete,
   });
 
   const rootEditor = editorState?.mode === "create" && editorState.parentId == null
