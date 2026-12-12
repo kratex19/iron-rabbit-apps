@@ -1134,7 +1134,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
         await Promise.resolve();
       });
 
-      expect(storage.createSavedHierarchyNode).toHaveBeenCalledWith({
+      expect(storage.createSavedHierarchyNode.mock.calls[0][0]).toEqual({
         type: "SC",
         name: "Writing Tools",
         parentId: "integration-level",
