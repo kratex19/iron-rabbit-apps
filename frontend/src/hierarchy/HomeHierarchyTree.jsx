@@ -129,10 +129,22 @@ function SortableHomeHierarchyNode({
     onTrash: onTrashNode,
     onReportGlitch,
     onCreateChild: typeof onCreateNode === "function"
-      ? (parentId, parentType) => setEditorState({ mode: "create", parentId, parentType })
+      ? (parentId, parentType) => {
+          setEditorState({ mode: "create", parentId, parentType });
+          if (parentType === "M" || parentType === "SC") {
+            setAccordionOverrides(current => ({ ...current, [parentId]: true }));
+            onToggleAccordion?.(parentId, true);
+          }
+        }
       : null,
     onRename: typeof onRenameNode === "function"
-      ? selectedNode => setEditorState({ mode: "rename", node: selectedNode })
+      ? selectedNode => {
+          setEditorState({ mode: "rename", node: selectedNode });
+          if (selectedNode.type === "M" || selectedNode.type === "SC") {
+            setAccordionOverrides(current => ({ ...current, [selectedNode.id]: true }));
+            onToggleAccordion?.(selectedNode.id, true);
+          }
+        }
       : null,
     dragHandleProps: typeof onMoveNode === "function"
       ? { ...attributes, ...listeners }
@@ -157,6 +169,7 @@ function SortableHomeHierarchyNode({
           note,
           isDark,
         })),
+        nodeEditor,
         React.createElement(HierarchySortableList, {
           parentId: node.id,
           nodes: children,
@@ -225,7 +238,6 @@ function SortableHomeHierarchyNode({
       },
     },
     row,
-    nodeEditor,
     contents
   );
 }
