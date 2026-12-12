@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   DndContext,
   closestCenter,
@@ -87,6 +87,8 @@ function SortableHomeHierarchyNode({
   onRenameNode,
   pendingInsertionAnimation,
   onInsertionAnimationComplete,
+  onCaptureInsertionOrigin,
+  onSubcategoryCreated,
 }) {
   const animationSurfaceRef = useRef(null);
   const {
@@ -187,18 +189,7 @@ function SortableHomeHierarchyNode({
     onReportGlitch,
     onCreateChild: typeof onCreateNode === "function"
       ? (parentId, parentType, buttonElement) => {
-          const buttonRect = buttonElement?.getBoundingClientRect?.();
-          if (buttonRect) {
-            setInsertionOrigin({
-              parentId,
-              origin: {
-                left: buttonRect.left,
-                top: buttonRect.top,
-                width: buttonRect.width,
-                height: buttonRect.height,
-              },
-            });
-          }
+          onCaptureInsertionOrigin?.(parentId, buttonElement);
           setEditorState({ mode: "create", parentId, parentType });
           if (parentType === "M" || parentType === "SC") {
             setAccordionOverrides(current => ({ ...current, [parentId]: true }));
@@ -240,21 +231,9 @@ function SortableHomeHierarchyNode({
             await onRenameNode(payload);
           } else {
             const result = await onCreateNode(payload);
-            const createdNodeId = result?.nodeId || result?.id;
-            if (payload.type === "SC" &&
-                typeof createdNodeId === "string" &&
-                createdNodeId) {
-              const savedOrigin = insertionOrigin?.parentId === payload.parentId
-                ? insertionOrigin.origin
-                : null;
-              if (savedOrigin) {
-                setPendingInsertionAnimation({
-                  nodeId: createdNodeId,
-                  origin: savedOrigin,
-                });
-              }
+            if (payload.type === "SC") {
+              onSubcategoryCreated?.(payload.parentId, result);
             }
-            setInsertionOrigin(null);
           }
           setEditorState(null);
         },
@@ -302,6 +281,8 @@ function SortableHomeHierarchyNode({
             onRenameNode,
             pendingInsertionAnimation,
             onInsertionAnimationComplete,
+            onCaptureInsertionOrigin,
+            onSubcategoryCreated,
           }),
         })
       )
@@ -558,11 +539,32 @@ export default function HomeHierarchyTree({
     }
   };
 
-  const handleInsertionAnimationComplete = nodeId => {
+  const handleCaptureInsertionOrigin = (parentId, buttonElement) => {
+    const rect = buttonElement?.getBoundingClientRect?.();
+    if (!rect) {
+      setInsertionOrigin(null);
+      return;
+    }
+    setInsertionOrigin({
+      parentId,
+      origin: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    });
+  };
+
+  const handleSubcategoryCreated = (parentId, result) => {
+    const createdNodeId = result?.nodeId || result?.id;
+    const origin = insertionOrigin?.parentId === parentId ? insertionOrigin.origin : null;
+    if (typeof createdNodeId === "string" && createdNodeId && origin) {
+      setPendingInsertionAnimation({ nodeId: createdNodeId, origin });
+    }
+    setInsertionOrigin(null);
+  };
+
+  const handleInsertionAnimationComplete = useCallback(nodeId => {
     setPendingInsertionAnimation(current =>
       current?.nodeId === nodeId ? null : current
     );
-  };
+  }, []);
 
   const renderNode = node => renderHomeHierarchyNode({
     node,
@@ -582,6 +584,8 @@ export default function HomeHierarchyTree({
     onRenameNode,
     pendingInsertionAnimation,
     onInsertionAnimationComplete: handleInsertionAnimationComplete,
+    onCaptureInsertionOrigin: handleCaptureInsertionOrigin,
+    onSubcategoryCreated: handleSubcategoryCreated,
   });
 
   const rootEditor = editorState?.mode === "create" && editorState.parentId == null
