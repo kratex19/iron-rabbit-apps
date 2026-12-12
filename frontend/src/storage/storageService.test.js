@@ -563,6 +563,21 @@ describe("ID-based hierarchy storage", () => {
         },
       },
     };
+    const note = {
+      id: "note-writing",
+      title: "Keep the actual note untouched",
+      content: "Hierarchy Trash must not alter this note.",
+      category: "School Supplies",
+      subcategory: "Writing",
+      category_path: ["School Supplies", "Writing"],
+      archived_at: null,
+      deleted_at: null,
+      updated_at: "2026-12-12T12:00:00.000Z",
+    };
+    await StorageService.saveNote(note);
+    const originalNote = await StorageService.getNote(note.id);
+    expect(originalNote).toEqual(note);
+
     await StorageService.saveHierarchyData(record);
 
     const trashListener = jest.fn();
@@ -582,6 +597,7 @@ describe("ID-based hierarchy storage", () => {
       .toEqual(record.note_associations.by_note_id["note-writing"]);
     expect(afterTrash.note_associations.by_note_id).toEqual({});
     expect(trashed.removedNoteIds).toEqual(["note-writing"]);
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(originalNote);
 
     const undoListener = jest.fn();
     window.addEventListener("ir:hierarchy-data-changed", undoListener);
@@ -594,6 +610,7 @@ describe("ID-based hierarchy storage", () => {
     }
 
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(originalNote);
   });
 
   test("does not restore or notify when the hierarchy Undo write fails, and the mutation queue recovers", async () => {
