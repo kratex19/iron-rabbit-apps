@@ -18,6 +18,7 @@ import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoad
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
+import { inspectMigrationStartupGateInIndexedDb, MIGRATION_STARTUP_GATE_OUTCOMES } from "./migrationStartupGate";
 import { moveAllNotesToUncategorizedInIndexedDb, moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionAllNotesUnderCategoryInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
@@ -211,6 +212,53 @@ async function reassignNoteHierarchyAssociationAtomically({
 // This is the abstract interface. Future cloud sync will implement this same API.
 
 export const StorageService = {
+  /**
+   * Read the migration journal before normal app startup. Waits for all
+   * required LocalForage instances, verifies they share the expected native
+   * IndexedDB database, and delegates to the read-only gate. Never writes.
+   */
+  async inspectMigrationStartupGate() {
+    try {
+      await Promise.all([
+        notesStore.ready(),
+        settingsStore.ready(),
+        hierarchyStore.ready(),
+        metadataStore.ready(),
+      ]);
+    } catch (error) {
+      return {
+        outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+        message: error?.message || "Could not initialize required storage.",
+      };
+    }
+
+    const stores = [notesStore, settingsStore, hierarchyStore, metadataStore];
+    if (stores.some(store =>
+      store.driver() !== store.INDEXEDDB || !store._dbInfo?.db
+    )) {
+      return {
+        outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+        message: "Migration startup inspection requires native IndexedDB. No data was changed.",
+      };
+    }
+
+    const requiredStoreNames = ["notes", "settings", "hierarchy", "metadata"];
+    const dbInfo = stores.map(store => store._dbInfo).find(info => {
+      const db = info?.db;
+      return db
+        && db.name === "IronRabbit"
+        && requiredStoreNames.every(name => db.objectStoreNames.contains(name));
+    });
+
+    if (!dbInfo?.db) {
+      return {
+        outcome: MIGRATION_STARTUP_GATE_OUTCOMES.STORAGE_UNAVAILABLE,
+        message: "The required Iron Rabbit IndexedDB stores are not available in one database. No data was changed.",
+      };
+    }
+
+    return inspectMigrationStartupGateInIndexedDb({ db: dbInfo.db });
+  },
   // ========== NOTES ==========
   async getAllNotes() {
     const notes = [];

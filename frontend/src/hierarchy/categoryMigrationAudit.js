@@ -50,6 +50,7 @@ export async function runCategoryMigrationAudit({
       withCategoryPath: report.notes.withCategoryPath,
       withLegacyOnly: report.notes.withLegacyOnly,
       withoutCategory: report.notes.withoutCategory,
+      malformedCategoryPaths: report.notes.malformedCategoryPaths.length,
       uniquePaths: report.notes.uniquePaths,
       orphanedPaths: report.notes.orphanedPaths.length,
       ambiguousPaths: report.notes.ambiguousPaths.length,

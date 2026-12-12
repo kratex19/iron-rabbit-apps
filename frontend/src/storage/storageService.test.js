@@ -18,6 +18,25 @@ beforeEach(async () => {
   await StorageService.clearAllData();
 });
 
+
+describe("read-only migration startup gate storage adapter", () => {
+  test("fails closed on a non-IndexedDB driver without changing stored user data", async () => {
+    const note = {
+      id: "startup-gate-fallback-preserves-note",
+      title: "Keep this note",
+      content: "The startup inspection must not modify this.",
+    };
+    await StorageService.saveNote(note);
+
+    const result = await StorageService.inspectMigrationStartupGate();
+
+    expect(result).toMatchObject({
+      outcome: "STORAGE_UNAVAILABLE",
+    });
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(note);
+  });
+});
+
 describe("atomic category-scoped note lifecycle storage", () => {
   test("moves to Uncategorized atomically or fails closed without changing fallback storage", async () => {
     const note = {

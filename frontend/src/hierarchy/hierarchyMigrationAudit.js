@@ -9,18 +9,50 @@
  * assign new hierarchy types or convert any data.
  */
 
-function normalizePath(value) {
+function normalizeLegacyPath(value) {
   if (!Array.isArray(value)) return [];
   return value
-    .map(segment => String(segment ?? "").trim())
+    .filter(segment => typeof segment === "string")
+    .map(segment => segment.trim())
     .filter(Boolean);
 }
 
+/**
+ * An explicitly present category_path is authoritative.
+ * [] is uncategorized; malformed values are unresolved and never fall back
+ * to the legacy category/subcategory fields.
+ */
 function getNotePath(note) {
-  const modernPath = normalizePath(note?.category_path);
-  if (modernPath.length > 0) return modernPath;
+  if (
+    note &&
+    Object.prototype.hasOwnProperty.call(note, "category_path")
+  ) {
+    const modernPath = note.category_path;
 
-  return normalizePath([note?.category, note?.subcategory]);
+    if (!Array.isArray(modernPath)) {
+      return { path: [], malformed: true };
+    }
+
+    for (let index = 0; index < modernPath.length; index += 1) {
+      if (
+        !Object.prototype.hasOwnProperty.call(modernPath, index) ||
+        typeof modernPath[index] !== "string" ||
+        !modernPath[index].trim()
+      ) {
+        return { path: [], malformed: true };
+      }
+    }
+
+    return {
+      path: modernPath.map(segment => segment.trim()),
+      malformed: false,
+    };
+  }
+
+  return {
+    path: normalizeLegacyPath([note?.category, note?.subcategory]),
+    malformed: false,
+  };
 }
 
 function isObject(value) {
@@ -30,6 +62,7 @@ function isObject(value) {
 function findLegacyNode(tree, path) {
   let branch = tree;
   let node = null;
+  const visitedNodes = new WeakSet();
 
   for (const segment of path) {
     if (!isObject(branch) || !Object.prototype.hasOwnProperty.call(branch, segment)) {
@@ -40,6 +73,10 @@ function findLegacyNode(tree, path) {
     if (!isObject(node)) {
       return { found: false, reason: "MALFORMED_NODE" };
     }
+    if (visitedNodes.has(node)) {
+      return { found: false, reason: "CYCLIC_NODE_REFERENCE" };
+    }
+    visitedNodes.add(node);
 
     branch = node.children;
   }
@@ -64,14 +101,16 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
   const noteList = Array.isArray(notes) ? notes : [];
   const idPaths = new Map();
 
+  const activeNodes = new WeakSet();
   const walk = (branch, path = []) => {
     if (!isObject(branch)) return;
 
     for (const name of Object.keys(branch).sort()) {
       const node = branch[name];
       const nextPath = [...path, name];
-      if (!isObject(node)) continue;
+      if (!isObject(node) || activeNodes.has(node)) continue;
 
+      activeNodes.add(node);
       if (typeof node.id === "string" && node.id.trim()) {
         const prior = idPaths.get(node.id) || [];
         prior.push(nextPath);
@@ -79,75 +118,67 @@ export function buildLegacyHierarchyMigrationAudit({ legacyTree, notes } = {}) {
       }
 
       walk(node.children, nextPath);
+      activeNodes.delete(node);
     }
   };
 
   walk(tree);
 
   const results = noteList.map((note, index) => {
-    const path = getNotePath(note);
+    const pathResult = getNotePath(note);
+    const path = pathResult.path;
     const noteId = note?.id == null ? null : String(note.id);
+    const noteMetadata = {
+      note_id: noteId,
+      source_index: index,
+      path,
+      archived: !!note?.archived_at,
+      trashed: !!note?.deleted_at,
+      note_updated_at: note?.updated_at ?? null,
+    };
+
+    if (pathResult.malformed) {
+      return {
+        ...noteMetadata,
+        status: "MALFORMED_CATEGORY_PATH",
+      };
+    }
 
     if (path.length === 0) {
       return {
-        note_id: noteId,
-        source_index: index,
-        path,
+        ...noteMetadata,
         status: "UNCATEGORIZED",
-        archived: !!note?.archived_at,
-        trashed: !!note?.deleted_at,
-        note_updated_at: note?.updated_at ?? null,
       };
     }
 
     const match = findLegacyNode(tree, path);
     if (!match.found) {
       return {
-        note_id: noteId,
-        source_index: index,
-        path,
+        ...noteMetadata,
         status: match.reason,
-        archived: !!note?.archived_at,
-        trashed: !!note?.deleted_at,
-        note_updated_at: note?.updated_at ?? null,
       };
     }
 
     if (match.reason === "MISSING_NODE_ID") {
       return {
-        note_id: noteId,
-        source_index: index,
-        path,
+        ...noteMetadata,
         status: "MISSING_NODE_ID",
-        archived: !!note?.archived_at,
-        trashed: !!note?.deleted_at,
-        note_updated_at: note?.updated_at ?? null,
       };
     }
 
     const idMatches = idPaths.get(match.node.id) || [];
     if (idMatches.length !== 1) {
       return {
-        note_id: noteId,
-        source_index: index,
-        path,
+        ...noteMetadata,
         legacy_node_id: match.node.id,
         status: "DUPLICATE_LEGACY_ID",
-        archived: !!note?.archived_at,
-        trashed: !!note?.deleted_at,
-        note_updated_at: note?.updated_at ?? null,
       };
     }
 
     return {
-      note_id: noteId,
-      source_index: index,
-      path,
+      ...noteMetadata,
       legacy_node_id: match.node.id,
       status: "MATCHED",
-      archived: !!note?.archived_at,
-      trashed: !!note?.deleted_at,
-      note_updated_at: note?.updated_at ?? null,
     };
   });
 

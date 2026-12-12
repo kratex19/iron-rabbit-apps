@@ -14,7 +14,7 @@ import TermsPage from "./site/pages/TermsPage";
 import ContactPage from "./site/pages/ContactPage";
 import BlogPage from "./site/pages/BlogPage";
 import BlogPostPage from "./site/pages/BlogPostPage";
-import NotesApp from "./NotesApp";
+import MigrationGatedNotesApp from "./MigrationGatedNotesApp";
 import CommunityDashboard from "./admin/CommunityDashboard";
 import ContributorWall from "./community/ContributorWall";
 import RecoverLandingPage from "./community/RecoverLandingPage";
@@ -28,7 +28,6 @@ import EventsPage from "./dashboard/pages/Events";
 import Traffic from "./dashboard/pages/Traffic";
 import DashboardSettings from "./dashboard/pages/DashboardSettings";
 import { BackGuard } from "./hooks/useBackGuard";
-import GlobalFocusChip from "./components/GlobalFocusChip";
 import CategoryMigrationAuditScreen from "./hierarchy/CategoryMigrationAuditScreen";
 
 function NotFound() {
@@ -46,12 +45,11 @@ export default function App() {
     <BrowserRouter>
       <BackGuard />
       <Toaster position="bottom-right" />
-      <GlobalFocusChip />
       <Routes>
         {/* Notes App — default landing */}
-        <Route path="/" element={<NotesApp />} />
+        <Route path="/" element={<MigrationGatedNotesApp />} />
         {/* Legacy alias so existing links keep working */}
-        <Route path="/apps/iron-rabbit-notes/launch" element={<NotesApp />} />
+        <Route path="/apps/iron-rabbit-notes/launch" element={<MigrationGatedNotesApp />} />
 
         {/* Development-only category migration audit; excluded from production builds */}
         {process.env.NODE_ENV === "development" && (

@@ -285,4 +285,66 @@ describe("Iron Rabbit category migration preflight", () => {
     expect(report.notes.orphanedPaths).toEqual([]);
     expect(report.safeToProceed).toBe(true);
   });
+
+
+  test("does not fall back to legacy fields when an explicitly empty category_path is present", () => {
+    const report = analyzeCategoryMigration({
+      notes: [{
+        id: "empty-modern-path",
+        category: "Home",
+        subcategory: "Kitchen",
+        category_path: [],
+      }],
+      categoryTree: {
+        Home: {
+          id: "home-id",
+          children: {
+            Kitchen: { id: "kitchen-id", children: {} },
+          },
+        },
+      },
+    });
+
+    expect(report.notes.withCategoryPath).toBe(0);
+    expect(report.notes.withLegacyOnly).toBe(0);
+    expect(report.notes.withoutCategory).toBe(1);
+    expect(report.notes.uniquePaths).toBe(0);
+    expect(report.notes.orphanedPaths).toEqual([]);
+    expect(report.notes.malformedCategoryPaths).toEqual([]);
+    expect(report.safeToProceed).toBe(true);
+  });
+
+  test.each([
+    ["null", null],
+    ["string", "Home"],
+    ["array with a non-string segment", ["Home", null]],
+    ["array with a blank segment", ["Home", "  "]],
+  ])("does not fall back to legacy fields when category_path is malformed (%s)", (_label, categoryPath) => {
+    const report = analyzeCategoryMigration({
+      notes: [{
+        id: "malformed-modern-path",
+        category: "Home",
+        subcategory: "Kitchen",
+        category_path: categoryPath,
+      }],
+      categoryTree: {
+        Home: {
+          id: "home-id",
+          children: {
+            Kitchen: { id: "kitchen-id", children: {} },
+          },
+        },
+      },
+    });
+
+    expect(report.notes.withLegacyOnly).toBe(0);
+    expect(report.notes.orphanedPaths).toEqual([]);
+    expect(report.notes.withoutCategory).toBe(0);
+    expect(report.notes.malformedCategoryPaths).toHaveLength(1);
+    expect(report.safeToProceed).toBe(false);
+    expect(report.issues).toContain(
+      "Some notes have malformed category_path values."
+    );
+  });
+
 });
