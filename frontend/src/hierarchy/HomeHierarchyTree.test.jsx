@@ -1,6 +1,9 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import HomeHierarchyTree from "./HomeHierarchyTree";
+import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
+import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
+import { createHierarchyDataNode } from "./hierarchyDataTransactions";
 
 jest.mock("@dnd-kit/core", () => {
   const React = jest.requireActual("react");
@@ -1036,4 +1039,120 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       .toBe("STALE_HIERARCHY_SNAPSHOT");
     expect(container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]')).not.toBeNull();
   });
+
+  test("animates a Subcategory after the real storage save and hook reload complete", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "integration-main",
+    });
+    hierarchy.nodes["integration-main"].accordion_open = true;
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "integration-main",
+      id: "integration-level",
+    });
+    let savedRecord = {
+      version: 1,
+      hierarchy,
+      trash: [],
+    };
+
+    const storage = {
+      getHierarchyData: jest.fn().mockImplementation(async () => savedRecord),
+      createSavedHierarchyNode: jest.fn().mockImplementation(async options => {
+        const result = createHierarchyDataNode(savedRecord, options);
+        savedRecord = result.hierarchyData;
+        return result;
+      }),
+    };
+
+    let current;
+    function HookBackedHierarchy() {
+      current = useSavedHierarchyRenderData(storage);
+      return (
+        <HomeHierarchyTree
+          tree={current.renderTree}
+          onCreateNode={current.createNode}
+        />
+      );
+    }
+
+    const originalAnimate = Element.prototype.animate;
+    const animate = jest.fn(() => ({
+      cancel: jest.fn(),
+      onfinish: null,
+      oncancel: null,
+    }));
+    Element.prototype.animate = animate;
+
+    try {
+      await act(async () => {
+        root.render(<HookBackedHierarchy />);
+        await Promise.resolve();
+      });
+
+      expect(current.renderTree[0].children[0]).toMatchObject({
+        id: "integration-level",
+        type: "L",
+        name: "Writing",
+      });
+
+      const plus = container.querySelector(
+        '[data-testid="hierarchy-create-child-integration-level"]'
+      );
+      jest.spyOn(plus, "getBoundingClientRect").mockReturnValue({
+        left: 20, top: 30, width: 36, height: 36,
+      });
+
+      act(() => plus.click());
+
+      const editor = container.querySelector(
+        '[data-testid="hierarchy-create-editor-integration-level"]'
+      );
+      const type = container.querySelector('[data-testid="hierarchy-create-type"]');
+      const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value"
+      ).set;
+      act(() => {
+        type.value = "SC";
+        type.dispatchEvent(new Event("change", { bubbles: true }));
+        setter.call(name, "Writing Tools");
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      await act(async () => {
+        editor.dispatchEvent(new Event("submit", {
+          bubbles: true,
+          cancelable: true,
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(storage.createSavedHierarchyNode).toHaveBeenCalledWith({
+        type: "SC",
+        name: "Writing Tools",
+        parentId: "integration-level",
+      }, expect.any(String));
+      expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+      expect(current.renderTree[0].children[0].children[0]).toMatchObject({
+        id: expect.any(String),
+        type: "SC",
+        name: "Writing Tools",
+      });
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.calls[0][0][0]).toEqual({
+        transform: "translate(38px, 48px)",
+        opacity: 0.35,
+      });
+    } finally {
+      Element.prototype.animate = originalAnimate;
+    }
+  });
+
 });
