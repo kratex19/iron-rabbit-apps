@@ -848,10 +848,11 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     );
     const type = container.querySelector('[data-testid="hierarchy-create-type"]');
     const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
     act(() => {
       type.value = "SC";
       type.dispatchEvent(new Event("change", { bubbles: true }));
-      name.value = "Writing Tools";
+      setter.call(name, "Writing Tools");
       name.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
