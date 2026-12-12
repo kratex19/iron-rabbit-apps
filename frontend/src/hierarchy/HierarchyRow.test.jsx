@@ -322,7 +322,7 @@ describe("isolated hierarchy row", () => {
       rename.click();
     });
 
-    expect(onCreateChild).toHaveBeenCalledWith("subcategory-id", "SC");
+    expect(onCreateChild).toHaveBeenCalledWith("subcategory-id", "SC", create);
     expect(onRename).toHaveBeenCalledWith(node);
   });
 });
