@@ -437,6 +437,12 @@ export default function HomeHierarchyTree({
   const [moveError, setMoveError] = useState("");
   const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
 
+  const handleInsertionAnimationComplete = useCallback(nodeId => {
+    setPendingInsertionAnimation(current =>
+      current?.nodeId === nodeId ? null : current
+    );
+  }, []);
+
   const safeTree = Array.isArray(tree) ? tree : null;
   const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
     ? unresolvedNotes.filter(note => note && typeof note.id === "string" && note.id)
@@ -559,12 +565,6 @@ export default function HomeHierarchyTree({
     }
     setInsertionOrigin(null);
   };
-
-  const handleInsertionAnimationComplete = useCallback(nodeId => {
-    setPendingInsertionAnimation(current =>
-      current?.nodeId === nodeId ? null : current
-    );
-  }, []);
 
   const renderNode = node => renderHomeHierarchyNode({
     node,
