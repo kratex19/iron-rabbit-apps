@@ -15,6 +15,9 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  jest.spyOn(StorageService, "inspectMigrationStartupGate").mockResolvedValue({
+    outcome: "ALLOW_NORMAL_STARTUP",
+  });
   await StorageService.clearAllData();
 });
 

@@ -49,7 +49,7 @@ if ('serviceWorker' in navigator) {
           if (document.visibilityState === 'visible') {
             registration.update().catch(() => { /* offline is fine */ });
           }
-        }, 2 * 60 * 60 * 1000); // Check every 2 hours instead of on every tab switch
+        }, 2 * 60 * 60 * 1000); // Check every 2 hours instead of every 30 minutes
       })
       .catch((error) => {
         console.log('SW registration failed:', error);
@@ -90,6 +90,20 @@ if (
 ) {
   import("./storage/migrationOperationJournalBrowserHarness").catch(error => {
     window.__IRON_RABBIT_MIGRATION_OPERATION_JOURNAL_BROWSER_TEST_ERROR__ =
+      error?.message || String(error);
+  });
+}
+
+
+// Development-only entry point for the StorageService migration guard integration test.
+// The browser test runs in a fresh Playwright context with its own IndexedDB partition.
+// This route is absent from production builds and does not initialize migration.
+if (
+  process.env.NODE_ENV === "development" &&
+  new URLSearchParams(window.location.search).get("migrationOperationJournalTest") === "1"
+) {
+  import("./storage/migrationStorageServiceGuardBrowserHarness").catch(error => {
+    window.__IRON_RABBIT_MIGRATION_STORAGE_SERVICE_GUARD_TEST_ERROR__ =
       error?.message || String(error);
   });
 }
