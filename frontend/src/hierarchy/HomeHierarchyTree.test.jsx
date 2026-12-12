@@ -812,6 +812,189 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]')).toBeNull();
   });
 
+  test("animates a saved Subcategory from its green-plus origin using its permanent ID", async () => {
+    const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "new-subcategory-permanent-id" });
+    const tree = [{
+      id: "main-animation",
+      type: "M",
+      name: "School Supplies",
+      depth: 0,
+      accordion_open: true,
+      notes: [],
+      children: [{
+        id: "level-animation",
+        type: "L",
+        name: "Writing",
+        depth: 1,
+        notes: [],
+        children: [],
+      }],
+    }];
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={tree} onCreateNode={onCreateNode} />
+    ));
+
+    const plus = container.querySelector(
+      '[data-testid="hierarchy-create-child-level-animation"]'
+    );
+    jest.spyOn(plus, "getBoundingClientRect").mockReturnValue({
+      left: 20, top: 30, width: 36, height: 36,
+    });
+
+    act(() => plus.click());
+    const editor = container.querySelector(
+      '[data-testid="hierarchy-create-editor-level-animation"]'
+    );
+    const type = container.querySelector('[data-testid="hierarchy-create-type"]');
+    const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    act(() => {
+      type.value = "SC";
+      type.dispatchEvent(new Event("change", { bubbles: true }));
+      name.value = "Writing Tools";
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "SC",
+      name: "Writing Tools",
+      parentId: "level-animation",
+    });
+
+    const updatedTree = [{
+      ...tree[0],
+      children: [{
+        ...tree[0].children[0],
+        children: [{
+          id: "new-subcategory-permanent-id",
+          type: "SC",
+          name: "Writing Tools",
+          depth: 2,
+          accordion_open: false,
+          notes: [],
+          children: [],
+        }],
+      }],
+    }];
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+    ));
+
+    const surface = container.querySelector(
+      '[data-testid="home-hierarchy-animation-surface-new-subcategory-permanent-id"]'
+    );
+    const animate = jest.fn(() => ({
+      cancel: jest.fn(),
+      onfinish: null,
+      oncancel: null,
+    }));
+    surface.getBoundingClientRect = jest.fn(() => ({
+      left: 100, top: 200, width: 300, height: 48,
+    }));
+    surface.animate = animate;
+
+    // Trigger the pending animation after the permanent-ID row is mounted.
+    act(() => root.render(
+      <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+    ));
+
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.calls[0][0][0]).toEqual({
+      transform: "translate(-222px, -191px)",
+      opacity: 0.35,
+    });
+    expect(animate.mock.calls[0][1]).toMatchObject({
+      duration: 560,
+      fill: "both",
+    });
+  });
+
+  test("skips Subcategory movement when reduced motion is requested", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn().mockReturnValue({ matches: true });
+    const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "reduced-motion-subcategory" });
+    const tree = [{
+      id: "main-reduced",
+      type: "M",
+      name: "Work",
+      depth: 0,
+      accordion_open: true,
+      notes: [],
+      children: [{
+        id: "level-reduced",
+        type: "L",
+        name: "Tasks",
+        depth: 1,
+        notes: [],
+        children: [],
+      }],
+    }];
+
+    try {
+      act(() => root.render(
+        <HomeHierarchyTree tree={tree} onCreateNode={onCreateNode} />
+      ));
+      const plus = container.querySelector(
+        '[data-testid="hierarchy-create-child-level-reduced"]'
+      );
+      jest.spyOn(plus, "getBoundingClientRect").mockReturnValue({
+        left: 10, top: 10, width: 36, height: 36,
+      });
+      act(() => plus.click());
+
+      const editor = container.querySelector(
+        '[data-testid="hierarchy-create-editor-level-reduced"]'
+      );
+      const type = container.querySelector('[data-testid="hierarchy-create-type"]');
+      const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+      act(() => {
+        type.value = "SC";
+        type.dispatchEvent(new Event("change", { bubbles: true }));
+        name.value = "Reduced Motion";
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await Promise.resolve();
+      });
+
+      const updatedTree = [{
+        ...tree[0],
+        children: [{
+          ...tree[0].children[0],
+          children: [{
+            id: "reduced-motion-subcategory",
+            type: "SC",
+            name: "Reduced Motion",
+            depth: 2,
+            notes: [],
+            children: [],
+          }],
+        }],
+      }];
+      act(() => root.render(
+        <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+      ));
+
+      const surface = container.querySelector(
+        '[data-testid="home-hierarchy-animation-surface-reduced-motion-subcategory"]'
+      );
+      surface.animate = jest.fn();
+      act(() => root.render(
+        <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+      ));
+      expect(surface.animate).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
   test("expands a collapsed accordion and places its rename editor inside the contents", async () => {
     const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
     const onToggleAccordion = jest.fn();
