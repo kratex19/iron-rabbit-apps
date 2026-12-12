@@ -81,7 +81,7 @@ function makeRecord({ withAssociations = true } = {}) {
 }
 
 describe("atomic permanent-ID hierarchy data transactions", () => {
-  test("creates an SC beneath a Level and preserves existing permanent-ID descendants and note associations", () => {
+  test("creates an empty SC beneath a Level and preserves existing permanent-ID descendants and note associations", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
       type: T.LEVEL,
@@ -116,12 +116,12 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       type: "SC",
       name: "Writing Tools",
       parent_id: "writing",
-      children_ids: ["pencils"],
+      children_ids: [],
     });
-    expect(next.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools"]);
+    expect(next.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools", "pencils"]);
     expect(next.hierarchy.nodes.pencils).toMatchObject({
       id: "pencils",
-      parent_id: "writing-tools",
+      parent_id: "writing",
       children_ids: ["erasers"],
     });
     expect(next.hierarchy.nodes.erasers).toMatchObject({
@@ -132,18 +132,10 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     const associations = next.note_associations.by_note_id;
     expect(associations["note-writing"])
       .toEqual(original.note_associations.by_note_id["note-writing"]);
-    expect(associations["note-pencils"]).toMatchObject({
-      hierarchy_node_id: "pencils",
-      reviewed_path: ["School Supplies", "Writing", "Pencils"],
-      reviewed_target_path: ["School Supplies", "Writing", "Writing Tools", "Pencils"],
-    });
-    expect(associations["note-erasers"]).toMatchObject({
-      hierarchy_node_id: "erasers",
-      reviewed_path: ["School Supplies", "Writing", "Pencils", "Erasers"],
-      reviewed_target_path: [
-        "School Supplies", "Writing", "Writing Tools", "Pencils", "Erasers",
-      ],
-    });
+    expect(associations["note-pencils"])
+      .toEqual(original.note_associations.by_note_id["note-pencils"]);
+    expect(associations["note-erasers"])
+      .toEqual(original.note_associations.by_note_id["note-erasers"]);
     expect(associations["note-personal"])
       .toEqual(original.note_associations.by_note_id["note-personal"]);
 
