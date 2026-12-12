@@ -163,7 +163,6 @@ describe("ID-based hierarchy storage", () => {
 
     await expect(StorageService.saveHierarchyData(record)).resolves.toBe(record);
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
-    await expect(StorageService.getNote(note.id)).resolves.toEqual(originalNote);
   });
 
   test("creates a Main Category through the serialized hierarchy storage API", async () => {
@@ -611,6 +610,7 @@ describe("ID-based hierarchy storage", () => {
     }
 
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
+    await expect(StorageService.getNote(note.id)).resolves.toEqual(originalNote);
   });
 
   test("does not restore or notify when the hierarchy Undo write fails, and the mutation queue recovers", async () => {
