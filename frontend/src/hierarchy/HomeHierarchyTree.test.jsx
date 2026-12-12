@@ -1138,7 +1138,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
         type: "SC",
         name: "Writing Tools",
         parentId: "integration-level",
-      }, expect.any(String));
+      });
       expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
       expect(current.renderTree[0].children[0].children[0]).toMatchObject({
         id: expect.any(String),
