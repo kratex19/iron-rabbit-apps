@@ -698,15 +698,26 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-root"]')).toBeNull();
   });
 
-  test("opens a child editor outside a collapsed accordion and submits its permanent parent ID", async () => {
+  test("opens a child editor inside its expanded accordion and submits its permanent parent ID", async () => {
     const onCreateNode = jest.fn().mockResolvedValue({ id: "new-child-id" });
+    const onToggleAccordion = jest.fn();
     act(() => root.render(
-      <HomeHierarchyTree tree={makeTree()} onCreateNode={onCreateNode} />
+      <HomeHierarchyTree
+        tree={makeTree()}
+        onCreateNode={onCreateNode}
+        onToggleAccordion={onToggleAccordion}
+      />
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-create-child-main-1"]').click());
-    expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]')).toBeNull();
-    expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).not.toBeNull();
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
+    const mainEditor = container.querySelector('[data-testid="hierarchy-create-editor-main-1"]');
+    expect(mainContents).not.toBeNull();
+    expect(mainEditor).not.toBeNull();
+    expect(mainContents.contains(mainEditor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
     expect(Array.from(container.querySelector('[data-testid="hierarchy-create-type"]').options)
       .map(option => option.value)).toEqual(["L", "SC", "BR"]);
 
@@ -801,15 +812,26 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]')).toBeNull();
   });
 
-  test("renames by permanent node ID and leaves the editor open when storage rejects", async () => {
+  test("expands a collapsed accordion and places its rename editor inside the contents", async () => {
     const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
+    const onToggleAccordion = jest.fn();
     act(() => root.render(
-      <HomeHierarchyTree tree={makeTree()} onRenameNode={onRenameNode} />
+      <HomeHierarchyTree
+        tree={makeTree()}
+        onRenameNode={onRenameNode}
+        onToggleAccordion={onToggleAccordion}
+      />
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-rename-main-1"]').click());
     const editor = container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]');
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
     expect(editor).not.toBeNull();
+    expect(mainContents).not.toBeNull();
+    expect(mainContents.contains(editor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
 
     const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
