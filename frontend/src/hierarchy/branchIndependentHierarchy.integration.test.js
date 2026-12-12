@@ -156,7 +156,9 @@ describe("independent Branch hierarchy through saved Home data", () => {
     expect(trashedRecord.hierarchy.nodes["branch-main"]).toBeUndefined();
 
     const restored = await StorageService.restoreSavedHierarchyTrashEntry(
-      selectedEntry
+      trashedRecord.trash.findIndex(
+        entry => entry.root_id === "branch-independent"
+      )
     );
     expect(restored.restoredRootId).toBe("branch-independent");
 
