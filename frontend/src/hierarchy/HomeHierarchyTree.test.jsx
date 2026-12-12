@@ -952,15 +952,22 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       );
       const type = container.querySelector('[data-testid="hierarchy-create-type"]');
       const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
       act(() => {
         type.value = "SC";
         type.dispatchEvent(new Event("change", { bubbles: true }));
-        name.value = "Reduced Motion";
+        setter.call(name, "Reduced Motion");
         name.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await act(async () => {
         editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
         await Promise.resolve();
+      });
+
+      expect(onCreateNode).toHaveBeenCalledWith({
+        type: "SC",
+        name: "Reduced Motion",
+        parentId: "level-reduced",
       });
 
       const updatedTree = [{
