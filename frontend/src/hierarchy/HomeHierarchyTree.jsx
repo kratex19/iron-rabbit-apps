@@ -129,58 +129,28 @@ function SortableHomeHierarchyNode({
     onTrash: onTrashNode,
     onReportGlitch,
     onCreateChild: typeof onCreateNode === "function"
-      ? (parentId, parentType) => setEditorState({ mode: "create", parentId, parentType })
+      ? (parentId, parentType) => {
+          setEditorState({ mode: "create", parentId, parentType });
+          if (parentType === "M" || parentType === "SC") {
+            setAccordionOverrides(current => ({ ...current, [parentId]: true }));
+            onToggleAccordion?.(parentId, true);
+          }
+        }
       : null,
     onRename: typeof onRenameNode === "function"
-      ? selectedNode => setEditorState({ mode: "rename", node: selectedNode })
+      ? selectedNode => {
+          setEditorState({ mode: "rename", node: selectedNode });
+          if (selectedNode.type === "M" || selectedNode.type === "SC") {
+            setAccordionOverrides(current => ({ ...current, [selectedNode.id]: true }));
+            onToggleAccordion?.(selectedNode.id, true);
+          }
+        }
       : null,
     dragHandleProps: typeof onMoveNode === "function"
       ? { ...attributes, ...listeners }
       : null,
     dragHandleRef: setActivatorNodeRef,
   });
-
-  const showContents = !isAccordion || isOpen;
-  const contents = showContents
-    ? React.createElement(
-        "div",
-        {
-          className: "min-w-0 space-y-2",
-          "data-testid": `home-hierarchy-contents-${node.id}`,
-        },
-        ...notes.map(note => React.createElement(AccordionNoteItem, {
-          key: note.id,
-          ...noteItemProps,
-          selected: typeof noteItemProps.isNoteSelected === "function"
-            ? noteItemProps.isNoteSelected(note.id)
-            : noteItemProps.selected,
-          note,
-          isDark,
-        })),
-        React.createElement(HierarchySortableList, {
-          parentId: node.id,
-          nodes: children,
-          isDark,
-          renderNode: child => renderHomeHierarchyNode({
-            node: child,
-            isDark,
-            noteItemProps,
-            accordionOverrides,
-            setAccordionOverrides,
-            onToggleAccordion,
-            onToggleNodePin,
-            onTrashNode,
-            onReportGlitch,
-            onMoveNode,
-            onMoveError,
-            editorState,
-            setEditorState,
-            onCreateNode,
-            onRenameNode,
-          }),
-        })
-      )
-    : null;
 
   const isCreatingChildHere = editorState?.mode === "create" &&
     editorState.parentId === node.id;
@@ -208,6 +178,51 @@ function SortableHomeHierarchyNode({
       })
     : null;
 
+  const showContents = !isAccordion || isOpen;
+  const contents = showContents
+    ? React.createElement(
+        "div",
+        {
+          className: "min-w-0 space-y-2",
+          "data-testid": `home-hierarchy-contents-${node.id}`,
+        },
+        ...notes.map(note => React.createElement(AccordionNoteItem, {
+          key: note.id,
+          ...noteItemProps,
+          selected: typeof noteItemProps.isNoteSelected === "function"
+            ? noteItemProps.isNoteSelected(note.id)
+            : noteItemProps.selected,
+          note,
+          isDark,
+        })),
+        nodeEditor,
+        React.createElement(HierarchySortableList, {
+          parentId: node.id,
+          nodes: children,
+          isDark,
+          renderNode: child => renderHomeHierarchyNode({
+            node: child,
+            isDark,
+            noteItemProps,
+            accordionOverrides,
+            setAccordionOverrides,
+            onToggleAccordion,
+            onToggleNodePin,
+            onTrashNode,
+            onReportGlitch,
+            onMoveNode,
+            onMoveError,
+            editorState,
+            setEditorState,
+            onCreateNode,
+            onRenameNode,
+          }),
+        })
+      )
+    : null;
+
+
+
   return React.createElement(
     "section",
     {
@@ -225,7 +240,6 @@ function SortableHomeHierarchyNode({
       },
     },
     row,
-    nodeEditor,
     contents
   );
 }
