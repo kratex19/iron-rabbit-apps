@@ -31,7 +31,7 @@ const makeBasicHierarchy = () => {
 };
 
 describe("Iron Rabbit hierarchy model — SC insertion requirements", () => {
-  test("SC insertion reparents the intended Level chain and preserves its IDs", () => {
+  test("SC insertion places the new Subcategory first and preserves the existing Level chain", () => {
     let state = createEmptyHierarchy();
 
     state = add(state, T.MAIN, "School Supplies", null, "main");
@@ -48,15 +48,16 @@ describe("Iron Rabbit hierarchy model — SC insertion requirements", () => {
       name: "Standard Pencils",
     });
 
+    expect(state.nodes.l2.children_ids).toEqual(["standard-pencils", "l3"]);
     expect(state.nodes["standard-pencils"].parent_id).toBe("l2");
-    expect(state.nodes.l3.parent_id).toBe("standard-pencils");
+    expect(state.nodes["standard-pencils"].children_ids).toEqual([]);
+    expect(state.nodes.l3.parent_id).toBe("l2");
     expect(state.nodes.l4.parent_id).toBe("l3");
     expect(state.nodes.l5.parent_id).toBe("l4");
-    expect(state.nodes["standard-pencils"].children_ids).toEqual(["l3"]);
 
-    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L1");
-    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L2");
-    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L3");
+    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L5");
 
     expect(Object.keys(state.nodes).sort()).toEqual(
       [...originalIds, "standard-pencils"].sort()
@@ -453,7 +454,7 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
     return state;
   };
 
-  test("SC insertion moves the linear Level chain beneath the new SC", () => {
+  test("SC insertion adds the new Subcategory first and leaves the linear Level chain unchanged", () => {
     const original = makeLevelChain();
 
     const next = insertSubcategoryAfter(original, "l2", {
@@ -461,16 +462,16 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
       name: "Standard Pencils",
     });
 
-    expect(next.nodes.l2.children_ids).toEqual(["new-sc"]);
+    expect(next.nodes.l2.children_ids).toEqual(["new-sc", "l3"]);
     expect(next.nodes["new-sc"].parent_id).toBe("l2");
-    expect(next.nodes["new-sc"].children_ids).toEqual(["l3"]);
-    expect(next.nodes.l3.parent_id).toBe("new-sc");
+    expect(next.nodes["new-sc"].children_ids).toEqual([]);
+    expect(next.nodes.l3.parent_id).toBe("l2");
     expect(next.nodes.l4.parent_id).toBe("l3");
     expect(next.nodes.l5.parent_id).toBe("l4");
 
-    expect(getHierarchyDisplayLabel(next, "l3")).toBe("L1");
-    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L2");
-    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L3");
+    expect(getHierarchyDisplayLabel(next, "l3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L5");
 
     expect(Object.keys(next.nodes).sort()).toEqual(
       [...Object.keys(original.nodes), "new-sc"].sort()
@@ -478,7 +479,7 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
     expect(validateHierarchy(next).valid).toBe(true);
   });
 
-  test("SC inserted at L3 adopts the existing L4 and L5 chain", () => {
+  test("SC inserted at L3 leaves the existing L4 and L5 chain attached and numbered", () => {
     const original = makeLevelChain();
 
     const next = insertSubcategoryAfter(original, "l3", {
@@ -486,14 +487,14 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
       name: "Yellow Pencils",
     });
 
-    expect(next.nodes.l3.children_ids).toEqual(["deep-sc"]);
+    expect(next.nodes.l3.children_ids).toEqual(["deep-sc", "l4"]);
     expect(next.nodes["deep-sc"].parent_id).toBe("l3");
-    expect(next.nodes["deep-sc"].children_ids).toEqual(["l4"]);
-    expect(next.nodes.l4.parent_id).toBe("deep-sc");
+    expect(next.nodes["deep-sc"].children_ids).toEqual([]);
+    expect(next.nodes.l4.parent_id).toBe("l3");
     expect(next.nodes.l5.parent_id).toBe("l4");
 
-    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L1");
-    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L2");
+    expect(getHierarchyDisplayLabel(next, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(next, "l5")).toBe("L5");
 
     expect(Object.keys(next.nodes).sort()).toEqual(
       [...Object.keys(original.nodes), "deep-sc"].sort()
@@ -533,9 +534,9 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
 
     expect(getHierarchyDisplayLabel(state, "sc-l1")).toBe("L1");
     expect(getHierarchyDisplayLabel(state, "sc-l2")).toBe("L2");
-    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L1");
-    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L2");
-    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L3");
+    expect(getHierarchyDisplayLabel(state, "l3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(state, "l4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(state, "l5")).toBe("L5");
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
@@ -579,7 +580,7 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
     expect(validateHierarchy(next).valid).toBe(true);
   });
 
-  test("SC insertion preserves direct Sublevels and complete moved Level subtrees", () => {
+  test("SC insertion preserves direct Sublevels, Branches, Subcategories, and the existing Level subtree", () => {
     let state = createEmptyHierarchy();
     state = add(state, T.MAIN, "Main", null, "main");
     state = add(state, T.LEVEL, "L1", "main", "l1");
@@ -603,12 +604,13 @@ describe("Iron Rabbit hierarchy model — SC and BR insertion preservation", () 
 
     expect(next.nodes.l2.children_ids).toEqual([
       "inserted-sc",
+      "l3",
       "sl1",
       "branch",
       "existing-sc",
     ]);
-    expect(next.nodes["inserted-sc"].children_ids).toEqual(["l3"]);
-    expect(next.nodes.l3.parent_id).toBe("inserted-sc");
+    expect(next.nodes["inserted-sc"].children_ids).toEqual([]);
+    expect(next.nodes.l3.parent_id).toBe("l2");
     expect(next.nodes.l4.parent_id).toBe("l3");
     expect(next.nodes.l5.parent_id).toBe("l4");
     expect(next.nodes.sl1.parent_id).toBe("l2");
