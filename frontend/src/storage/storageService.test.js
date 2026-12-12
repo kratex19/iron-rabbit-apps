@@ -195,7 +195,7 @@ describe("ID-based hierarchy storage", () => {
     expect(saved.retainedMetadata).toEqual({ source: "create-test" });
   });
 
-  test("inserts a Subcategory beneath a Level and refreshes reviewed target paths", async () => {
+  test("inserts an empty Subcategory beneath a Level and preserves reviewed target paths", async () => {
     let hierarchy = createEmptyHierarchy();
     hierarchy = addHierarchyNode(hierarchy, {
       type: T.MAIN,
@@ -248,13 +248,13 @@ describe("ID-based hierarchy storage", () => {
       position: 0,
     });
     const saved = await StorageService.getHierarchyData();
-    expect(saved.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools"]);
-    expect(saved.hierarchy.nodes["writing-tools"].children_ids).toEqual(["pencils"]);
-    expect(saved.hierarchy.nodes.pencils.parent_id).toBe("writing-tools");
+    expect(saved.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools", "pencils"]);
+    expect(saved.hierarchy.nodes["writing-tools"].children_ids).toEqual([]);
+    expect(saved.hierarchy.nodes.pencils.parent_id).toBe("writing");
     expect(saved.note_associations.by_note_id["note-pencils"].reviewed_path)
       .toEqual(["School Supplies", "Writing", "Pencils"]);
     expect(saved.note_associations.by_note_id["note-pencils"].reviewed_target_path)
-      .toEqual(["School Supplies", "Writing", "Writing Tools", "Pencils"]);
+      .toEqual(["School Supplies", "Writing", "Pencils"]);
     expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
     expect(saved.trash).toEqual([]);
   });
