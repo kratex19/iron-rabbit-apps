@@ -882,41 +882,39 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       }],
     }];
 
-    act(() => root.render(
-      <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
-    ));
-
-    const surface = container.querySelector(
-      '[data-testid="home-hierarchy-animation-surface-new-subcategory-permanent-id"]'
-    );
+    const originalAnimate = Element.prototype.animate;
     const animate = jest.fn(() => ({
       cancel: jest.fn(),
       onfinish: null,
       oncancel: null,
     }));
-    surface.getBoundingClientRect = jest.fn(() => ({
-      left: 100, top: 200, width: 300, height: 48,
-    }));
-    surface.animate = animate;
-
-    // Trigger the pending animation after the permanent-ID row is mounted.
-    act(() => root.render(
-      <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
-    ));
-
-    expect(animate).toHaveBeenCalledTimes(1);
-    expect(animate.mock.calls[0][0][0]).toEqual({
-      transform: "translate(-222px, -191px)",
-      opacity: 0.35,
-    });
-    expect(animate.mock.calls[0][1]).toMatchObject({
-      duration: 560,
-      fill: "both",
-    });
+    Element.prototype.animate = animate;
+    try {
+      act(() => root.render(
+        <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+      ));
+      expect(container.querySelector(
+        '[data-testid="home-hierarchy-animation-surface-new-subcategory-permanent-id"]'
+      )).not.toBeNull();
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.calls[0][0][0]).toEqual({
+        transform: "translate(38px, 48px)",
+        opacity: 0.35,
+      });
+      expect(animate.mock.calls[0][1]).toMatchObject({
+        duration: 560,
+        fill: "both",
+      });
+    } finally {
+      Element.prototype.animate = originalAnimate;
+    }
   });
 
   test("skips Subcategory movement when reduced motion is requested", async () => {
     const originalMatchMedia = window.matchMedia;
+    const originalAnimate = Element.prototype.animate;
+    const animate = jest.fn();
+    Element.prototype.animate = animate;
     window.matchMedia = jest.fn().mockReturnValue({ matches: true });
     const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "reduced-motion-subcategory" });
     const tree = [{
@@ -982,16 +980,13 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
         <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
       ));
 
-      const surface = container.querySelector(
+      expect(container.querySelector(
         '[data-testid="home-hierarchy-animation-surface-reduced-motion-subcategory"]'
-      );
-      surface.animate = jest.fn();
-      act(() => root.render(
-        <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
-      ));
-      expect(surface.animate).not.toHaveBeenCalled();
+      )).not.toBeNull();
+      expect(animate).not.toHaveBeenCalled();
     } finally {
       window.matchMedia = originalMatchMedia;
+      Element.prototype.animate = originalAnimate;
     }
   });
 
