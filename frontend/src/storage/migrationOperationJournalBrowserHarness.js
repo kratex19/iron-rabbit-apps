@@ -360,8 +360,8 @@ async function runRecoveryCase({ conflict = false } = {}) {
       assert(operation?.state === MIGRATION_OPERATION_STATES.CONFLICT, "Conflict state must be durable.");
       assert(final.notes[0]?.value.title === "Newer independent user edit",
         "Conflict handling must preserve the newer user edit.");
-      assert(final.metadata.has(MIGRATION_OPERATION_ACTIVE_KEY),
-        "Conflict must keep the active pointer so startup remains gated.");
+      assert(!final.metadata.has(MIGRATION_OPERATION_ACTIVE_KEY),
+        "Terminal conflict must remove the active pointer.");
       assert(finalEvent?.to_state === MIGRATION_OPERATION_STATES.CONFLICT,
         "Conflict event must be append-only and durable.");
       const gateAfterConflict = await inspectMigrationStartupGateInIndexedDb({ db });
