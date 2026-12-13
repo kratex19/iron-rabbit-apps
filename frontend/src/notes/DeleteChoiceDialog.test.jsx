@@ -51,7 +51,6 @@ function DeleteChoiceHarness({ action }) {
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         count={2}
-        retentionLabel="30 days"
         onArchive={action}
         onTrash={action}
         isDark={false}
@@ -82,6 +81,15 @@ describe("DeleteChoiceDialog async actions", () => {
     expect(button).not.toBeNull();
     act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   };
+
+  test("explains that Trash is retained until manual deletion", () => {
+    render(jest.fn());
+    const description = container.querySelector('[data-testid="delete-choice-dialog"]').textContent;
+    expect(description).toContain("remains until restored or manually deleted");
+    expect(description).toContain("Empty Trash permanently removes it now");
+    expect(description).not.toContain("30 days");
+    expect(description).not.toContain("auto-purge");
+  });
 
   test.each([
     ["Archive", "delete-choice-archive"],

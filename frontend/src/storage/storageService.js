@@ -454,8 +454,8 @@ export const StorageService = {
   // ========== ARCHIVE / TRASH ==========
   // Notes carry two lifecycle timestamps:
   //   archived_at : non-null => kept indefinitely, hidden from default views
-  //   deleted_at  : non-null => in Trash; permanently purged on Empty Trash
-  //                            or when older than settings.trash_retention_days
+  //   deleted_at  : non-null => in Trash; kept until restored or manually
+  //                            permanently deleted with Empty Trash.
   // A note is "active" when both are null.
   async archiveNote(noteId) {
     const note = await notesStore.getItem(noteId);
