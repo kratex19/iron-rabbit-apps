@@ -1,6 +1,9 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import HomeHierarchyTree from "./HomeHierarchyTree";
+import { useSavedHierarchyRenderData } from "./useSavedHierarchyRenderData";
+import { createEmptyHierarchy, addHierarchyNode, HIERARCHY_TYPES as T } from "./hierarchyModel";
+import { createHierarchyDataNode } from "./hierarchyDataTransactions";
 
 jest.mock("@dnd-kit/core", () => {
   const React = jest.requireActual("react");
@@ -698,15 +701,26 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-root"]')).toBeNull();
   });
 
-  test("opens a child editor outside a collapsed accordion and submits its permanent parent ID", async () => {
+  test("opens a child editor inside its expanded accordion and submits its permanent parent ID", async () => {
     const onCreateNode = jest.fn().mockResolvedValue({ id: "new-child-id" });
+    const onToggleAccordion = jest.fn();
     act(() => root.render(
-      <HomeHierarchyTree tree={makeTree()} onCreateNode={onCreateNode} />
+      <HomeHierarchyTree
+        tree={makeTree()}
+        onCreateNode={onCreateNode}
+        onToggleAccordion={onToggleAccordion}
+      />
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-create-child-main-1"]').click());
-    expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]')).toBeNull();
-    expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).not.toBeNull();
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
+    const mainEditor = container.querySelector('[data-testid="hierarchy-create-editor-main-1"]');
+    expect(mainContents).not.toBeNull();
+    expect(mainEditor).not.toBeNull();
+    expect(mainContents.contains(mainEditor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
     expect(Array.from(container.querySelector('[data-testid="hierarchy-create-type"]').options)
       .map(option => option.value)).toEqual(["L", "SC", "BR"]);
 
@@ -801,15 +815,228 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]')).toBeNull();
   });
 
-  test("renames by permanent node ID and leaves the editor open when storage rejects", async () => {
-    const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
+  test.each(["onfinish", "oncancel"])(
+    "clears pending Subcategory animation after %s",
+    async completionEvent => {
+    const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "new-subcategory-permanent-id" });
+    const tree = [{
+      id: "main-animation",
+      type: "M",
+      name: "School Supplies",
+      depth: 0,
+      accordion_open: true,
+      notes: [],
+      children: [{
+        id: "level-animation",
+        type: "L",
+        name: "Writing",
+        depth: 1,
+        notes: [],
+        children: [],
+      }],
+    }];
+
     act(() => root.render(
-      <HomeHierarchyTree tree={makeTree()} onRenameNode={onRenameNode} />
+      <HomeHierarchyTree tree={tree} onCreateNode={onCreateNode} />
+    ));
+
+    const plus = container.querySelector(
+      '[data-testid="hierarchy-create-child-level-animation"]'
+    );
+    jest.spyOn(plus, "getBoundingClientRect").mockReturnValue({
+      left: 20, top: 30, width: 36, height: 36,
+    });
+
+    act(() => plus.click());
+    const editor = container.querySelector(
+      '[data-testid="hierarchy-create-editor-level-animation"]'
+    );
+    const type = container.querySelector('[data-testid="hierarchy-create-type"]');
+    const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    act(() => {
+      type.value = "SC";
+      type.dispatchEvent(new Event("change", { bubbles: true }));
+      setter.call(name, "Writing Tools");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(onCreateNode).toHaveBeenCalledWith({
+      type: "SC",
+      name: "Writing Tools",
+      parentId: "level-animation",
+    });
+
+    const updatedTree = [{
+      ...tree[0],
+      children: [{
+        ...tree[0].children[0],
+        children: [{
+          id: "new-subcategory-permanent-id",
+          type: "SC",
+          name: "Writing Tools",
+          depth: 2,
+          accordion_open: false,
+          notes: [],
+          children: [],
+        }],
+      }],
+    }];
+
+    const originalAnimate = Element.prototype.animate;
+    const cancel = jest.fn();
+    let animationHandle;
+    const animate = jest.fn(() => {
+      animationHandle = {
+        cancel,
+        onfinish: null,
+        oncancel: null,
+      };
+      return animationHandle;
+    });
+    Element.prototype.animate = animate;
+    try {
+      act(() => root.render(
+        <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+      ));
+      expect(container.querySelector(
+        '[data-testid="home-hierarchy-animation-surface-new-subcategory-permanent-id"]'
+      )).not.toBeNull();
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.calls[0][0][0]).toEqual({
+        transform: "translate(38px, 48px)",
+        opacity: 0.35,
+      });
+      expect(animate.mock.calls[0][1]).toMatchObject({
+        duration: 560,
+        fill: "both",
+      });
+      expect(typeof animationHandle[completionEvent]).toBe("function");
+
+      act(() => animationHandle[completionEvent]());
+
+      // Clearing the pending animation runs its effect cleanup, which cancels
+      // the finished/cancelled animation and detaches both event handlers.
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(animationHandle.onfinish).toBeNull();
+      expect(animationHandle.oncancel).toBeNull();
+    } finally {
+      Element.prototype.animate = originalAnimate;
+    }
+  });
+
+  test("skips Subcategory movement when reduced motion is requested", async () => {
+    const originalMatchMedia = window.matchMedia;
+    const originalAnimate = Element.prototype.animate;
+    const animate = jest.fn();
+    Element.prototype.animate = animate;
+    window.matchMedia = jest.fn().mockReturnValue({ matches: true });
+    const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "reduced-motion-subcategory" });
+    const tree = [{
+      id: "main-reduced",
+      type: "M",
+      name: "Work",
+      depth: 0,
+      accordion_open: true,
+      notes: [],
+      children: [{
+        id: "level-reduced",
+        type: "L",
+        name: "Tasks",
+        depth: 1,
+        notes: [],
+        children: [],
+      }],
+    }];
+
+    try {
+      act(() => root.render(
+        <HomeHierarchyTree tree={tree} onCreateNode={onCreateNode} />
+      ));
+      const plus = container.querySelector(
+        '[data-testid="hierarchy-create-child-level-reduced"]'
+      );
+      jest.spyOn(plus, "getBoundingClientRect").mockReturnValue({
+        left: 10, top: 10, width: 36, height: 36,
+      });
+      act(() => plus.click());
+
+      const editor = container.querySelector(
+        '[data-testid="hierarchy-create-editor-level-reduced"]'
+      );
+      const type = container.querySelector('[data-testid="hierarchy-create-type"]');
+      const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      act(() => {
+        type.value = "SC";
+        type.dispatchEvent(new Event("change", { bubbles: true }));
+        setter.call(name, "Reduced Motion");
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        editor.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await Promise.resolve();
+      });
+
+      expect(onCreateNode).toHaveBeenCalledWith({
+        type: "SC",
+        name: "Reduced Motion",
+        parentId: "level-reduced",
+      });
+
+      const updatedTree = [{
+        ...tree[0],
+        children: [{
+          ...tree[0].children[0],
+          children: [{
+            id: "reduced-motion-subcategory",
+            type: "SC",
+            name: "Reduced Motion",
+            depth: 2,
+            notes: [],
+            children: [],
+          }],
+        }],
+      }];
+      act(() => root.render(
+        <HomeHierarchyTree tree={updatedTree} onCreateNode={onCreateNode} />
+      ));
+
+      expect(container.querySelector(
+        '[data-testid="home-hierarchy-animation-surface-reduced-motion-subcategory"]'
+      )).not.toBeNull();
+      expect(animate).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      Element.prototype.animate = originalAnimate;
+    }
+  });
+
+  test("expands a collapsed accordion and places its rename editor inside the contents", async () => {
+    const onRenameNode = jest.fn().mockRejectedValueOnce(new Error("STALE_HIERARCHY_SNAPSHOT"));
+    const onToggleAccordion = jest.fn();
+    act(() => root.render(
+      <HomeHierarchyTree
+        tree={makeTree()}
+        onRenameNode={onRenameNode}
+        onToggleAccordion={onToggleAccordion}
+      />
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-rename-main-1"]').click());
     const editor = container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]');
+    const mainContents = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
     expect(editor).not.toBeNull();
+    expect(mainContents).not.toBeNull();
+    expect(mainContents.contains(editor)).toBe(true);
+    expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded"))
+      .toBe("true");
+    expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
 
     const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
@@ -828,4 +1055,120 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       .toBe("STALE_HIERARCHY_SNAPSHOT");
     expect(container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]')).not.toBeNull();
   });
+
+  test("animates a Subcategory after the real storage save and hook reload complete", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "integration-main",
+    });
+    hierarchy.nodes["integration-main"].accordion_open = true;
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "integration-main",
+      id: "integration-level",
+    });
+    let savedRecord = {
+      version: 1,
+      hierarchy,
+      trash: [],
+    };
+
+    const storage = {
+      getHierarchyData: jest.fn().mockImplementation(async () => savedRecord),
+      createSavedHierarchyNode: jest.fn().mockImplementation(async options => {
+        const result = createHierarchyDataNode(savedRecord, options);
+        savedRecord = result.hierarchyData;
+        return result;
+      }),
+    };
+
+    let current;
+    function HookBackedHierarchy() {
+      current = useSavedHierarchyRenderData(storage);
+      return (
+        <HomeHierarchyTree
+          tree={current.renderTree}
+          onCreateNode={current.createNode}
+        />
+      );
+    }
+
+    const originalAnimate = Element.prototype.animate;
+    const animate = jest.fn(() => ({
+      cancel: jest.fn(),
+      onfinish: null,
+      oncancel: null,
+    }));
+    Element.prototype.animate = animate;
+
+    try {
+      await act(async () => {
+        root.render(<HookBackedHierarchy />);
+        await Promise.resolve();
+      });
+
+      expect(current.renderTree[0].children[0]).toMatchObject({
+        id: "integration-level",
+        type: "L",
+        name: "Writing",
+      });
+
+      const plus = container.querySelector(
+        '[data-testid="hierarchy-create-child-integration-level"]'
+      );
+      jest.spyOn(plus, "getBoundingClientRect").mockReturnValue({
+        left: 20, top: 30, width: 36, height: 36,
+      });
+
+      act(() => plus.click());
+
+      const editor = container.querySelector(
+        '[data-testid="hierarchy-create-editor-integration-level"]'
+      );
+      const type = container.querySelector('[data-testid="hierarchy-create-type"]');
+      const name = container.querySelector('[data-testid="hierarchy-editor-name"]');
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value"
+      ).set;
+      act(() => {
+        type.value = "SC";
+        type.dispatchEvent(new Event("change", { bubbles: true }));
+        setter.call(name, "Writing Tools");
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      await act(async () => {
+        editor.dispatchEvent(new Event("submit", {
+          bubbles: true,
+          cancelable: true,
+        }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(storage.createSavedHierarchyNode.mock.calls[0][0]).toEqual({
+        type: "SC",
+        name: "Writing Tools",
+        parentId: "integration-level",
+      });
+      expect(storage.getHierarchyData).toHaveBeenCalledTimes(2);
+      expect(current.renderTree[0].children[0].children[0]).toMatchObject({
+        id: expect.any(String),
+        type: "SC",
+        name: "Writing Tools",
+      });
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.calls[0][0][0]).toEqual({
+        transform: "translate(38px, 48px)",
+        opacity: 0.35,
+      });
+    } finally {
+      Element.prototype.animate = originalAnimate;
+    }
+  });
+
 });

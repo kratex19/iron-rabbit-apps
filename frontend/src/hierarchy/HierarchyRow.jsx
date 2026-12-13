@@ -216,8 +216,10 @@ export default function HierarchyRow({
       {canCreateChild && (
         <button
           type="button"
-          className={actionButtonClass}
-          onClick={() => onCreateChild(node.id, node.type)}
+          className={`${actionButtonClass} ${isDark
+            ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400/60 hover:bg-emerald-500/20"
+            : "border-emerald-600/30 bg-emerald-50 text-emerald-700 hover:border-emerald-600/50 hover:bg-emerald-100"}`}
+          onClick={event => onCreateChild(node.id, node.type, event.currentTarget)}
           aria-label={`Add child to ${node.name}`}
           title={`Add child to ${node.name}`}
           data-testid={`hierarchy-create-child-${node.id}`}
