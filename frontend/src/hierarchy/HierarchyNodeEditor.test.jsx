@@ -62,6 +62,7 @@ describe("HierarchyNodeEditor", () => {
       container.querySelector('[data-testid="hierarchy-create-type"]').options
     ).map(option => option.value);
     expect(options).toEqual(["L", "SC", "BR"]);
+    expect(container.querySelector('[data-testid="hierarchy-create-type"]').value).toBe("L");
 
     act(() => root.render(
       <HierarchyNodeEditor
@@ -75,6 +76,7 @@ describe("HierarchyNodeEditor", () => {
       container.querySelector('[data-testid="hierarchy-create-type"]').options
     ).map(option => option.value);
     expect(levelOptions).toEqual(["L", "SL", "SC", "BR"]);
+    expect(container.querySelector('[data-testid="hierarchy-create-type"]').value).toBe("SC");
   });
 
   test("renames by permanent node ID without exposing a type selector", async () => {
