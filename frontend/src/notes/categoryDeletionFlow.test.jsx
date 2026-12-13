@@ -364,8 +364,8 @@ function DeepSubcategoryDeletePathHarness() {
         isDark={false}
         isOpen
         hierarchyOpenPaths={new Set([
-          "Home\\u241ESchool",
-          "Home\\u241ESchool\\u241EArt",
+          "Home\u241ESchool",
+          "Home\u241ESchool\u241EArt",
         ])}
         onDeleteSubcategory={setReceivedPath}
       />
