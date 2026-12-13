@@ -26,7 +26,10 @@ export default function HierarchyNodeEditor({
     ? getAllowedHierarchyChildTypes(parentType)
     : [];
   const [name, setName] = useState(mode === "rename" ? node?.name || "" : "");
-  const [type, setType] = useState(allowedTypes[0] || "");
+  const defaultType = parentType === "L" && allowedTypes.includes("SC")
+    ? "SC"
+    : allowedTypes[0] || "";
+  const [type, setType] = useState(defaultType);
   const [error, setError] = useState("");
 
   if (mode === "create" && allowedTypes.length === 0) return null;
