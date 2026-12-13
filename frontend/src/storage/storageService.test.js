@@ -4,6 +4,7 @@ import {
   createEmptyHierarchy,
   addHierarchyNode,
   HIERARCHY_TYPES as T,
+  getHierarchyDisplayLabel,
 } from "../hierarchy/hierarchyModel";
 
 const localforage = jest.requireActual("localforage");
@@ -257,6 +258,129 @@ describe("ID-based hierarchy storage", () => {
       .toEqual(["School Supplies", "Writing", "Pencils"]);
     expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
     expect(saved.trash).toEqual([]);
+  });
+
+  test("inserts a Subcategory through storage without changing an existing L1-L5 descendant chain", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "School Supplies",
+      id: "main-school",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Writing",
+      parentId: "main-school",
+      id: "level-1",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Pencils",
+      parentId: "level-1",
+      id: "level-2",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "#2 Lead",
+      parentId: "level-2",
+      id: "level-3",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Yellow",
+      parentId: "level-3",
+      id: "level-4",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.LEVEL,
+      name: "Ticonderoga",
+      parentId: "level-4",
+      id: "level-5",
+    });
+
+    const originalNodeIds = Object.keys(hierarchy.nodes).sort();
+    const originalDescendants = {
+      level3: hierarchy.nodes["level-3"],
+      level4: hierarchy.nodes["level-4"],
+      level5: hierarchy.nodes["level-5"],
+    };
+    const record = {
+      version: 1,
+      hierarchy,
+      trash: [{
+        root_id: "trashed-branch",
+        nodes: {
+          "trashed-branch": {
+            id: "trashed-branch",
+            type: T.BRANCH,
+            name: "Archived Branch",
+            parent_id: null,
+            children_ids: [],
+          },
+        },
+      }],
+      retainedMetadata: {
+        source: "deep-subcategory-storage-regression",
+        preserved: ["keep", "all", "metadata"],
+      },
+      note_associations: {
+        version: 1,
+        by_note_id: {
+          "note-level-3": {
+            hierarchy_node_id: "level-3",
+            approved_type: T.LEVEL,
+            legacy_node_id: "legacy-level-3",
+            reviewed_path: ["School Supplies", "Writing", "Pencils", "#2 Lead"],
+            reviewed_target_path: ["School Supplies", "Writing", "Pencils", "#2 Lead"],
+            reviewed: true,
+          },
+        },
+      },
+    };
+    await StorageService.saveHierarchyData(record);
+
+    const result = await StorageService.createSavedHierarchyNode({
+      type: T.SUBCATEGORY,
+      name: "Standard Pencils",
+      parentId: "level-2",
+      id: "subcategory-standard-pencils",
+    }, JSON.stringify(hierarchy));
+
+    expect(result).toMatchObject({
+      nodeId: "subcategory-standard-pencils",
+      parentId: "level-2",
+      position: 0,
+    });
+
+    const saved = await StorageService.getHierarchyData();
+    expect(saved.hierarchy.nodes["level-2"].children_ids).toEqual([
+      "subcategory-standard-pencils",
+      "level-3",
+    ]);
+    expect(saved.hierarchy.nodes["subcategory-standard-pencils"]).toMatchObject({
+      id: "subcategory-standard-pencils",
+      type: T.SUBCATEGORY,
+      parent_id: "level-2",
+      children_ids: [],
+    });
+
+    expect(saved.hierarchy.nodes["level-3"]).toEqual(originalDescendants.level3);
+    expect(saved.hierarchy.nodes["level-4"]).toEqual(originalDescendants.level4);
+    expect(saved.hierarchy.nodes["level-5"]).toEqual(originalDescendants.level5);
+    expect(saved.hierarchy.nodes["level-3"].parent_id).toBe("level-2");
+    expect(saved.hierarchy.nodes["level-4"].parent_id).toBe("level-3");
+    expect(saved.hierarchy.nodes["level-5"].parent_id).toBe("level-4");
+
+    expect(getHierarchyDisplayLabel(saved.hierarchy, "level-3")).toBe("L3");
+    expect(getHierarchyDisplayLabel(saved.hierarchy, "level-4")).toBe("L4");
+    expect(getHierarchyDisplayLabel(saved.hierarchy, "level-5")).toBe("L5");
+    expect(Object.keys(saved.hierarchy.nodes).sort()).toEqual(
+      [...originalNodeIds, "subcategory-standard-pencils"].sort()
+    );
+
+    expect(saved.note_associations).toEqual(record.note_associations);
+    expect(saved.retainedMetadata).toEqual(record.retainedMetadata);
+    expect(saved.trash).toEqual(record.trash);
   });
 
   test("renames a permanent-ID node and refreshes reviewed target paths without changing provenance", async () => {
