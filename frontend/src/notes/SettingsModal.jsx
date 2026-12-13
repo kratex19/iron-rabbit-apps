@@ -826,18 +826,20 @@ export default function SettingsModal({
             </Button>
           )}
 
-          {/* Trash retention (auto-purge age) */}
+          {/* Trash retention (inactive future preference) */}
           <div className={`p-3 rounded-md ${isDark ? "bg-white/5" : "bg-gray-50"}`}>
             <div className={`text-sm mb-0.5 flex items-center gap-1.5 ${isDark ? "text-slate-200" : "text-gray-800"}`}>
-              <Trash2 className="w-4 h-4" /> Trash retention
+              <Trash2 className="w-4 h-4" /> Trash retention (future preference)
             </div>
             <div className={`text-[11px] mb-2 ${isDark ? "text-slate-500" : "text-gray-500"}`}>
-              Deletions never auto-purge — only manual Empty Trash removes them.
+              Automatic deletion is not active. All trashed notes remain until you manually empty Trash; this saved preference is reserved for future use.
             </div>
             <select
               value={formData.trash_retention_days ?? 7}
               onChange={(e) => setFormData(prev => ({ ...prev, trash_retention_days: parseInt(e.target.value, 10) }))}
-              className={`w-full h-9 text-xs rounded-md px-2 border ${isDark ? "bg-black/20 border-white/10 text-white" : "bg-white border-gray-200"}`}
+              disabled
+              aria-describedby="settings-retention-inactive-note"
+              className={`w-full h-9 text-xs rounded-md px-2 border opacity-60 cursor-not-allowed ${isDark ? "bg-black/20 border-white/10 text-white" : "bg-white border-gray-200"}`}
               data-testid="settings-retention-select"
             >
               <option value={7}>7 days</option>
@@ -846,6 +848,9 @@ export default function SettingsModal({
               <option value={365}>1 year</option>
               <option value={0}>Forever (never auto-purge)</option>
             </select>
+            <span id="settings-retention-inactive-note" className="sr-only">
+              Inactive future preference. Changing this setting cannot automatically delete notes.
+            </span>
           </div>
 
           {/* Photo & File attachment limits */}
