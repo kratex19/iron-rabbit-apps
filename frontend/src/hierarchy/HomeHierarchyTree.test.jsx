@@ -815,7 +815,9 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]')).toBeNull();
   });
 
-  test("animates a saved Subcategory from its green-plus origin using its permanent ID", async () => {
+  test.each(["onfinish", "oncancel"])(
+    "clears pending Subcategory animation after %s",
+    async completionEvent => {
     const onCreateNode = jest.fn().mockResolvedValue({ nodeId: "new-subcategory-permanent-id" });
     const tree = [{
       id: "main-animation",
@@ -887,11 +889,16 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     }];
 
     const originalAnimate = Element.prototype.animate;
-    const animate = jest.fn(() => ({
-      cancel: jest.fn(),
-      onfinish: null,
-      oncancel: null,
-    }));
+    const cancel = jest.fn();
+    let animationHandle;
+    const animate = jest.fn(() => {
+      animationHandle = {
+        cancel,
+        onfinish: null,
+        oncancel: null,
+      };
+      return animationHandle;
+    });
     Element.prototype.animate = animate;
     try {
       act(() => root.render(
@@ -909,6 +916,15 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
         duration: 560,
         fill: "both",
       });
+      expect(typeof animationHandle[completionEvent]).toBe("function");
+
+      act(() => animationHandle[completionEvent]());
+
+      // Clearing the pending animation runs its effect cleanup, which cancels
+      // the finished/cancelled animation and detaches both event handlers.
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(animationHandle.onfinish).toBeNull();
+      expect(animationHandle.oncancel).toBeNull();
     } finally {
       Element.prototype.animate = originalAnimate;
     }
