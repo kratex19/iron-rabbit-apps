@@ -156,6 +156,90 @@ describe("HomeHierarchyIntegration", () => {
     expect(onPinnedNodeOpened).toHaveBeenCalledWith("level-pinned");
   });
 
+  test.each([
+    {
+      label: "collapsed Main Category",
+      targetId: "main-create-collapsed",
+      targetType: "M",
+      mainOpen: false,
+      targetChildren: [],
+    },
+    {
+      label: "collapsed Subcategory",
+      targetId: "sub-create-collapsed",
+      targetType: "SC",
+      mainOpen: true,
+      targetChildren: [{
+        id: "level-create-child",
+        type: "L",
+        name: "Current",
+        depth: 2,
+        notes: [],
+        children: [],
+      }],
+    },
+  ])("expands a $label and places its green-plus editor inside the accordion", ({
+    targetId,
+    targetType,
+    mainOpen,
+    targetChildren,
+  }) => {
+    const onCreateNode = jest.fn().mockResolvedValue({ id: "created-child" });
+    const onToggleAccordion = jest.fn();
+    const targetNode = {
+      id: targetId,
+      type: targetType,
+      name: targetType === "M" ? "Work" : "Projects",
+      depth: targetType === "M" ? 0 : 1,
+      accordion_open: false,
+      notes: [],
+      children: targetChildren,
+    };
+    const renderData = {
+      tree: targetType === "M"
+        ? [targetNode]
+        : [{
+            id: "main-create-parent",
+            type: "M",
+            name: "Work",
+            depth: 0,
+            accordion_open: mainOpen,
+            notes: [],
+            children: [targetNode],
+          }],
+      unresolved_notes: [],
+    };
+
+    act(() => root.render(
+      <HomeHierarchyIntegration
+        renderData={renderData}
+        onCreateNode={onCreateNode}
+        onToggleAccordion={onToggleAccordion}
+      />
+    ));
+
+    const plus = container.querySelector(
+      `[data-testid="hierarchy-create-child-${targetId}"]`
+    );
+    expect(plus).not.toBeNull();
+
+    act(() => plus.click());
+
+    const contents = container.querySelector(
+      `[data-testid="home-hierarchy-contents-${targetId}"]`
+    );
+    const editor = container.querySelector(
+      `[data-testid="hierarchy-create-editor-${targetId}"]`
+    );
+    expect(contents).not.toBeNull();
+    expect(editor).not.toBeNull();
+    expect(contents.contains(editor)).toBe(true);
+    expect(container.querySelector(
+      `[data-testid="hierarchy-row-${targetId}"]`
+    ).getAttribute("aria-expanded")).toBe("true");
+    expect(onToggleAccordion).toHaveBeenCalledWith(targetId, true);
+  });
+
   test("forwards note actions and permanent-ID hierarchy actions unchanged", () => {
     const note = { id: "note-bridge", title: "Bridge note" };
     const callbacks = {
