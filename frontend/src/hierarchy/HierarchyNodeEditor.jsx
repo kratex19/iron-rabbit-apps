@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { getAllowedHierarchyChildTypes } from "./hierarchyModel";
 
 const TYPE_NAMES = {
@@ -26,8 +26,15 @@ export default function HierarchyNodeEditor({
     ? getAllowedHierarchyChildTypes(parentType)
     : [];
   const [name, setName] = useState(mode === "rename" ? node?.name || "" : "");
-  const [type, setType] = useState(allowedTypes[0] || "");
+  const defaultType = parentType === "L" && allowedTypes.includes("SC")
+    ? "SC"
+    : allowedTypes[0] || "";
+  const [type, setType] = useState(defaultType);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setType(defaultType);
+  }, [defaultType]);
 
   if (mode === "create" && allowedTypes.length === 0) return null;
   if (mode === "rename" && (!node || typeof node.id !== "string")) return null;
