@@ -1,6 +1,5 @@
 {
   "name": "Iron Rabbit Codespaces",
-  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
       "version": "20"
@@ -17,7 +16,7 @@
       "visibility": "private"
     }
   },
-  "postCreateCommand": "npm install --global yarn@1.22.22 && cd frontend && yarn install --frozen-lockfile && cd .. && python -m venv .venv-codespaces && .venv-codespaces/bin/pip install playwright==1.61.0 && .venv-codespaces/bin/python -m playwright install --with-deps chromium",
+  "postCreateCommand": "corepack enable && corepack prepare yarn@1.22.22 --activate && cd frontend && yarn install --frozen-lockfile && cd .. && python -m venv .venv-codespaces && .venv-codespaces/bin/pip install playwright==1.61.0 && .venv-codespaces/bin/python -m playwright install --with-deps chromium",
   "customizations": {
     "vscode": {
       "extensions": [
