@@ -19,7 +19,7 @@ const TABS = [
  * disabled (per settings.trash_auto_purge = false), so trash items live
  * until manually purged.
  */
-export default function ArchiveTrashModal({ isOpen, onClose, onDataChanged, settings, isDark }) {
+export default function ArchiveTrashModal({ isOpen, onClose, onDataChanged, isDark }) {
   const [tab, setTab] = useState("archive");
   const [items, setItems] = useState([]);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
