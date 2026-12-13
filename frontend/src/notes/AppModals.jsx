@@ -521,12 +521,6 @@ export default function AppModals(p) {
           p.setPendingCategoryDelete(null);
         }}
         count={p.deleteChoice?.ids?.length || 0}
-        retentionLabel={(() => {
-          const d = p.settings?.trash_retention_days ?? 7;
-          if (!d) return "Forever";
-          if (d === 365) return "1 year";
-          return `${d} days`;
-        })()}
         onArchive={async () => {
           const ids = p.deleteChoice?.ids || [];
           const fromBulk = p.deleteChoice?.fromBulk;
