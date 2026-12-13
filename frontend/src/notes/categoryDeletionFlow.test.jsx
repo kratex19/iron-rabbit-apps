@@ -344,3 +344,64 @@ describe("category deletion warning-to-chooser handoff", () => {
       .toBe("Home / School");
   });
 });
+
+function DeepSubcategoryDeletePathHarness() {
+  const [receivedPath, setReceivedPath] = useState(null);
+  const note = {
+    id: "deep-note-1",
+    title: "Landscape study",
+    category: "Home",
+    subcategory: "School",
+    category_path: ["Home", "School", "Art", "Painting"],
+    content: "Preserve this note",
+  };
+
+  return (
+    <div>
+      <CategoryGroup
+        category="Home"
+        notes={[note]}
+        isDark={false}
+        isOpen
+        hierarchyOpenPaths={new Set([
+          "Home\\u241ESchool",
+          "Home\\u241ESchool\\u241EArt",
+        ])}
+        onDeleteSubcategory={setReceivedPath}
+      />
+      <div data-testid="received-deep-delete-path">
+        {receivedPath ? receivedPath.join(" / ") : "not-called"}
+      </div>
+    </div>
+  );
+}
+
+describe("deep nested subcategory deletion path", () => {
+  let container;
+  let root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test("Trash passes every ancestor segment for a fourth-level subcategory", () => {
+    act(() => root.render(<DeepSubcategoryDeletePathHarness />));
+
+    const deleteButton = container.querySelector('[data-testid="subcategory-delete-Painting"]');
+    expect(deleteButton).not.toBeNull();
+
+    act(() => {
+      deleteButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="received-deep-delete-path"]').textContent)
+      .toBe("Home / School / Art / Painting");
+  });
+});
