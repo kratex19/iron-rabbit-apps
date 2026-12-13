@@ -13,28 +13,16 @@ const TABS = [
   { key: "trash",   label: "Trash",   icon: Trash2 },
 ];
 
-const RETENTION_LABEL = (days) => {
-  if (!days || days === 0) return "Forever";
-  if (days === 7)  return "7 days";
-  if (days === 30) return "30 days";
-  if (days === 90) return "90 days";
-  if (days === 365) return "1 year";
-  return `${days} days`;
-};
-
 /**
  * A dedicated modal listing every archived and trashed note. Users can
  * restore individual notes, or empty the entire trash. Auto-purge is
  * disabled (per settings.trash_auto_purge = false), so trash items live
  * until manually purged.
  */
-export default function ArchiveTrashModal({ isOpen, onClose, onDataChanged, settings, isDark }) {
+export default function ArchiveTrashModal({ isOpen, onClose, onDataChanged, isDark }) {
   const [tab, setTab] = useState("archive");
   const [items, setItems] = useState([]);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
-
-  const retentionDays = settings?.trash_retention_days ?? 7;
-  const retentionLabel = RETENTION_LABEL(retentionDays);
 
   const refresh = async () => {
     const all = await StorageService.getAllNotes();
@@ -79,7 +67,7 @@ export default function ArchiveTrashModal({ isOpen, onClose, onDataChanged, sett
           </DialogTitle>
           <DialogDescription className={isDark ? "text-slate-400" : "text-gray-500"}>
             {tab === "trash"
-              ? <>Notes in Trash are auto-purged after <strong>{retentionLabel}</strong> (currently <strong>manual purge only</strong>).</>
+              ? "Notes in Trash remain here until restored or manually permanently deleted."
               : "Archived notes are kept indefinitely and hidden from your main view."}
           </DialogDescription>
         </DialogHeader>
