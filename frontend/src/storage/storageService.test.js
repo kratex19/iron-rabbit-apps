@@ -309,12 +309,15 @@ describe("ID-based hierarchy storage", () => {
       hierarchy,
       trash: [{
         root_id: "trashed-branch",
+        original_parent_id: "level-2",
+        original_position: 1,
+        trashed_at: "2026-12-13T15:00:00.000Z",
         nodes: {
           "trashed-branch": {
             id: "trashed-branch",
             type: T.BRANCH,
             name: "Archived Branch",
-            parent_id: null,
+            parent_id: "level-2",
             children_ids: [],
           },
         },
