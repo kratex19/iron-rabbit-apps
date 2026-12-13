@@ -11,7 +11,7 @@ import {
  * Trash (retain per settings, restorable). Cancel does nothing.
  */
 export default function DeleteChoiceDialog({
-  isOpen, onClose, count = 1, retentionLabel = "7 days",
+  isOpen, onClose, count = 1,
   onArchive, onTrash, isDark,
 }) {
   const [isProcessing, setIsProcessing] = useState(false);
@@ -49,7 +49,7 @@ export default function DeleteChoiceDialog({
             </span>
             <span className={`block mt-1 text-[13px] ${isDark ? "text-slate-400" : "text-gray-500"}`}>
               <span className="inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> <strong>Trash</strong></span>
-              &nbsp;— moved to Trash and permanently deleted after <strong>{retentionLabel}</strong> unless restored. Empty Trash removes it now.
+              &nbsp;— moved to Trash and kept until restored or manually permanently deleted. Empty Trash removes it now.
             </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
