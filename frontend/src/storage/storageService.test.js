@@ -367,7 +367,10 @@ describe("ID-based hierarchy storage", () => {
       children_ids: [],
     });
 
-    expect(saved.hierarchy.nodes["level-3"]).toEqual(originalDescendants.level3);
+    expect(saved.hierarchy.nodes["level-3"]).toEqual({
+      ...originalDescendants.level3,
+      position: 1,
+    });
     expect(saved.hierarchy.nodes["level-4"]).toEqual(originalDescendants.level4);
     expect(saved.hierarchy.nodes["level-5"]).toEqual(originalDescendants.level5);
     expect(saved.hierarchy.nodes["level-3"].parent_id).toBe("level-2");
