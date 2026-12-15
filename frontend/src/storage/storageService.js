@@ -1237,13 +1237,15 @@ export const StorageService = {
 
         request.onsuccess = () => {
           const current = request.result;
-          if (current == null) {
+          if (current === undefined) {
             result = initial;
             created = true;
             store.put(initial, "hierarchy_data");
             return;
           }
 
+          // IndexedDB distinguishes a missing key (undefined) from a stored
+          // null value. Treat stored null as malformed; never replace it.
           const validation = validateSavedHierarchyDataRecord(current);
           if (!validation.valid) {
             failure = new Error(validation.error);
@@ -1274,7 +1276,8 @@ export const StorageService = {
     // Serialize their read/check/write sequence within this storage instance.
     return runHierarchyMutation(async () => {
       const current = await this.getHierarchyData();
-      if (current != null) {
+      const keys = await hierarchyStore.keys();
+      if (keys.includes("hierarchy_data")) {
         const validation = validateSavedHierarchyDataRecord(current);
         if (!validation.valid) {
           throw new Error(validation.error);
