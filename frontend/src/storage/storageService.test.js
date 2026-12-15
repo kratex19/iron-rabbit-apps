@@ -174,6 +174,18 @@ describe("ID-based hierarchy storage", () => {
     });
     await expect(StorageService.getHierarchyData()).resolves.toEqual(initialized);
 
+    const created = await StorageService.createSavedHierarchyNode({
+      type: T.MAIN,
+      name: "First Category",
+      id: "first-category",
+    });
+    expect(created).toMatchObject({ nodeId: "first-category", parentId: null, position: 0 });
+    const afterCreate = await StorageService.getHierarchyData();
+    expect(afterCreate.hierarchy.root_ids).toEqual(["first-category"]);
+    expect(afterCreate.hierarchy.nodes["first-category"].name).toBe("First Category");
+    // A fresh read after creation represents the reload path used by the Home hook.
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(afterCreate);
+
     const existing = {
       version: 1,
       hierarchy: createEmptyHierarchy(),
