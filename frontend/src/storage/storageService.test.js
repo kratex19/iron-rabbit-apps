@@ -165,6 +165,33 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("initializes an empty hierarchy only when no record exists", async () => {
+    const initialized = await StorageService.initializeHierarchyDataIfAbsent();
+    expect(initialized).toMatchObject({
+      version: 1,
+      hierarchy: { version: 1, root_ids: [], nodes: {} },
+      trash: [],
+    });
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(initialized);
+
+    const existing = {
+      version: 1,
+      hierarchy: createEmptyHierarchy(),
+      trash: [],
+      retainedMetadata: { preserve: true },
+    };
+    await StorageService.saveHierarchyData(existing);
+    await expect(StorageService.initializeHierarchyDataIfAbsent()).resolves.toEqual(existing);
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(existing);
+  });
+
+  test("does not replace an invalid existing hierarchy record during initialization", async () => {
+    const invalid = { version: 1, hierarchy: { broken: true }, trash: [] };
+    await StorageService.saveHierarchyData(invalid);
+    await expect(StorageService.initializeHierarchyDataIfAbsent()).rejects.toThrow();
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(invalid);
+  });
+
   test("creates a Main Category through the serialized hierarchy storage API", async () => {
     await StorageService.saveHierarchyData({
       version: 1,
