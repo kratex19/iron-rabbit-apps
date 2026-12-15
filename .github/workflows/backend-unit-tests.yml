@@ -5,6 +5,7 @@ on:
     branches:
       - iron-rabbit-code-rewrite
       - test/isolated-green-plus-verification-4ec9639
+      - fix/first-run-empty-hierarchy
   pull_request:
     branches:
       - iron-rabbit-code-rewrite
