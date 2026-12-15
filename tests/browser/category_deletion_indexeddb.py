@@ -107,6 +107,15 @@ async def seed_test_database(
             hierarchyStore.clear();
             if (hierarchyData !== null) {
               hierarchyStore.put(hierarchyData, "hierarchy_data");
+            } else {
+              // These tests exercise the legacy category-management UI.
+              // A deliberately invalid hierarchy record keeps the app on its
+              // fail-closed legacy renderer instead of triggering the new
+              // first-run empty-hierarchy initialization.
+              hierarchyStore.put(
+                { version: -1, hierarchy: null, trash: [] },
+                "hierarchy_data"
+              );
             }
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error);
