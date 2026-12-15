@@ -1564,6 +1564,121 @@ async def test_legacy_category_trash_preserves_permanent_id_hierarchy(
         await context.close()
 
 
+async def test_fresh_install_creates_first_main_category_through_home_ui(
+    browser, base_url: str
+) -> None:
+    context = await browser.new_context(service_workers="block")
+    page = await context.new_page()
+
+    async def block_non_local_requests(route):
+        request_host = urlparse(route.request.url).hostname
+        if request_host in ("127.0.0.1", "localhost", "::1"):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await context.route("**/*", block_non_local_requests)
+    try:
+        # Start with a genuinely fresh hierarchy store. The first navigation
+        # creates the app's IndexedDB stores; the fixture then clears every
+        # relevant store and deliberately leaves hierarchy_data absent.
+        await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+        await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
+
+        await page.evaluate(
+            """async ({ databaseName }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              const requiredStores = ["notes", "settings", "metadata", "hierarchy"];
+              for (const name of requiredStores) {
+                if (!db.objectStoreNames.contains(name)) {
+                  db.close();
+                  throw new Error("Missing required IndexedDB store: " + name);
+                }
+              }
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction(requiredStores, "readwrite");
+                for (const name of requiredStores) tx.objectStore(name).clear();
+                tx.objectStore("settings").put({
+                  id: "app_settings",
+                  theme_preference: "dark",
+                  theme_chooser_seen: true,
+                  tour_completed: true,
+                  quick_access_wizard_seen: true,
+                  category_tree: {},
+                  view_mode: "list",
+                  sort_by: "newest",
+                  trash_retention_days: 7,
+                  pinned_subcategory_paths: [],
+                }, "app_settings");
+                tx.objectStore("metadata").put(true, "migrated_from_backend");
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Fresh-install fixture aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME},
+        )
+
+        assert await read_hierarchy_data(page) is None, (
+            "Fresh-install fixture unexpectedly contains hierarchy_data before reload"
+        )
+
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+
+        initial = await read_hierarchy_data(page)
+        assert initial == {
+            "version": 1,
+            "hierarchy": {"version": 1, "root_ids": [], "nodes": {}},
+            "trash": [],
+        }, f"First-run initialization did not persist the valid empty hierarchy: {initial!r}"
+
+        await page.locator(
+            '[data-testid="hierarchy-create-main-category"]'
+        ).click()
+        editor = page.locator('[data-testid="hierarchy-create-editor-root"]')
+        await editor.wait_for()
+        await page.locator('[data-testid="hierarchy-editor-name"]').fill(
+            "First Main Category"
+        )
+        await editor.get_by_role("button", name="Save").click()
+
+        await page.get_by_text("First Main Category", exact=True).wait_for(timeout=10000)
+        saved = await read_hierarchy_data(page)
+        root_ids = saved["hierarchy"]["root_ids"]
+        assert len(root_ids) == 1, f"Expected exactly one new Main Category: {saved!r}"
+        node_id = root_ids[0]
+        assert saved["hierarchy"]["nodes"][node_id]["name"] == "First Main Category", (
+            f"First Main Category was not saved under its permanent ID: {saved!r}"
+        )
+        assert saved["hierarchy"]["nodes"][node_id]["type"] == "M", (
+            f"First Home-created item was not a Main Category: {saved!r}"
+        )
+
+        # A full page reload must render the saved category from IndexedDB.
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+        await page.locator(f'[data-testid="home-hierarchy-node-{node_id}"]').wait_for(
+            timeout=10000
+        )
+        reloaded = await read_hierarchy_data(page)
+        assert reloaded == saved, (
+            "Reload changed or lost the first Main Category: "
+            f"before={saved!r}; after={reloaded!r}"
+        )
+    finally:
+        await context.close()
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -1577,6 +1692,10 @@ async def run(base_url: str) -> None:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(args=["--no-sandbox"])
         try:
+            await test_fresh_install_creates_first_main_category_through_home_ui(
+                browser, base_url
+            )
+            print("PASS: fresh install initializes an empty hierarchy; first Main Category saves through Home UI and survives reload")
             await test_archive_and_undo_preserve_newer_edits(browser, base_url)
             print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
             await test_archive_subcategory_includes_deep_descendants_and_undo_restores_paths(
