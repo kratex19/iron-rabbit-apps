@@ -15,6 +15,7 @@ import {
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
+import { createEmptyHierarchy } from '../hierarchy/hierarchyModel';
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
@@ -1199,6 +1200,35 @@ export const StorageService = {
 
   async saveHierarchyData(data) {
     return runHierarchyMutation(() => persistHierarchyData(data));
+  },
+
+  /**
+   * Create the initial empty permanent-ID hierarchy only when storage has no
+   * hierarchy record. Existing records are validated and returned unchanged;
+   * malformed records and storage read failures are never repaired or replaced.
+   */
+  async initializeHierarchyDataIfAbsent() {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current != null) {
+        const validation = validateSavedHierarchyDataRecord(current);
+        if (!validation.valid) {
+          throw new Error(validation.error);
+        }
+        return current;
+      }
+
+      const initial = {
+        version: 1,
+        hierarchy: createEmptyHierarchy(),
+        trash: [],
+      };
+      const validation = validateSavedHierarchyDataRecord(initial);
+      if (!validation.valid) {
+        throw new Error(validation.error);
+      }
+      return persistHierarchyData(initial);
+    });
   },
 
   /**
