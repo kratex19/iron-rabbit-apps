@@ -3014,13 +3014,18 @@ export default function NotesApp() {
     }
 
     // Activate the permanent-ID renderer only in grouped List View and
-    // only after a saved hierarchy tree exists. Keep the legacy renderer as
-    // the safe fallback for empty/uninitialized hierarchy storage.
+    // after a valid hierarchy record has loaded, including a new empty
+    // record. Loading and failed reads retain the legacy renderer.
     if (shouldUsePermanentHomeHierarchy({
       groupByCategory,
       viewMode,
       filterBy,
       tree: homeHierarchyRenderData.tree,
+      hierarchyInitialized: (
+        !savedHierarchyRenderData.loading
+        && !savedHierarchyRenderData.error
+        && savedHierarchyRenderData.hierarchyData != null
+      ),
     })) {
       const handleSavedHierarchyAccordion = async (nodeId, isOpen) => {
         try {
