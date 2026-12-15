@@ -1208,6 +1208,70 @@ export const StorageService = {
    * malformed records and storage read failures are never repaired or replaced.
    */
   async initializeHierarchyDataIfAbsent() {
+    const initial = {
+      version: 1,
+      hierarchy: createEmptyHierarchy(),
+      trash: [],
+    };
+    const initialValidation = validateSavedHierarchyDataRecord(initial);
+    if (!initialValidation.valid) {
+      throw new Error(initialValidation.error);
+    }
+
+    // In the browser, use one IndexedDB read/write transaction so two tabs
+    // cannot both observe a missing record and overwrite a category created
+    // by the other tab. The transaction writes only when the key is absent.
+    await hierarchyStore.ready();
+    const db = hierarchyStore._dbInfo?.db;
+    if (
+      hierarchyStore.driver() === hierarchyStore.INDEXEDDB
+      && db?.objectStoreNames?.contains("hierarchy")
+    ) {
+      return new Promise((resolve, reject) => {
+        let result;
+        let created = false;
+        let failure = null;
+        const transaction = db.transaction(["hierarchy"], "readwrite");
+        const store = transaction.objectStore("hierarchy");
+        const request = store.get("hierarchy_data");
+
+        request.onsuccess = () => {
+          const current = request.result;
+          if (current == null) {
+            result = initial;
+            created = true;
+            store.put(initial, "hierarchy_data");
+            return;
+          }
+
+          const validation = validateSavedHierarchyDataRecord(current);
+          if (!validation.valid) {
+            failure = new Error(validation.error);
+            transaction.abort();
+            return;
+          }
+          result = current;
+        };
+
+        request.onerror = () => {
+          failure = request.error || new Error("Could not read hierarchy storage.");
+          transaction.abort();
+        };
+        transaction.oncomplete = () => {
+          if (created) notifyHierarchyDataChanged();
+          resolve(result);
+        };
+        transaction.onabort = () => {
+          reject(failure || transaction.error || new Error("Could not initialize hierarchy storage."));
+        };
+        transaction.onerror = () => {
+          failure = failure || transaction.error || new Error("Could not initialize hierarchy storage.");
+        };
+      });
+    }
+
+    // Test and fallback drivers do not expose a native IndexedDB transaction.
+    // Serialize their read/check/write sequence within this storage instance.
     return runHierarchyMutation(async () => {
       const current = await this.getHierarchyData();
       if (current != null) {
@@ -1216,16 +1280,6 @@ export const StorageService = {
           throw new Error(validation.error);
         }
         return current;
-      }
-
-      const initial = {
-        version: 1,
-        hierarchy: createEmptyHierarchy(),
-        trash: [],
-      };
-      const validation = validateSavedHierarchyDataRecord(initial);
-      if (!validation.valid) {
-        throw new Error(validation.error);
       }
       return persistHierarchyData(initial);
     });
