@@ -204,6 +204,18 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(invalid);
   });
 
+  test("does not replace a stored null hierarchy record", async () => {
+    const hierarchyStore = localforage.createInstance({
+      name: "IronRabbit",
+      storeName: "hierarchy",
+    });
+    await hierarchyStore.setItem("hierarchy_data", null);
+
+    await expect(StorageService.initializeHierarchyDataIfAbsent()).rejects.toThrow();
+    await expect(hierarchyStore.keys()).resolves.toContain("hierarchy_data");
+    await expect(hierarchyStore.getItem("hierarchy_data")).resolves.toBeNull();
+  });
+
   test("creates a Main Category through the serialized hierarchy storage API", async () => {
     await StorageService.saveHierarchyData({
       version: 1,
