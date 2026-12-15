@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - iron-rabbit-code-rewrite
+      - test/isolated-green-plus-verification-4ec9639
   pull_request:
     branches:
       - iron-rabbit-code-rewrite
