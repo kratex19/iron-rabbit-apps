@@ -502,9 +502,11 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
     }));
   };
   const subcategories = categories[category] || [];
-  // Match the outer Edit Note container to the selected Expanded Text accent.
-  // The existing purple default for new notes remains unchanged.
+  // New notes receive the selected accent border immediately. Existing notes
+  // retain their original container appearance until the user deliberately
+  // chooses a different highlight color in this editing session.
   const colorConfig = NOTE_COLORS.find((c) => c.name === color) || NOTE_COLORS[0];
+  const showAccentBorder = !note || color !== (note.color || "purple");
 
   if (!isOpen) return null;
 
@@ -536,13 +538,11 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
         }
       }}>
         <DialogContent
-          className={`${canvasExpanded ? 'max-w-5xl max-h-[95vh] sm:max-h-[95vh]' : 'max-w-lg max-h-[85vh]'} overflow-y-auto overflow-x-hidden transition-[max-width,max-height] duration-200 ease-out border-2 ${colorConfig.class} ${isDark ? 'bg-[#0B1221] backdrop-blur-2xl' : 'bg-white'}`}
-          style={{
-            // Keep the accent visible in both normal and expanded Edit Note
-            // modes without changing the modal or text-entry backgrounds.
+          className={`${canvasExpanded ? 'max-w-5xl max-h-[95vh] sm:max-h-[95vh]' : 'max-w-lg max-h-[85vh]'} overflow-y-auto overflow-x-hidden transition-[max-width,max-height] duration-200 ease-out ${showAccentBorder ? `border-2 ${colorConfig.class} ${isDark ? 'bg-[#0B1221] backdrop-blur-2xl' : 'bg-white'}` : (isDark ? 'bg-[#0B1221] border-white/10' : 'bg-white border-gray-200')}`}
+          style={showAccentBorder ? {
             borderWidth: '2px',
             borderColor: colorConfig.border || colorConfig.accent,
-          }}
+          } : undefined}
           data-canvas-expanded={canvasExpanded ? "true" : "false"}
           data-testid="note-modal-dialog"
           onInteractOutside={(e) => {
