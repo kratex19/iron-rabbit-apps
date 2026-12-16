@@ -42,7 +42,7 @@ function isHtmlContent(s) {
 import DisplayControlsButton from "./DisplayControlsButton";
 import QuickGuideButton from "../quickguide/QuickGuideButton";
 import StorageService from "../storage/storageService";
-import { NOTE_COLORS, SOUND_OPTIONS, getNoteColorStyle } from "./constants";
+import { NOTE_COLORS, SOUND_OPTIONS } from "./constants";
 import TemplateModal from "./TemplateModal";
 import TranslateModal from "./TranslateModal";
 import FloatingRichTextToolbar from "./editor/FloatingRichTextToolbar";
@@ -538,10 +538,10 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
         <DialogContent
           className={`${canvasExpanded ? 'max-w-5xl max-h-[95vh] sm:max-h-[95vh]' : 'max-w-lg max-h-[85vh]'} overflow-y-auto overflow-x-hidden transition-[max-width,max-height] duration-200 ease-out border-2 ${colorConfig.class} ${isDark ? 'bg-[#0B1221] backdrop-blur-2xl' : 'bg-white'}`}
           style={{
+            // Keep the accent visible in both normal and expanded Edit Note
+            // modes without changing the modal or text-entry backgrounds.
             borderWidth: '2px',
-            ...(colorConfig.gradient
-              ? getNoteColorStyle(colorConfig, isDark)
-              : (!isDark ? { borderColor: colorConfig.border || colorConfig.accent } : {})),
+            borderColor: colorConfig.border || colorConfig.accent,
           }}
           data-canvas-expanded={canvasExpanded ? "true" : "false"}
           data-testid="note-modal-dialog"
