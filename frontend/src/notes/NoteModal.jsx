@@ -42,7 +42,7 @@ function isHtmlContent(s) {
 import DisplayControlsButton from "./DisplayControlsButton";
 import QuickGuideButton from "../quickguide/QuickGuideButton";
 import StorageService from "../storage/storageService";
-import { NOTE_COLORS, SOUND_OPTIONS } from "./constants";
+import { NOTE_COLORS, SOUND_OPTIONS, getNoteColorStyle } from "./constants";
 import TemplateModal from "./TemplateModal";
 import TranslateModal from "./TranslateModal";
 import FloatingRichTextToolbar from "./editor/FloatingRichTextToolbar";
@@ -502,6 +502,9 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
     }));
   };
   const subcategories = categories[category] || [];
+  // Match the outer Edit Note container to the selected Expanded Text accent.
+  // The existing purple default for new notes remains unchanged.
+  const colorConfig = NOTE_COLORS.find((c) => c.name === color) || NOTE_COLORS[0];
 
   if (!isOpen) return null;
 
@@ -533,7 +536,13 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
         }
       }}>
         <DialogContent
-          className={`${canvasExpanded ? 'max-w-5xl max-h-[95vh] sm:max-h-[95vh]' : 'max-w-lg max-h-[85vh]'} overflow-y-auto overflow-x-hidden transition-[max-width,max-height] duration-200 ease-out ${isDark ? 'bg-[#0B1221] border-white/10' : 'bg-white border-gray-200'}`}
+          className={`${canvasExpanded ? 'max-w-5xl max-h-[95vh] sm:max-h-[95vh]' : 'max-w-lg max-h-[85vh]'} overflow-y-auto overflow-x-hidden transition-[max-width,max-height] duration-200 ease-out border-2 ${colorConfig.class} ${isDark ? 'bg-[#0B1221] backdrop-blur-2xl' : 'bg-white'}`}
+          style={{
+            borderWidth: '2px',
+            ...(colorConfig.gradient
+              ? getNoteColorStyle(colorConfig, isDark)
+              : (!isDark ? { borderColor: colorConfig.border || colorConfig.accent } : {})),
+          }}
           data-canvas-expanded={canvasExpanded ? "true" : "false"}
           data-testid="note-modal-dialog"
           onInteractOutside={(e) => {
