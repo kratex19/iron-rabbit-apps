@@ -1791,7 +1791,7 @@ async def test_concurrent_first_run_initialization_preserves_other_tab_category(
             '[data-testid="notes-grouped-permanent-hierarchy"]'
         ).wait_for(timeout=30000)
         await second_tab.locator(
-            f'[data-testid="home-hierarchy-node-{node_id}']'
+            f'[data-testid="home-hierarchy-node-{node_id}"]'
         ).wait_for(timeout=10000)
         persisted = await read_hierarchy_data(second_tab)
         assert persisted == created, (
