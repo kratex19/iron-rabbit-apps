@@ -247,9 +247,9 @@ async def prepare_page(browser, base_url: str):
 
     await context.route("**/*", block_non_local_requests)
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
-    await page.locator('[data-testid="empty-state-glyph"]').wait_for(
-        timeout=30000
-    )
+    await page.locator(
+        '[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]'
+    ).first.wait_for(timeout=30000)
     await seed_test_database(page)
     await page.reload(wait_until="domcontentloaded")
     await page.locator(
