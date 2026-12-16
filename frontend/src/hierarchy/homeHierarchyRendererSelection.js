@@ -8,6 +8,7 @@ export function shouldUsePermanentHomeHierarchy({
   viewMode,
   filterBy,
   tree,
+  hierarchyInitialized,
 }) {
   return (
     groupByCategory === true &&
@@ -15,6 +16,6 @@ export function shouldUsePermanentHomeHierarchy({
     filterBy !== "archived" &&
     filterBy !== "trash" &&
     Array.isArray(tree) &&
-    tree.length > 0
+    (tree.length > 0 || hierarchyInitialized === true)
   );
 }

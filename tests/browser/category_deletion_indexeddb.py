@@ -107,6 +107,15 @@ async def seed_test_database(
             hierarchyStore.clear();
             if (hierarchyData !== null) {
               hierarchyStore.put(hierarchyData, "hierarchy_data");
+            } else {
+              // These tests exercise the legacy category-management UI.
+              // A deliberately invalid hierarchy record keeps the app on its
+              // fail-closed legacy renderer instead of triggering the new
+              // first-run empty-hierarchy initialization.
+              hierarchyStore.put(
+                { version: -1, hierarchy: null, trash: [] },
+                "hierarchy_data"
+              );
             }
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error);
@@ -284,7 +293,7 @@ async def prepare_page(
     # Establish the localhost origin and let localforage initialize its
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
-    await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
+    await page.locator('[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]').first.wait_for(timeout=30000)
     await seed_test_database(
         page, notes, pinned_subcategory_paths, hierarchy_data, view_mode
     )
@@ -1555,6 +1564,248 @@ async def test_legacy_category_trash_preserves_permanent_id_hierarchy(
         await context.close()
 
 
+async def test_fresh_install_creates_first_main_category_through_home_ui(
+    browser, base_url: str
+) -> None:
+    context = await browser.new_context(service_workers="block")
+    page = await context.new_page()
+
+    async def block_non_local_requests(route):
+        request_host = urlparse(route.request.url).hostname
+        if request_host in ("127.0.0.1", "localhost", "::1"):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await context.route("**/*", block_non_local_requests)
+    try:
+        # Start with a genuinely fresh hierarchy store. The first navigation
+        # creates the app's IndexedDB stores; the fixture then clears every
+        # relevant store and deliberately leaves hierarchy_data absent.
+        await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+        await page.locator('[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]').first.wait_for(timeout=30000)
+
+        await page.evaluate(
+            """async ({ databaseName }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              const requiredStores = ["notes", "settings", "metadata", "hierarchy"];
+              for (const name of requiredStores) {
+                if (!db.objectStoreNames.contains(name)) {
+                  db.close();
+                  throw new Error("Missing required IndexedDB store: " + name);
+                }
+              }
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction(requiredStores, "readwrite");
+                for (const name of requiredStores) tx.objectStore(name).clear();
+                tx.objectStore("settings").put({
+                  id: "app_settings",
+                  theme_preference: "dark",
+                  theme_chooser_seen: true,
+                  tour_completed: true,
+                  quick_access_wizard_seen: true,
+                  category_tree: {},
+                  view_mode: "list",
+                  sort_by: "newest",
+                  trash_retention_days: 7,
+                  pinned_subcategory_paths: [],
+                }, "app_settings");
+                tx.objectStore("metadata").put(true, "migrated_from_backend");
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Fresh-install fixture aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME},
+        )
+
+        assert await read_hierarchy_data(page) is None, (
+            "Fresh-install fixture unexpectedly contains hierarchy_data before reload"
+        )
+
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+
+        initial = await read_hierarchy_data(page)
+        assert initial == {
+            "version": 1,
+            "hierarchy": {"version": 1, "root_ids": [], "nodes": {}},
+            "trash": [],
+        }, f"First-run initialization did not persist the valid empty hierarchy: {initial!r}"
+
+        await page.locator(
+            '[data-testid="hierarchy-create-main-category"]'
+        ).click()
+        editor = page.locator('[data-testid="hierarchy-create-editor-root"]')
+        await editor.wait_for()
+        await page.locator('[data-testid="hierarchy-editor-name"]').fill(
+            "First Main Category"
+        )
+        await editor.get_by_role("button", name="Save").click()
+
+        await page.get_by_text("First Main Category", exact=True).wait_for(timeout=10000)
+        saved = await read_hierarchy_data(page)
+        root_ids = saved["hierarchy"]["root_ids"]
+        assert len(root_ids) == 1, f"Expected exactly one new Main Category: {saved!r}"
+        node_id = root_ids[0]
+        assert saved["hierarchy"]["nodes"][node_id]["name"] == "First Main Category", (
+            f"First Main Category was not saved under its permanent ID: {saved!r}"
+        )
+        assert saved["hierarchy"]["nodes"][node_id]["type"] == "M", (
+            f"First Home-created item was not a Main Category: {saved!r}"
+        )
+
+        # A full page reload must render the saved category from IndexedDB.
+        await page.reload(wait_until="domcontentloaded")
+        await page.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+        await page.locator(f'[data-testid="home-hierarchy-node-{node_id}"]').wait_for(
+            timeout=10000
+        )
+        reloaded = await read_hierarchy_data(page)
+        assert reloaded == saved, (
+            "Reload changed or lost the first Main Category: "
+            f"before={saved!r}; after={reloaded!r}"
+        )
+    finally:
+        await context.close()
+
+
+async def test_concurrent_first_run_initialization_preserves_other_tab_category(
+    browser, base_url: str
+) -> None:
+    """Two tabs initialize a fresh hierarchy concurrently; a created category survives the other tab's reload."""
+    context = await browser.new_context(service_workers="block")
+    first_tab = await context.new_page()
+    second_tab = await context.new_page()
+
+    async def block_non_local_requests(route):
+        request_host = urlparse(route.request.url).hostname
+        if request_host in ("127.0.0.1", "localhost", "::1"):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await context.route("**/*", block_non_local_requests)
+    try:
+        # Open the app once to create the IndexedDB schema, then leave the
+        # hierarchy record genuinely absent for both simultaneous first runs.
+        await first_tab.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+        await first_tab.locator(
+            '[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]'
+        ).first.wait_for(timeout=30000)
+        await first_tab.evaluate(
+            """async ({ databaseName }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction(["notes", "settings", "metadata", "hierarchy"], "readwrite");
+                for (const name of ["notes", "settings", "metadata", "hierarchy"]) {
+                  tx.objectStore(name).clear();
+                }
+                tx.objectStore("settings").put({
+                  id: "app_settings",
+                  theme_preference: "dark",
+                  theme_chooser_seen: true,
+                  tour_completed: true,
+                  quick_access_wizard_seen: true,
+                  category_tree: {},
+                  view_mode: "list",
+                  sort_by: "newest",
+                  trash_retention_days: 7,
+                  pinned_subcategory_paths: [],
+                }, "app_settings");
+                tx.objectStore("metadata").put(true, "migrated_from_backend");
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Concurrent first-run fixture aborted"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME},
+        )
+        assert await read_hierarchy_data(first_tab) is None, (
+            "Concurrent first-run fixture unexpectedly contains hierarchy_data"
+        )
+
+        # Both tabs now read the same missing-record state and attempt the
+        # production first-run initialization at nearly the same time.
+        await asyncio.gather(
+            first_tab.reload(wait_until="domcontentloaded"),
+            second_tab.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded"),
+        )
+        for page in (first_tab, second_tab):
+            await page.locator(
+                '[data-testid="notes-grouped-permanent-hierarchy"]'
+            ).wait_for(timeout=30000)
+
+        empty_record = await read_hierarchy_data(first_tab)
+        assert empty_record == {
+            "version": 1,
+            "hierarchy": {"version": 1, "root_ids": [], "nodes": {}},
+            "trash": [],
+        }, f"Concurrent first-run initialization did not settle on one valid empty record: {empty_record!r}"
+        assert await read_hierarchy_data(second_tab) == empty_record, (
+            "The two tabs observed different persisted hierarchy records after initialization"
+        )
+
+        # Create the first category through the real Home UI in tab one.
+        await first_tab.locator(
+            '[data-testid="hierarchy-create-main-category"]'
+        ).click()
+        editor = first_tab.locator('[data-testid="hierarchy-create-editor-root"]')
+        await editor.wait_for()
+        await first_tab.locator('[data-testid="hierarchy-editor-name"]').fill(
+            "Category Created in First Tab"
+        )
+        await editor.get_by_role("button", name="Save").click()
+        await first_tab.get_by_text(
+            "Category Created in First Tab", exact=True
+        ).wait_for(timeout=10000)
+
+        created = await read_hierarchy_data(first_tab)
+        assert created is not None
+        root_ids = created["hierarchy"]["root_ids"]
+        assert len(root_ids) == 1, f"Expected one Main Category after first-tab creation: {created!r}"
+        node_id = root_ids[0]
+        assert created["hierarchy"]["nodes"][node_id]["name"] == (
+            "Category Created in First Tab"
+        )
+        assert created["hierarchy"]["nodes"][node_id]["type"] == "M"
+
+        # The other tab reloads against the same IndexedDB database. Its
+        # already-initialized first-run path must not replace the saved category.
+        await second_tab.reload(wait_until="domcontentloaded")
+        await second_tab.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+        await second_tab.locator(
+            f'[data-testid="home-hierarchy-node-{node_id}"]'
+        ).wait_for(timeout=10000)
+        persisted = await read_hierarchy_data(second_tab)
+        assert persisted == created, (
+            "Second-tab reload changed or lost the category created by the first tab. "
+            f"Before={created!r}; after={persisted!r}"
+        )
+        print(
+            "PASS: two tabs initialize a fresh hierarchy concurrently; the first "
+            "Main Category persists across the other tab's reload"
+        )
+    finally:
+        await context.close()
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -1568,6 +1819,13 @@ async def run(base_url: str) -> None:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(args=["--no-sandbox"])
         try:
+            await test_fresh_install_creates_first_main_category_through_home_ui(
+                browser, base_url
+            )
+            print("PASS: fresh install initializes an empty hierarchy; first Main Category saves through Home UI and survives reload")
+            await test_concurrent_first_run_initialization_preserves_other_tab_category(
+                browser, base_url
+            )
             await test_archive_and_undo_preserve_newer_edits(browser, base_url)
             print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
             await test_archive_subcategory_includes_deep_descendants_and_undo_restores_paths(

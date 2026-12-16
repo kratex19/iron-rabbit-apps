@@ -6,6 +6,7 @@ describe("Home hierarchy renderer selection", () => {
     viewMode: "list",
     filterBy: "all",
     tree: [{ id: "main-work" }],
+    hierarchyInitialized: true,
   };
 
   test("uses the permanent-ID renderer when grouped List View has a saved tree", () => {
@@ -15,10 +16,18 @@ describe("Home hierarchy renderer selection", () => {
   test.each([
     ["hierarchy is still loading", null],
     ["hierarchy read failed and supplied no tree", undefined],
-    ["saved hierarchy is empty", []],
+    ["saved hierarchy is empty and not initialized", []],
     ["tree is not an array", {}],
   ])("keeps the legacy renderer when %s", (_description, tree) => {
-    expect(shouldUsePermanentHomeHierarchy({ ...base, tree })).toBe(false);
+    expect(shouldUsePermanentHomeHierarchy({ ...base, tree, hierarchyInitialized: false })).toBe(false);
+  });
+
+  test("uses the permanent-ID renderer for a successfully initialized empty hierarchy", () => {
+    expect(shouldUsePermanentHomeHierarchy({
+      ...base,
+      tree: [],
+      hierarchyInitialized: true,
+    })).toBe(true);
   });
 
   test.each([

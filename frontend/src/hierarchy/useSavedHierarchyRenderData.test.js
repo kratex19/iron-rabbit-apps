@@ -63,6 +63,46 @@ function mountHook(storage, initialNotes = []) {
 }
 
 describe("useSavedHierarchyRenderData", () => {
+  test("initializes a fresh empty hierarchy after a successful missing-record read", async () => {
+    const emptyRecord = { version: 1, hierarchy: createEmptyHierarchy(), trash: [] };
+    const storage = {
+      getHierarchyData: jest.fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(emptyRecord),
+      initializeHierarchyDataIfAbsent: jest.fn().mockResolvedValue(emptyRecord),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => { await Promise.resolve(); });
+
+    expect(storage.initializeHierarchyDataIfAbsent).toHaveBeenCalledTimes(1);
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: emptyRecord,
+      renderTree: [],
+      loading: false,
+      error: null,
+    });
+    mounted.unmount();
+  });
+
+  test("does not initialize hierarchy when the storage read fails", async () => {
+    const storage = {
+      getHierarchyData: jest.fn().mockRejectedValue(new Error("storage unavailable")),
+      initializeHierarchyDataIfAbsent: jest.fn(),
+    };
+    const mounted = mountHook(storage);
+
+    await act(async () => { await Promise.resolve(); });
+
+    expect(storage.initializeHierarchyDataIfAbsent).not.toHaveBeenCalled();
+    expect(mounted.getCurrent()).toMatchObject({
+      hierarchyData: null,
+      loading: false,
+      error: "storage unavailable",
+    });
+    mounted.unmount();
+  });
+
   test("loads ID-based hierarchy into isolated hook state", async () => {
     const record = makeRecord();
     const storage = { getHierarchyData: jest.fn().mockResolvedValue(record) };

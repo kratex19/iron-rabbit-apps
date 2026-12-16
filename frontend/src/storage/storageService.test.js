@@ -165,6 +165,57 @@ describe("ID-based hierarchy storage", () => {
     await expect(StorageService.getHierarchyData()).resolves.toEqual(record);
   });
 
+  test("initializes an empty hierarchy only when no record exists", async () => {
+    const initialized = await StorageService.initializeHierarchyDataIfAbsent();
+    expect(initialized).toMatchObject({
+      version: 1,
+      hierarchy: { version: 1, root_ids: [], nodes: {} },
+      trash: [],
+    });
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(initialized);
+
+    const created = await StorageService.createSavedHierarchyNode({
+      type: T.MAIN,
+      name: "First Category",
+      id: "first-category",
+    });
+    expect(created).toMatchObject({ nodeId: "first-category", parentId: null, position: 0 });
+    const afterCreate = await StorageService.getHierarchyData();
+    expect(afterCreate.hierarchy.root_ids).toEqual(["first-category"]);
+    expect(afterCreate.hierarchy.nodes["first-category"].name).toBe("First Category");
+    // A fresh read after creation represents the reload path used by the Home hook.
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(afterCreate);
+
+    const existing = {
+      version: 1,
+      hierarchy: createEmptyHierarchy(),
+      trash: [],
+      retainedMetadata: { preserve: true },
+    };
+    await StorageService.saveHierarchyData(existing);
+    await expect(StorageService.initializeHierarchyDataIfAbsent()).resolves.toEqual(existing);
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(existing);
+  });
+
+  test("does not replace an invalid existing hierarchy record during initialization", async () => {
+    const invalid = { version: 1, hierarchy: { broken: true }, trash: [] };
+    await StorageService.saveHierarchyData(invalid);
+    await expect(StorageService.initializeHierarchyDataIfAbsent()).rejects.toThrow();
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(invalid);
+  });
+
+  test("does not replace a stored null hierarchy record", async () => {
+    const hierarchyStore = localforage.createInstance({
+      name: "IronRabbit",
+      storeName: "hierarchy",
+    });
+    await hierarchyStore.setItem("hierarchy_data", null);
+
+    await expect(StorageService.initializeHierarchyDataIfAbsent()).rejects.toThrow();
+    await expect(hierarchyStore.keys()).resolves.toContain("hierarchy_data");
+    await expect(hierarchyStore.getItem("hierarchy_data")).resolves.toBeNull();
+  });
+
   test("creates a Main Category through the serialized hierarchy storage API", async () => {
     await StorageService.saveHierarchyData({
       version: 1,

@@ -52,7 +52,14 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     }
 
     try {
-      const result = await loadHierarchyRenderData(storage);
+      let result = await loadHierarchyRenderData(storage);
+      if (
+        result.hierarchyData == null
+        && typeof storage.initializeHierarchyDataIfAbsent === "function"
+      ) {
+        await storage.initializeHierarchyDataIfAbsent();
+        result = await loadHierarchyRenderData(storage);
+      }
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
 
       setHierarchyData(result.hierarchyData);

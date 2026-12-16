@@ -2728,8 +2728,23 @@ export default function NotesApp() {
     );
   };
 
+  // Decide whether the permanent-ID hierarchy owns this Home render before
+  // the legacy zero-notes empty state can return early. A valid empty hierarchy
+  // is still a usable Home screen: it must expose the first Main Category action.
+  const usePermanentHomeHierarchy = shouldUsePermanentHomeHierarchy({
+    groupByCategory,
+    viewMode,
+    filterBy,
+    tree: homeHierarchyRenderData.tree,
+    hierarchyInitialized: (
+      !savedHierarchyRenderData.loading
+      && !savedHierarchyRenderData.error
+      && savedHierarchyRenderData.hierarchyData != null
+    ),
+  });
+
   const renderNotes = () => {
-    if (processedNotes.length === 0) {
+    if (processedNotes.length === 0 && !usePermanentHomeHierarchy) {
       // Special-case the Uncategorized filter with a friendlier
       // "You're clean — no loose tiles" empty-state. This is purely
       // visual: no Uncategorized container is created here — the
@@ -3014,14 +3029,9 @@ export default function NotesApp() {
     }
 
     // Activate the permanent-ID renderer only in grouped List View and
-    // only after a saved hierarchy tree exists. Keep the legacy renderer as
-    // the safe fallback for empty/uninitialized hierarchy storage.
-    if (shouldUsePermanentHomeHierarchy({
-      groupByCategory,
-      viewMode,
-      filterBy,
-      tree: homeHierarchyRenderData.tree,
-    })) {
+    // after a valid hierarchy record has loaded, including a new empty
+    // record. Loading and failed reads retain the legacy renderer.
+    if (usePermanentHomeHierarchy) {
       const handleSavedHierarchyAccordion = async (nodeId, isOpen) => {
         try {
           await savedHierarchyRenderData.setAccordionOpen(nodeId, isOpen);
