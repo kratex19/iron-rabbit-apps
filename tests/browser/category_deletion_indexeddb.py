@@ -1679,6 +1679,192 @@ async def test_fresh_install_creates_first_main_category_through_home_ui(
         await context.close()
 
 
+async def test_concurrent_first_run_initialization_preserves_other_tab_category(
+    browser, base_url: str
+) -> None:
+    """A second tab's first-run initializer must not overwrite a category committed by the first tab."""
+    context = await browser.new_context(service_workers="block")
+    first_tab = await context.new_page()
+
+    async def block_non_local_requests(route):
+        request_host = urlparse(route.request.url).hostname
+        if request_host in ("127.0.0.1", "localhost", "::1"):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    await context.route("**/*", block_non_local_requests)
+    second_tab = None
+    lock_task = None
+    try:
+        await first_tab.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+        await first_tab.locator(
+            '[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]'
+        ).first.wait_for(timeout=30000)
+
+        # Remove the first tab's initial empty record. It remains open, while
+        # the second tab performs a fresh first-run read and initialization.
+        await first_tab.evaluate(
+            """async ({ databaseName }) => {
+              const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open(databaseName);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction("hierarchy", "readwrite");
+                tx.objectStore("hierarchy").clear();
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error);
+                tx.onabort = () => reject(tx.error || new Error("Could not clear first-run fixture"));
+              });
+              db.close();
+            }""",
+            {"databaseName": DATABASE_NAME},
+        )
+
+        timestamp = now_iso()
+        category_record = {
+            "version": 1,
+            "hierarchy": {
+                "version": 1,
+                "root_ids": ["race-main"],
+                "nodes": {
+                    "race-main": {
+                        "id": "race-main",
+                        "type": "M",
+                        "name": "Category Created in First Tab",
+                        "parent_id": None,
+                        "children_ids": [],
+                        "position": 0,
+                        "accordion_open": False,
+                        "favorite": False,
+                        "pinned": False,
+                        "icon": None,
+                        "appearance": {},
+                        "description": "",
+                        "seo": {
+                            "slug": None,
+                            "canonical_url": None,
+                            "title": None,
+                            "description": None,
+                            "keywords": [],
+                        },
+                        "ecommerce": {
+                            "enabled": False,
+                            "sku": None,
+                            "product_id": None,
+                            "attributes": {},
+                        },
+                        "created_at": timestamp,
+                        "updated_at": timestamp,
+                    }
+                },
+            },
+            "trash": [],
+        }
+
+        # Hold a real IndexedDB write transaction while the second tab reaches
+        # its own initializeHierarchyDataIfAbsent() read/write transaction.
+        lock_task = asyncio.create_task(
+            first_tab.evaluate(
+                """async ({ databaseName, categoryRecord }) => {
+                  const db = await new Promise((resolve, reject) => {
+                    const request = indexedDB.open(databaseName);
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                  });
+                  const tx = db.transaction("hierarchy", "readwrite");
+                  const store = tx.objectStore("hierarchy");
+                  window.__releaseFirstRunRaceLock = false;
+                  window.__firstRunRaceLockReady = false;
+
+                  const completed = new Promise((resolve, reject) => {
+                    tx.oncomplete = () => {
+                      db.close();
+                      resolve();
+                    };
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error || new Error("First-tab race transaction aborted"));
+                  });
+
+                  const keepTransactionActive = () => {
+                    const request = store.get("__first_run_race_lock__");
+                    request.onsuccess = () => {
+                      if (window.__releaseFirstRunRaceLock) {
+                        // The first tab commits its category before the
+                        // second tab's queued initializer can acquire the lock.
+                        store.put(categoryRecord, "hierarchy_data");
+                      } else {
+                        keepTransactionActive();
+                      }
+                    };
+                    request.onerror = () => tx.abort();
+                  };
+
+                  keepTransactionActive();
+                  window.__firstRunRaceLockReady = true;
+                  await completed;
+                }""",
+                {"databaseName": DATABASE_NAME, "categoryRecord": category_record},
+            )
+        )
+        await first_tab.wait_for_function(
+            "window.__firstRunRaceLockReady === true", timeout=10000
+        )
+
+        second_tab = await context.new_page()
+        await second_tab.add_init_script(
+            """(() => {
+              const originalTransaction = IDBDatabase.prototype.transaction;
+              IDBDatabase.prototype.transaction = function(storeNames, mode, options) {
+                const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+                if (names.includes("hierarchy") && mode === "readwrite") {
+                  window.__secondTabRequestedHierarchyWrite = true;
+                }
+                return originalTransaction.call(this, storeNames, mode, options);
+              };
+            })();"""
+        )
+        await second_tab.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
+        await second_tab.wait_for_function(
+            "window.__secondTabRequestedHierarchyWrite === true", timeout=30000
+        )
+
+        # The second tab's initializer is queued behind the active transaction.
+        # Once the first tab commits its category, the initializer must read
+        # and preserve that record instead of replacing it with an empty tree.
+        await first_tab.evaluate("window.__releaseFirstRunRaceLock = true")
+        await lock_task
+        lock_task = None
+
+        await second_tab.locator(
+            '[data-testid="notes-grouped-permanent-hierarchy"]'
+        ).wait_for(timeout=30000)
+        await second_tab.get_by_text(
+            "Category Created in First Tab", exact=True
+        ).wait_for(timeout=10000)
+
+        persisted = await read_hierarchy_data(second_tab)
+        assert persisted == category_record, (
+            "Second-tab first-run initialization overwrote or changed the "
+            f"category committed by the first tab. Expected={category_record!r}; "
+            f"actual={persisted!r}"
+        )
+        print(
+            "PASS: concurrent second-tab first-run initialization preserves "
+            "the Main Category committed by the first tab"
+        )
+    finally:
+        if lock_task is not None and not lock_task.done():
+            try:
+                await first_tab.evaluate("window.__releaseFirstRunRaceLock = true")
+                await lock_task
+            except Exception:
+                lock_task.cancel()
+        await context.close()
+
+
 async def run(base_url: str) -> None:
     parsed = urlparse(base_url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -1696,6 +1882,9 @@ async def run(base_url: str) -> None:
                 browser, base_url
             )
             print("PASS: fresh install initializes an empty hierarchy; first Main Category saves through Home UI and survives reload")
+            await test_concurrent_first_run_initialization_preserves_other_tab_category(
+                browser, base_url
+            )
             await test_archive_and_undo_preserve_newer_edits(browser, base_url)
             print("PASS: category Archive persists; unrelated notes remain untouched; Undo preserves newer edits")
             await test_archive_subcategory_includes_deep_descendants_and_undo_restores_paths(
