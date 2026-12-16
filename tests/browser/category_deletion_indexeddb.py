@@ -293,7 +293,7 @@ async def prepare_page(
     # Establish the localhost origin and let localforage initialize its
     # database/stores in this isolated context before inserting fixture data.
     await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
-    await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
+    await page.locator('[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]').first.wait_for(timeout=30000)
     await seed_test_database(
         page, notes, pinned_subcategory_paths, hierarchy_data, view_mode
     )
@@ -1583,7 +1583,7 @@ async def test_fresh_install_creates_first_main_category_through_home_ui(
         # creates the app's IndexedDB stores; the fixture then clears every
         # relevant store and deliberately leaves hierarchy_data absent.
         await page.goto(f"{base_url}/?screenshot=1", wait_until="domcontentloaded")
-        await page.locator('[data-testid="empty-state-glyph"]').wait_for(timeout=30000)
+        await page.locator('[data-testid="empty-state-glyph"], [data-testid="notes-grouped-permanent-hierarchy"]').first.wait_for(timeout=30000)
 
         await page.evaluate(
             """async ({ databaseName }) => {
