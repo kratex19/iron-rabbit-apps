@@ -256,6 +256,22 @@ describe("atomic new-note permanent-ID hierarchy association transaction", () =>
     expect(context.notify).not.toHaveBeenCalled();
   });
 
+
+  test("aborts without writes when the saved hierarchy record is missing", async () => {
+    const context = startTransaction();
+    const { note } = context.records;
+
+    context.succeed("notes", note.id, undefined);
+    context.succeed("hierarchy", "hierarchy_data", undefined);
+
+    await expect(context.promise).rejects.toMatchObject({
+      code: "HIERARCHY_DATA_NOT_FOUND",
+    });
+    expect(context.transaction.abort).toHaveBeenCalledTimes(1);
+    expect(context.writes).toHaveLength(0);
+    expect(context.notify).not.toHaveBeenCalled();
+  });
+
   test("aborts and performs no writes when either storage read fails", async () => {
     const context = startTransaction();
     const readError = new Error("hierarchy read failed");
