@@ -18,6 +18,7 @@ import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoad
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
+import { runNewNoteHierarchyAssociationTransaction } from "./newNoteHierarchyAssociationTransaction";
 import { moveAllNotesToUncategorizedInIndexedDb, moveNoteToUncategorizedInIndexedDb, restoreNoteCategoryForUndoInIndexedDb, restoreNoteCategoryIfUnchangedInIndexedDb, restoreNoteLifecycleIfUnchangedInIndexedDb, transitionAllNotesUnderCategoryInIndexedDb, transitionNoteLifecycleInIndexedDb, updateSettingsAtomicallyInIndexedDb } from "./noteLifecycleTransactions";
 
 // Configure separate stores for different data types
@@ -207,6 +208,53 @@ async function reassignNoteHierarchyAssociationAtomically({
   });
 }
 
+/**
+ * Atomically save a new note and its explicit permanent-ID hierarchy
+ * association. Existing saveNote() remains a full-object legacy passthrough.
+ */
+async function saveNewNoteWithHierarchyAssociationAtomically({
+  note,
+  targetNodeId,
+  targetNodeType,
+  expectedTargetPath,
+}) {
+  await Promise.all([notesStore.ready(), hierarchyStore.ready()]);
+
+  const stores = [notesStore, hierarchyStore];
+  if (stores.some(store =>
+    store.driver() !== store.INDEXEDDB || !store._dbInfo?.db
+  )) {
+    throw createAssociationSaveError(
+      "Saving a new note with a permanent-ID hierarchy association requires IndexedDB. Nothing was changed.",
+      "ATOMIC_NEW_NOTE_SAVE_UNAVAILABLE"
+    );
+  }
+
+  const requiredStoreNames = ["notes", "hierarchy"];
+  const dbInfo = stores.map(store => store._dbInfo).find(info => {
+    const db = info?.db;
+    return db
+      && db.name === "IronRabbit"
+      && requiredStoreNames.every(name => db.objectStoreNames.contains(name));
+  });
+
+  if (!dbInfo?.db) {
+    throw createAssociationSaveError(
+      "The notes and hierarchy stores are not available in one IndexedDB database. Nothing was changed.",
+      "ATOMIC_NEW_NOTE_SAVE_UNAVAILABLE"
+    );
+  }
+
+  return runNewNoteHierarchyAssociationTransaction({
+    db: dbInfo.db,
+    note,
+    targetNodeId,
+    targetNodeType,
+    expectedTargetPath,
+    notify: notifyHierarchyDataChanged,
+  });
+}
+
 // ==================== STORAGE INTERFACE ====================
 // This is the abstract interface. Future cloud sync will implement this same API.
 
@@ -357,6 +405,17 @@ export const StorageService = {
       snapshot,
       updatedAt: () => updatedAt || new Date().toISOString(),
     });
+  },
+
+  /**
+   * Save a brand-new note and its explicitly selected permanent-ID hierarchy
+   * destination together. This does not alter note title or legacy category
+   * fields and does not change the existing saveNote() contract.
+   */
+  async saveNewNoteWithHierarchyAssociation(selection) {
+    return runHierarchyMutation(() =>
+      saveNewNoteWithHierarchyAssociationAtomically(selection)
+    );
   },
 
   async saveNote(note) {
