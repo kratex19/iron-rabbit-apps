@@ -1,9 +1,9 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 
 /**
  * Isolated destination picker for the permanent-ID hierarchy.
- * It is intentionally read-only: creating or editing hierarchy nodes remains
- * the responsibility of the hierarchy editor, not the New Note selector.
+ * It can create a new Main Category independently of the note title; other
+ * hierarchy editing remains the responsibility of the hierarchy editor.
  */
 
 function buildDestinationOptions(hierarchyData) {
@@ -53,14 +53,36 @@ export default function NewNoteHierarchyDestinationSelector({
   loading = false,
   error = null,
   isDark = false,
+  onCreateMainCategory,
+  creatingMainCategory = false,
 }) {
+  const [newMainCategoryName, setNewMainCategoryName] = useState("");
   const options = useMemo(
     () => buildDestinationOptions(hierarchyData),
     [hierarchyData]
   );
 
   const selectedId = value?.targetNodeId || "";
-  const unavailable = disabled || loading || !!error || options.length === 0;
+  const unavailable = disabled || loading || !!error;
+  const canCreateMainCategory =
+    typeof onCreateMainCategory === "function" && !unavailable && !creatingMainCategory;
+
+  const handleCreateMainCategory = async () => {
+    const name = newMainCategoryName.trim();
+    if (!name || !canCreateMainCategory) return;
+
+    const expectedHierarchySnapshot = JSON.stringify(hierarchyData?.hierarchy);
+    const result = await onCreateMainCategory(name, expectedHierarchySnapshot);
+    const createdNodeId = result?.nodeId || result?.id;
+    if (typeof createdNodeId === "string" && createdNodeId) {
+      onChange?.({
+        targetNodeId: createdNodeId,
+        targetNodeType: "M",
+        expectedTargetPath: [name],
+      });
+      setNewMainCategoryName("");
+    }
+  };
 
   const handleChange = event => {
     const selected = options.find(option => option.id === event.target.value);
@@ -99,6 +121,35 @@ export default function NewNoteHierarchyDestinationSelector({
           </option>
         ))}
       </select>
+      {typeof onCreateMainCategory === "function" && (
+        <div className="flex items-center gap-2 pt-2" data-testid="new-note-create-main-category">
+          <input
+            type="text"
+            value={newMainCategoryName}
+            onChange={event => setNewMainCategoryName(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                handleCreateMainCategory();
+              }
+            }}
+            disabled={unavailable || creatingMainCategory}
+            aria-label="New Main Category name"
+            placeholder="New Main Category name"
+            className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm ${isDark
+              ? "border-slate-600 bg-slate-900 text-slate-100"
+              : "border-gray-300 bg-white text-gray-900"}`}
+          />
+          <button
+            type="button"
+            onClick={handleCreateMainCategory}
+            disabled={!newMainCategoryName.trim() || !canCreateMainCategory}
+            className="shrink-0 rounded-md border border-emerald-500/60 px-3 py-2 text-sm font-medium text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {creatingMainCategory ? "Creating…" : "Create M"}
+          </button>
+        </div>
+      )}
       <p
         id="new-note-hierarchy-destination-status"
         className={`text-xs ${isDark ? "text-slate-400" : "text-gray-500"}`}
