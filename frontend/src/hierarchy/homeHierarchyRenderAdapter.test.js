@@ -106,6 +106,31 @@ describe("read-only Home hierarchy render adapter", () => {
     expect(result.unresolved_notes).toEqual([]);
   });
 
+  test("places a user-selected note under its permanent node even without a legacy category path", () => {
+    const { hierarchyData, renderTree } = makeFixture();
+    const note = {
+      id: "new-user-selected-note",
+      title: "Independent title",
+    };
+    hierarchyData.note_associations.by_note_id[note.id] = {
+      hierarchy_node_id: "id-projects",
+      node_type: T.SUBCATEGORY,
+      provenance: "user_selected",
+      target_path: ["Work", "Projects"],
+    };
+
+    const result = buildHomeHierarchyRenderData(
+      renderTree,
+      [note],
+      hierarchyData
+    );
+
+    expect(result.tree[0].children[0].notes).toEqual([note]);
+    expect(result.uncategorized_notes).toEqual([]);
+    expect(result.unresolved_notes).toEqual([]);
+    expect(result.resolved_note_ids).toEqual([note.id]);
+  });
+
   test("retains empty hierarchy nodes and preserves the supplied note subset", () => {
     const { hierarchyData, renderTree } = makeFixture();
     const visible = { id: "note-work", category_path: ["Work"] };
