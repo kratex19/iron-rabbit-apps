@@ -525,4 +525,145 @@ describe("reviewed note permanent-ID association record", () => {
   });
 
 
+  test("validates explicit user-selected M and SC associations without legacy review fields", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        "new-note-m": {
+          hierarchy_node_id: "permanent-work",
+          node_type: "M",
+          provenance: "user_selected",
+          target_path: ["Work"],
+        },
+        "new-note-sc": {
+          hierarchy_node_id: "permanent-projects",
+          node_type: "SC",
+          provenance: "user_selected",
+          target_path: ["Work", "Projects"],
+        },
+      },
+    };
+
+    expect(validateNotePermanentIdAssociations(associations, hierarchy))
+      .toEqual({ valid: true, errors: [] });
+  });
+
+  test("resolves user-selected associations independently of the note's legacy category path", () => {
+    const hierarchy = makeHierarchy();
+    const association = {
+      hierarchy_node_id: "permanent-projects",
+      node_type: "SC",
+      provenance: "user_selected",
+      target_path: ["Work", "Projects"],
+    };
+    const associations = {
+      version: 1,
+      by_note_id: { "new-note": association },
+    };
+    const note = {
+      id: "new-note",
+      title: "Independent title",
+      category_path: ["Old", "Legacy"],
+    };
+
+    expect(getReviewedNoteHierarchyAssociation(note, associations, hierarchy))
+      .toBe(association);
+    expect(resolveReviewedNoteHierarchyAssociations(
+      [note],
+      associations,
+      hierarchy
+    ).by_note_id["new-note"]).toBe(association);
+  });
+
+  test("rejects user-selected associations with missing permanent IDs or incorrect node types", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        missing: {
+          node_type: "M",
+          provenance: "user_selected",
+          target_path: ["Work"],
+        },
+        mismatch: {
+          hierarchy_node_id: "permanent-projects",
+          node_type: "M",
+          provenance: "user_selected",
+          target_path: ["Work", "Projects"],
+        },
+      },
+    };
+
+    const result = validateNotePermanentIdAssociations(associations, hierarchy);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Association for note missing: permanent hierarchy node ID is missing."
+    );
+    expect(result.errors).toContain(
+      "Association for note mismatch: selected type does not match the target node."
+    );
+  });
+
+  test("rejects missing or incorrect user-selected provenance", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        missing: {
+          hierarchy_node_id: "permanent-work",
+          node_type: "M",
+          target_path: ["Work"],
+        },
+        incorrect: {
+          hierarchy_node_id: "permanent-work",
+          node_type: "M",
+          provenance: "user_selection",
+          target_path: ["Work"],
+        },
+      },
+    };
+
+    const result = validateNotePermanentIdAssociations(associations, hierarchy);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Association for note missing: must be explicitly reviewed."
+    );
+    expect(result.errors).toContain(
+      "Association for note incorrect: must be explicitly reviewed."
+    );
+  });
+
+  test("rejects missing and stale user-selected target paths", () => {
+    const hierarchy = makeHierarchy();
+    const associations = {
+      version: 1,
+      by_note_id: {
+        missing: {
+          hierarchy_node_id: "permanent-work",
+          node_type: "M",
+          provenance: "user_selected",
+        },
+        stale: {
+          hierarchy_node_id: "permanent-projects",
+          node_type: "SC",
+          provenance: "user_selected",
+          target_path: ["Work", "Archived"],
+        },
+      },
+    };
+
+    const result = validateNotePermanentIdAssociations(associations, hierarchy);
+
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain(
+      "Association for note missing: selected target path is invalid."
+    );
+    expect(result.errors).toContain(
+      "Association for note stale: selected target path does not match or cannot be verified against the current hierarchy path."
+    );
+  });
+
 });
