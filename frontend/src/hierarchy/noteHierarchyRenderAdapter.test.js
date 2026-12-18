@@ -78,6 +78,26 @@ describe("read-only note hierarchy render adapter", () => {
     expect(result.unresolved_notes).toEqual([]);
   });
 
+  test("groups user-selected notes by permanent ID without requiring a legacy category path", () => {
+    const hierarchyData = makeHierarchyData();
+    const selected = {
+      id: "new-selected-note",
+      title: "Independent title",
+    };
+    hierarchyData.note_associations.by_note_id[selected.id] = {
+      hierarchy_node_id: "node-projects",
+      node_type: T.SUBCATEGORY,
+      provenance: "user_selected",
+      target_path: ["Work", "Projects"],
+    };
+
+    const result = buildNoteHierarchyRenderData([selected], hierarchyData);
+
+    expect(result.by_hierarchy_node_id["node-projects"]).toEqual([selected]);
+    expect(result.resolved_note_ids).toEqual([selected.id]);
+    expect(result.unresolved_notes).toEqual([]);
+  });
+
   test("leaves changed-path and unreviewed notes unresolved", () => {
     const hierarchyData = makeHierarchyData();
     const changed = {
