@@ -1581,3 +1581,48 @@ describe("Tile Pack and hierarchy data isolation", () => {
     await expect(StorageService.getNote(appliedTile.id)).resolves.toEqual(appliedTile);
   });
 });
+
+describe("atomic new-note hierarchy association storage service", () => {
+  test("fails closed on the fallback driver without saving the note or changing hierarchy data", async () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.MAIN,
+      name: "Work",
+      id: "main-work",
+    });
+    hierarchy = addHierarchyNode(hierarchy, {
+      type: T.SUBCATEGORY,
+      name: "Projects",
+      parentId: "main-work",
+      id: "subcategory-projects",
+    });
+    const hierarchyRecord = {
+      version: 1,
+      hierarchy,
+      trash: [],
+      note_associations: {
+        version: 1,
+        by_note_id: {},
+      },
+    };
+    const note = {
+      id: "new-note-atomic-fallback",
+      title: "Independent note title",
+      content: "Do not partially save this note",
+      ui_brightness: { text: 0.7, bg: 0.25 },
+    };
+    await StorageService.saveHierarchyData(hierarchyRecord);
+
+    await expect(StorageService.saveNewNoteWithHierarchyAssociation({
+      note,
+      targetNodeId: "subcategory-projects",
+      targetNodeType: T.SUBCATEGORY,
+      expectedTargetPath: ["Work", "Projects"],
+    })).rejects.toMatchObject({
+      code: "ATOMIC_NEW_NOTE_SAVE_UNAVAILABLE",
+    });
+
+    await expect(StorageService.getNote(note.id)).resolves.toBeNull();
+    await expect(StorageService.getHierarchyData()).resolves.toEqual(hierarchyRecord);
+  });
+});
