@@ -52,8 +52,29 @@ export function buildHomeHierarchyRenderData(
     return !note.category_path.some(segment => String(segment ?? "").trim());
   };
 
-  const uncategorizedNotes = categoryNotes.filter(isUncategorized);
-  const notesForReview = categoryNotes.filter(note => !isUncategorized(note));
+  // Resolve explicitly selected permanent-ID links before applying the
+  // legacy Uncategorized classification. A valid user-selected destination
+  // takes priority even when the note has no legacy category fields.
+  const allCategoryNoteData = buildNoteHierarchyRenderData(
+    categoryNotes,
+    hierarchyData
+  );
+  const resolvedNoteIds = new Set(allCategoryNoteData.resolved_note_ids);
+  const isResolvedUserSelection = note => {
+    const noteId = note?.id;
+    const association = typeof noteId === "string"
+      ? hierarchyData?.note_associations?.by_note_id?.[noteId]
+      : null;
+    return association?.provenance === "user_selected" &&
+      resolvedNoteIds.has(noteId);
+  };
+
+  const uncategorizedNotes = categoryNotes.filter(note =>
+    isUncategorized(note) && !isResolvedUserSelection(note)
+  );
+  const notesForReview = categoryNotes.filter(note =>
+    !isUncategorized(note) || isResolvedUserSelection(note)
+  );
   const noteData = buildNoteHierarchyRenderData(notesForReview, hierarchyData);
 
   const attachNotes = nodes => nodes.map(node => ({
