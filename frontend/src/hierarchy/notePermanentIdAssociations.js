@@ -143,6 +143,51 @@ export function validateNotePermanentIdAssociations(
       errors.push(`${prefix} entry must be an object.`);
       return;
     }
+    // New notes may be linked by an explicit user selection rather than
+    // by the legacy migration-review process. Keep this record shape distinct:
+    // it must not require or fabricate legacy IDs or reviewed provenance.
+    if (association.provenance === "user_selected") {
+      if (typeof association.hierarchy_node_id !== "string" ||
+          !association.hierarchy_node_id.trim()) {
+        errors.push(`${prefix} permanent hierarchy node ID is missing.`);
+        return;
+      }
+      if (!ALLOWED_TYPES.has(association.node_type)) {
+        errors.push(`${prefix} selected hierarchy node type is invalid.`);
+      }
+      if (!Array.isArray(association.target_path) ||
+          association.target_path.length === 0 ||
+          !association.target_path.every(segment =>
+            typeof segment === "string" && segment.trim()
+          )) {
+        errors.push(`${prefix} selected target path is invalid.`);
+      }
+
+      const selectedTarget = nodes[association.hierarchy_node_id];
+      if (!selectedTarget) {
+        errors.push(`${prefix} target hierarchy node does not exist.`);
+      } else {
+        if (selectedTarget.type !== association.node_type) {
+          errors.push(`${prefix} selected type does not match the target node.`);
+        }
+        const currentTargetPath = getHierarchyNodePath(
+          hierarchyState,
+          association.hierarchy_node_id
+        );
+        if (
+          !Array.isArray(association.target_path) ||
+          !currentTargetPath ||
+          currentTargetPath.length !== association.target_path.length ||
+          !currentTargetPath.every((segment, index) =>
+            segment === association.target_path[index]
+          )
+        ) {
+          errors.push(`${prefix} selected target path does not match or cannot be verified against the current hierarchy path.`);
+        }
+      }
+      return;
+    }
+
     if (association.reviewed !== true) {
       errors.push(`${prefix} must be explicitly reviewed.`);
     }
@@ -248,6 +293,10 @@ export function getReviewedNoteHierarchyAssociation(
   const association = associations.by_note_id[note.id];
   if (!association) return null;
 
+  // A user-selected association is independent of the note's legacy
+  // category_path. Its permanent target path was verified above.
+  if (association.provenance === "user_selected") return association;
+
   const notePath = getNoteCategoryPath(note);
   const reviewedPath = association.reviewed_path;
   if (
@@ -292,11 +341,15 @@ export function resolveReviewedNoteHierarchyAssociations(
     const association = associations.by_note_id[note.id];
     if (!association) return;
 
+    // User-selected links do not depend on the legacy category path.
+    // Their permanent target path and node type were checked by validation.
+    const isUserSelected = association.provenance === "user_selected";
     const notePath = getNoteCategoryPath(note);
     const reviewedPath = association.reviewed_path;
-    const matchesReviewedPath =
+    const matchesReviewedPath = isUserSelected || (
       notePath.length === reviewedPath.length &&
-      notePath.every((segment, index) => segment === reviewedPath[index]);
+      notePath.every((segment, index) => segment === reviewedPath[index])
+    );
 
     if (matchesReviewedPath) {
       Object.defineProperty(byNoteId, note.id, {
