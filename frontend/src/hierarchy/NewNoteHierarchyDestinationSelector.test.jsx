@@ -1,5 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { Simulate } from "react-dom/test-utils";
 import NewNoteHierarchyDestinationSelector, {
   buildDestinationOptions,
 } from "./NewNoteHierarchyDestinationSelector";
@@ -140,15 +141,13 @@ describe("NewNoteHierarchyDestinationSelector", () => {
 
     const input = mounted.container.querySelector('input[aria-label="New Main Category name"]');
     const button = mounted.container.querySelector('button');
-    await act(async () => {
-      input.value = "Garden";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    // React's controlled input is updated through its native value setter.
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      ).set;
       setter.call(input, "Garden");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      Simulate.change(input);
     });
     await act(async () => {
       button.click();
