@@ -63,7 +63,12 @@ export default function NewNoteHierarchyDestinationSelector({
   );
 
   const selectedId = value?.targetNodeId || "";
-  const unavailable = disabled || loading || !!error;
+  const hierarchyAvailable =
+    !!hierarchyData?.hierarchy &&
+    !!hierarchyData.hierarchy.nodes &&
+    typeof hierarchyData.hierarchy.nodes === "object" &&
+    Array.isArray(hierarchyData.hierarchy.root_ids);
+  const unavailable = disabled || loading || !!error || !hierarchyAvailable;
   const canCreateMainCategory =
     typeof onCreateMainCategory === "function" && !unavailable && !creatingMainCategory;
 
@@ -112,13 +117,16 @@ export default function NewNoteHierarchyDestinationSelector({
           ? "border-slate-600 bg-slate-900 text-slate-100"
           : "border-gray-300 bg-white text-gray-900"}`}
       >
-        <option value="">
-          {loading ? "Loading categories…" : options.length ? "Choose a category…" : "No saved categories yet"}
-        </option>
+        <option
+          value=""
+          label={loading ? "Loading categories…" : options.length ? "Choose a category…" : "No saved categories yet"}
+        />
         {options.map(option => (
-          <option key={option.id} value={option.id}>
-            {option.label} ({option.type})
-          </option>
+          <option
+            key={option.id}
+            value={option.id}
+            label={`${option.label} (${option.type})`}
+          />
         ))}
       </select>
       {typeof onCreateMainCategory === "function" && (
