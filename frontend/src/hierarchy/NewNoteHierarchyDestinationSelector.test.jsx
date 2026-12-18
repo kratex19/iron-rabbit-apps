@@ -134,6 +134,38 @@ describe("NewNoteHierarchyDestinationSelector", () => {
     unavailable.unmount();
   });
 
+  test("creates a Main Category independently and selects its permanent ID", async () => {
+    const onCreateMainCategory = jest.fn().mockResolvedValue({ nodeId: "main-garden" });
+    const mounted = mountSelector({ onCreateMainCategory });
+
+    const input = mounted.container.querySelector('input[aria-label="New Main Category name"]');
+    const button = mounted.container.querySelector('button');
+    await act(async () => {
+      input.value = "Garden";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // React's controlled input is updated through its native value setter.
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setter.call(input, "Garden");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      button.click();
+    });
+
+    expect(onCreateMainCategory).toHaveBeenCalledWith(
+      "Garden",
+      JSON.stringify(makeHierarchyData().hierarchy)
+    );
+    expect(mounted.onChange).toHaveBeenCalledWith({
+      targetNodeId: "main-garden",
+      targetNodeType: "M",
+      expectedTargetPath: ["Garden"],
+    });
+    mounted.unmount();
+  });
+
   test("does not offer malformed or unreachable hierarchy records", () => {
     const malformed = {
       hierarchy: {
