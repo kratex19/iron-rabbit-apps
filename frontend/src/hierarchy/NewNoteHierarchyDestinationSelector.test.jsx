@@ -147,7 +147,7 @@ describe("NewNoteHierarchyDestinationSelector", () => {
         "value"
       ).set;
       setter.call(input, "Garden");
-      Simulate.change(input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
       button.click();
