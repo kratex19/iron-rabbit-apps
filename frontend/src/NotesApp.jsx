@@ -1058,6 +1058,9 @@ export default function NotesApp() {
     } catch (err) {
       console.error("Error:", err);
       toast.error("Failed to save");
+      // Keep the note editor open when its selected permanent-ID transaction fails.
+      // The caller must not interpret a rejected atomic save as success.
+      if (selectedHierarchyDestination) throw err;
     }
   };
 
