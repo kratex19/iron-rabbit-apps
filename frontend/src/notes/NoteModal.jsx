@@ -49,6 +49,7 @@ import FloatingRichTextToolbar from "./editor/FloatingRichTextToolbar";
 import EventsSection from "./EventsSection";
 import ChecklistSection from "./ChecklistSection";
 import CategoryPathAccordion from "./CategoryPathAccordion";
+import NewNoteHierarchyDestinationSelector from "../hierarchy/NewNoteHierarchyDestinationSelector";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -97,7 +98,7 @@ function irSaveDiagPreview(s) {
   };
 }
 
-export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline, onOpenCalculator, isDark, categories, existingPaths = [], templates, allTags = [], uiBrightness, onBrightnessChange, focusOverrideBrightness = null, pinnedSubcategoryKeys = null }) {
+export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline, onOpenCalculator, isDark, categories, existingPaths = [], templates, allTags = [], uiBrightness, onBrightnessChange, focusOverrideBrightness = null, pinnedSubcategoryKeys = null, savedHierarchyData = null, savedHierarchyLoading = false, savedHierarchyError = null, onCreateMainCategory = null, creatingMainCategory = false }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -125,6 +126,8 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
   // mirrors `subcategory`; anything deeper is stored ONLY in this array
   // (persisted as `category_path` on the note).
   const [categoryPath, setCategoryPath] = useState([]);
+  // Separate permanent-ID destination selection; legacy category editing remains independent.
+  const [savedHierarchyDestination, setSavedHierarchyDestination] = useState(null);
   const [alarm, setAlarm] = useState({ enabled: false, datetime: null, sound: "bell", haptic: false });
   const [alarmDate, setAlarmDate] = useState(null);
   const [alarmTime, setAlarmTime] = useState("12:00");
@@ -384,6 +387,7 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
       setChecklist([]);
       setCategory(""); setSubcategory("");
       setCategoryPath([]);
+      setSavedHierarchyDestination(null);
       setAlarm({ enabled: false, datetime: null, sound: "bell", haptic: false });
       setAlarmDate(null); setAlarmTime("12:00");
       setRecurring({ enabled: false, frequency: "weekly", days: [] });
@@ -402,6 +406,7 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
     setSubcategory(template.subcategory || "");
     // Templates predate infinite nesting; derive a legacy 2-level path.
     setCategoryPath([template.category, template.subcategory].filter((s) => s && String(s).trim()));
+    setSavedHierarchyDestination(null);
     setShowTemplates(false);
   };
 
@@ -754,6 +759,21 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
                 noteTitle={title}
               />
             </div>
+
+            {!note?.id && (
+              <div className={`border-t pt-3 ${isDark ? "border-white/10" : "border-gray-200"}`}>
+                <NewNoteHierarchyDestinationSelector
+                  hierarchyData={savedHierarchyData}
+                  value={savedHierarchyDestination}
+                  onChange={setSavedHierarchyDestination}
+                  loading={savedHierarchyLoading}
+                  error={savedHierarchyError}
+                  isDark={isDark}
+                  onCreateMainCategory={onCreateMainCategory}
+                  creatingMainCategory={creatingMainCategory}
+                />
+              </div>
+            )}
 
             <div>
               <label className={`text-xs mb-1.5 block ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>{t("note.color")}</label>
