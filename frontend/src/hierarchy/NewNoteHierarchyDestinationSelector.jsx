@@ -58,6 +58,7 @@ export default function NewNoteHierarchyDestinationSelector({
 }) {
   const [newMainCategoryName, setNewMainCategoryName] = useState("");
   const [createError, setCreateError] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
   const options = useMemo(
     () => buildDestinationOptions(hierarchyData),
     [hierarchyData]
@@ -71,7 +72,7 @@ export default function NewNoteHierarchyDestinationSelector({
     Array.isArray(hierarchyData.hierarchy.root_ids);
   const unavailable = disabled || loading || !!error || !hierarchyAvailable;
   const canCreateMainCategory =
-    typeof onCreateMainCategory === "function" && !unavailable && !creatingMainCategory;
+    typeof onCreateMainCategory === "function" && !unavailable && !creatingMainCategory && !isCreating;
 
   const handleCreateMainCategory = async () => {
     const name = newMainCategoryName.trim();
@@ -79,6 +80,7 @@ export default function NewNoteHierarchyDestinationSelector({
 
     const expectedHierarchySnapshot = JSON.stringify(hierarchyData?.hierarchy);
     setCreateError("");
+    setIsCreating(true);
     try {
       const result = await onCreateMainCategory(name, expectedHierarchySnapshot);
       const createdNodeId = result?.nodeId || result?.id;
@@ -96,6 +98,8 @@ export default function NewNoteHierarchyDestinationSelector({
       setCreateError(
         creationError?.message || "Could not create the Main Category. Please try again."
       );
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -151,7 +155,7 @@ export default function NewNoteHierarchyDestinationSelector({
                 handleCreateMainCategory();
               }
             }}
-            disabled={unavailable || creatingMainCategory}
+            disabled={unavailable || creatingMainCategory || isCreating}
             aria-label="New Main Category name"
             placeholder="New Main Category name"
             className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm ${isDark
@@ -164,7 +168,7 @@ export default function NewNoteHierarchyDestinationSelector({
             disabled={!newMainCategoryName.trim() || !canCreateMainCategory}
             className="shrink-0 rounded-md border border-emerald-500/60 px-3 py-2 text-sm font-medium text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {creatingMainCategory ? "Creating…" : "Create M"}
+            {creatingMainCategory || isCreating ? "Creating…" : "Create M"}
           </button>
         </div>
       )}
