@@ -989,6 +989,38 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(proposal.storage_written).toBe(false);
   });
 
+  test("does not replace a user-selected association during migration review", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["new-note"] = {
+      hierarchy_node_id: "personal",
+      node_type: T.MAIN,
+      provenance: "user_selected",
+      target_path: ["Personal"],
+    };
+    const original = JSON.parse(JSON.stringify(record));
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "new-note",
+        path: ["Personal"],
+        legacy_node_id: "legacy-personal",
+        proposed_hierarchy_node_id: "personal",
+        approved_type: T.MAIN,
+        reviewed_target_path: ["Personal"],
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    expect(() => saveReviewedNoteHierarchyAssociations(record, proposal))
+      .toThrow(HierarchyDataTransactionError);
+    expect(record).toEqual(original);
+  });
+
   test("rejects proposals that are not explicitly marked read-only and reviewed", () => {
     const record = makeRecord();
     const proposal = {
