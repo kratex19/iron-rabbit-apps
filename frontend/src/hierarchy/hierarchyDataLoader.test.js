@@ -89,6 +89,30 @@ describe("saved hierarchy render data loader", () => {
     expect(result.hierarchyData.note_associations).toEqual(record.note_associations);
   });
 
+  test("accepts and exposes a valid user-selected permanent-ID association", async () => {
+    const record = makeRecord();
+    record.note_associations = {
+      version: 1,
+      by_note_id: {
+        "new-note": {
+          hierarchy_node_id: "level",
+          node_type: T.LEVEL,
+          provenance: "user_selected",
+          target_path: ["School Supplies", "Writing"],
+        },
+      },
+    };
+    const storage = {
+      getHierarchyData: jest.fn().mockResolvedValue(record),
+    };
+
+    const result = await loadHierarchyRenderData(storage);
+
+    expect(result.noteAssociations).toEqual(record.note_associations);
+    expect(result.hierarchyData.note_associations.by_note_id["new-note"])
+      .toEqual(record.note_associations.by_note_id["new-note"]);
+  });
+
   test("continues to load older hierarchy records without note associations", async () => {
     const record = makeRecord();
     const storage = {

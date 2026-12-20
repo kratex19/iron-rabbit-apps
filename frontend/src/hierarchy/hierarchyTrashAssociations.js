@@ -15,9 +15,14 @@ function cloneAssociationMap(source) {
     Object.defineProperty(result, noteId, {
       value: {
         ...association,
-        reviewed_path: [...association.reviewed_path],
+        ...(Array.isArray(association.reviewed_path)
+          ? { reviewed_path: [...association.reviewed_path] }
+          : {}),
         ...(Array.isArray(association.reviewed_target_path)
           ? { reviewed_target_path: [...association.reviewed_target_path] }
+          : {}),
+        ...(Array.isArray(association.target_path)
+          ? { target_path: [...association.target_path] }
           : {}),
       },
       enumerable: true,
@@ -38,21 +43,28 @@ function validateAssociationRecord(associations) {
     if (!noteId.trim() || !isRecord(association) ||
         typeof association.hierarchy_node_id !== "string" ||
         !association.hierarchy_node_id.trim() ||
-        typeof association.approved_type !== "string" ||
-        typeof association.legacy_node_id !== "string" ||
-        !association.legacy_node_id.trim() ||
-        !Array.isArray(association.reviewed_path) ||
-        !association.reviewed_path.length ||
-        !association.reviewed_path.every(segment =>
-          typeof segment === "string" && segment.trim()
-        ) ||
-        (association.reviewed_target_path !== undefined &&
-          (!Array.isArray(association.reviewed_target_path) ||
-            !association.reviewed_target_path.length ||
-            !association.reviewed_target_path.every(segment =>
+        (association.provenance === "user_selected"
+          ? typeof association.node_type !== "string" ||
+            !Array.isArray(association.target_path) ||
+            !association.target_path.length ||
+            !association.target_path.every(segment =>
               typeof segment === "string" && segment.trim()
-            ))) ||
-        association.reviewed !== true) {
+            )
+          : typeof association.approved_type !== "string" ||
+            typeof association.legacy_node_id !== "string" ||
+            !association.legacy_node_id.trim() ||
+            !Array.isArray(association.reviewed_path) ||
+            !association.reviewed_path.length ||
+            !association.reviewed_path.every(segment =>
+              typeof segment === "string" && segment.trim()
+            ) ||
+            (association.reviewed_target_path !== undefined &&
+              (!Array.isArray(association.reviewed_target_path) ||
+                !association.reviewed_target_path.length ||
+                !association.reviewed_target_path.every(segment =>
+                  typeof segment === "string" && segment.trim()
+                ))) ||
+            association.reviewed !== true)) {
       throw new TypeError(`Invalid reviewed note association: ${noteId}`);
     }
   });
@@ -81,9 +93,14 @@ export function detachAssociationsForHierarchyTrash(associations, trashEntry) {
     Object.defineProperty(destination, noteId, {
       value: {
         ...association,
-        reviewed_path: [...association.reviewed_path],
+        ...(Array.isArray(association.reviewed_path)
+          ? { reviewed_path: [...association.reviewed_path] }
+          : {}),
         ...(Array.isArray(association.reviewed_target_path)
           ? { reviewed_target_path: [...association.reviewed_target_path] }
+          : {}),
+        ...(Array.isArray(association.target_path)
+          ? { target_path: [...association.target_path] }
           : {}),
       },
       enumerable: true,
@@ -142,9 +159,14 @@ export function restoreAssociationsFromHierarchyTrash(
       Object.defineProperty(restored, noteId, {
         value: {
           ...association,
-          reviewed_path: [...association.reviewed_path],
+          ...(Array.isArray(association.reviewed_path)
+            ? { reviewed_path: [...association.reviewed_path] }
+            : {}),
           ...(Array.isArray(association.reviewed_target_path)
             ? { reviewed_target_path: [...association.reviewed_target_path] }
+            : {}),
+          ...(Array.isArray(association.target_path)
+            ? { target_path: [...association.target_path] }
             : {}),
         },
         enumerable: true,
@@ -189,15 +211,18 @@ export function validateHierarchyTrashAssociationSnapshot(trashEntry) {
       errors.push(`Trash association for note ${noteId} points outside its trashed subtree.`);
       return;
     }
-    if (target.type !== association.approved_type) {
+    const isUserSelected = association.provenance === "user_selected";
+    const expectedType = isUserSelected ? association.node_type : association.approved_type;
+    if (target.type !== expectedType) {
       errors.push(`Trash association for note ${noteId} has a mismatched hierarchy type.`);
     }
-    // reviewed_path describes the legacy note category. The permanent
-    // hierarchy path is stored separately; older records use the legacy
-    // path as a compatibility fallback.
-    const reviewedTargetPath = association.reviewed_target_path ?? association.reviewed_path;
-    if (reviewedTargetPath[reviewedTargetPath.length - 1] !== target.name) {
-      errors.push(`Trash association for note ${noteId} has an invalid reviewed path.`);
+    // User-selected links carry target_path; reviewed migration links keep
+    // legacy reviewed_path separate from the permanent target path.
+    const targetPath = isUserSelected
+      ? association.target_path
+      : association.reviewed_target_path ?? association.reviewed_path;
+    if (targetPath[targetPath.length - 1] !== target.name) {
+      errors.push(`Trash association for note ${noteId} has an invalid target path.`);
     }
   });
 

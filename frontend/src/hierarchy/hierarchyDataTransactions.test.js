@@ -10,6 +10,7 @@ import {
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
   moveHierarchyDataNode,
+  renameHierarchyDataNode,
   reassignNoteHierarchyDataNode,
   saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
@@ -319,6 +320,33 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(record).toEqual(originalRecord);
   });
 
+  test("reassigns a user-selected association without converting it to legacy reviewed shape", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["note-writing"] = {
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Supplies", "Writing"],
+    };
+    const note = { id: "note-writing" };
+
+    const result = reassignNoteHierarchyDataNode(
+      record,
+      note,
+      "personal",
+      "writing"
+    );
+    const association = result.hierarchyData.note_associations.by_note_id["note-writing"];
+
+    expect(association).toEqual({
+      hierarchy_node_id: "personal",
+      node_type: T.MAIN,
+      provenance: "user_selected",
+      target_path: ["Personal"],
+    });
+    expect(validateSavedHierarchyDataRecord(result.hierarchyData).valid).toBe(true);
+  });
+
   test("rejects a stale expected source association and leaves the record unchanged", () => {
     const record = makeRecord();
     const note = {
@@ -447,6 +475,42 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     await expect(loadHierarchyRenderData({
       getHierarchyData: jest.fn().mockResolvedValue(next),
     })).resolves.toMatchObject({ hierarchyData: next });
+  });
+
+  test("refreshes user-selected target paths after hierarchy rename and move", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["new-note"] = {
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Supplies", "Writing"],
+    };
+
+    const renamed = renameHierarchyDataNode(
+      record,
+      "main",
+      "School Materials"
+    ).hierarchyData;
+    expect(renamed.note_associations.by_note_id["new-note"]).toEqual({
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Materials", "Writing"],
+    });
+
+    const moved = moveHierarchyDataNode(
+      renamed,
+      "writing",
+      "personal",
+      0
+    ).hierarchyData;
+    expect(moved.note_associations.by_note_id["new-note"]).toEqual({
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["Personal", "Writing"],
+    });
+    expect(validateSavedHierarchyDataRecord(moved).valid).toBe(true);
   });
 
   test("refreshes reviewed target paths for every associated depth in a moved subtree", () => {
@@ -707,6 +771,40 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     });
   });
 
+  test("Undo refreshes user-selected target paths after their parent is renamed in Trash", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["new-note"] = {
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Supplies", "Writing"],
+    };
+
+    const trashed = trashHierarchyDataNode(record, "writing");
+    const renamedParent = {
+      ...trashed.hierarchyData,
+      hierarchy: {
+        ...trashed.hierarchyData.hierarchy,
+        nodes: {
+          ...trashed.hierarchyData.hierarchy.nodes,
+          main: {
+            ...trashed.hierarchyData.hierarchy.nodes.main,
+            name: "School Materials",
+          },
+        },
+      },
+    };
+    const restored = restoreHierarchyDataTrashEntry(renamedParent, 0);
+    expect(restored.hierarchyData.note_associations.by_note_id["new-note"])
+      .toEqual({
+        hierarchy_node_id: "writing",
+        node_type: T.LEVEL,
+        provenance: "user_selected",
+        target_path: ["School Materials", "Writing"],
+      });
+    expect(validateSavedHierarchyDataRecord(restored.hierarchyData).valid).toBe(true);
+  });
+
   test("association conflicts abort the entire Undo without overwriting the current link", () => {
     const baseRecord = makeRecord();
     baseRecord.hierarchy = addHierarchyNode(baseRecord.hierarchy, {
@@ -889,6 +987,38 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(result.hierarchyData.retainedMetadata).toEqual(record.retainedMetadata);
     expect(record).toEqual(original);
     expect(proposal.storage_written).toBe(false);
+  });
+
+  test("does not replace a user-selected association during migration review", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["new-note"] = {
+      hierarchy_node_id: "personal",
+      node_type: T.MAIN,
+      provenance: "user_selected",
+      target_path: ["Personal"],
+    };
+    const original = JSON.parse(JSON.stringify(record));
+    const proposal = {
+      read_only: true,
+      notes_modified: false,
+      storage_written: false,
+      category_paths_changed: false,
+      permanent_ids_assigned: false,
+      hierarchy_valid: true,
+      results: [{
+        note_id: "new-note",
+        path: ["Personal"],
+        legacy_node_id: "legacy-personal",
+        proposed_hierarchy_node_id: "personal",
+        approved_type: T.MAIN,
+        reviewed_target_path: ["Personal"],
+        association_status: "PERMANENT_ID_LINK_PROPOSED",
+      }],
+    };
+
+    expect(() => saveReviewedNoteHierarchyAssociations(record, proposal))
+      .toThrow(HierarchyDataTransactionError);
+    expect(record).toEqual(original);
   });
 
   test("rejects proposals that are not explicitly marked read-only and reviewed", () => {
