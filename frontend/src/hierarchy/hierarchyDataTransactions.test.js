@@ -320,6 +320,33 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(record).toEqual(originalRecord);
   });
 
+  test("reassigns a user-selected association without converting it to legacy reviewed shape", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["note-writing"] = {
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Supplies", "Writing"],
+    };
+    const note = { id: "note-writing" };
+
+    const result = reassignNoteHierarchyDataNode(
+      record,
+      note,
+      "personal",
+      "writing"
+    );
+    const association = result.hierarchyData.note_associations.by_note_id["note-writing"];
+
+    expect(association).toEqual({
+      hierarchy_node_id: "personal",
+      node_type: T.MAIN,
+      provenance: "user_selected",
+      target_path: ["Personal"],
+    });
+    expect(validateSavedHierarchyDataRecord(result.hierarchyData).valid).toBe(true);
+  });
+
   test("rejects a stale expected source association and leaves the record unchanged", () => {
     const record = makeRecord();
     const note = {
