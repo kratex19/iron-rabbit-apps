@@ -828,4 +828,75 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       .toBe("STALE_HIERARCHY_SNAPSHOT");
     expect(container.querySelector('[data-testid="hierarchy-rename-editor-main-1"]')).not.toBeNull();
   });
+
+  test("starts Main Category and nested Subcategory accordions collapsed, then opens each by permanent ID", () => {
+    const onToggleAccordion = jest.fn();
+    const tree = [{
+      id: "main-default-collapsed",
+      type: "M",
+      name: "School Supplies",
+      label: "M",
+      depth: 0,
+      accordion_open: false,
+      notes: [{ id: "main-default-note", title: "Main note" }],
+      children: [{
+        id: "subcategory-default-collapsed",
+        type: "SC",
+        name: "Writing",
+        label: "SC",
+        depth: 1,
+        accordion_open: false,
+        notes: [{ id: "subcategory-default-note", title: "Subcategory note" }],
+        children: [{
+          id: "level-under-subcategory",
+          type: "L",
+          name: "Pencils",
+          label: "L1",
+          depth: 2,
+          accordion_open: false,
+          notes: [],
+          children: [],
+        }],
+      }],
+    }];
+
+    act(() => root.render(
+      <HomeHierarchyTree tree={tree} onToggleAccordion={onToggleAccordion} />
+    ));
+
+    expect(container.querySelector('[data-testid="hierarchy-row-main-default-collapsed"]')
+      .getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector('[data-testid="mock-note-main-default-note"]')).toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-row-subcategory-default-collapsed"]'))
+      .toBeNull();
+
+    act(() => container.querySelector(
+      '[data-testid="hierarchy-row-main-default-collapsed"]'
+    ).click());
+
+    expect(onToggleAccordion).toHaveBeenNthCalledWith(
+      1, "main-default-collapsed", true
+    );
+    expect(container.querySelector('[data-testid="mock-note-main-default-note"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="hierarchy-row-subcategory-default-collapsed"]')
+      .getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector('[data-testid="mock-note-subcategory-default-note"]'))
+      .toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-level-under-subcategory"]'))
+      .toBeNull();
+
+    act(() => container.querySelector(
+      '[data-testid="hierarchy-row-subcategory-default-collapsed"]'
+    ).click());
+
+    expect(onToggleAccordion).toHaveBeenNthCalledWith(
+      2, "subcategory-default-collapsed", true
+    );
+    expect(container.querySelector('[data-testid="mock-note-subcategory-default-note"]'))
+      .not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-level-under-subcategory"]'))
+      .not.toBeNull();
+  });
+
 });
