@@ -767,7 +767,9 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
                   console.log(`🔵 NoteModal onChange RECEIVED:`, JSON.stringify(next));
                   console.log(`   Previous categoryPath:`, JSON.stringify(categoryPath));
                   setCategoryPath(next);
-                  console.log(`   setCategoryPath called with:`, JSON.stringify(next));
+                  // A manual legacy-path change becomes authoritative and clears
+                  // any permanent-ID destination selected for this new note.
+                  if (!note?.id) setSavedHierarchyDestination(null);
                   // Keep legacy top-two in sync for downstream consumers
                   // that still read `category` / `subcategory` directly.
                   setCategory(next[0] || "");
@@ -786,7 +788,17 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
                 <NewNoteHierarchyDestinationSelector
                   hierarchyData={savedHierarchyData}
                   value={savedHierarchyDestination}
-                  onChange={setSavedHierarchyDestination}
+                  onChange={(destination) => {
+                    setSavedHierarchyDestination(destination);
+                    // Keep the visible legacy path aligned with the selected
+                    // permanent-ID destination. Clearing the picker clears both.
+                    const nextPath = Array.isArray(destination?.expectedTargetPath)
+                      ? [...destination.expectedTargetPath]
+                      : [];
+                    setCategoryPath(nextPath);
+                    setCategory(nextPath[0] || "");
+                    setSubcategory(nextPath[1] || "");
+                  }}
                   loading={savedHierarchyLoading}
                   error={savedHierarchyError}
                   isDark={isDark}
