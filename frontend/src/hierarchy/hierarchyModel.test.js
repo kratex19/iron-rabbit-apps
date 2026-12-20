@@ -196,6 +196,22 @@ describe("Iron Rabbit hierarchy model — Branch requirements", () => {
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
+  test("a Subcategory can contain a nested Subcategory with its own independent Level sequence", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "First Subcategory", "main", "sc");
+    state = add(state, T.SUBCATEGORY, "Nested Subcategory", "sc", "nested-sc");
+    state = add(state, T.LEVEL, "Nested Level 1", "nested-sc", "nested-l1");
+    state = add(state, T.LEVEL, "Nested Level 2", "nested-l1", "nested-l2");
+    state = add(state, T.BRANCH, "Nested Branch", "nested-sc", "nested-branch");
+
+    expect(state.nodes["nested-sc"].parent_id).toBe("sc");
+    expect(getHierarchyDisplayLabel(state, "nested-l1")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "nested-l2")).toBe("L2");
+    expect(getAllowedHierarchyChildTypes("SC")).toEqual(["SC", "L", "BR"]);
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
   test("a Sublevel accepts all five hierarchy types as direct children", () => {
     let state = makeBasicHierarchy();
 
