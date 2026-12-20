@@ -495,7 +495,14 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
           _pin_intent: { wants: !!pinned, path: selectedPath },
         }
       : noteData;
-    await onSave(saveData, note?.id, selectedDestination);
+    try {
+      await onSave(saveData, note?.id, selectedDestination);
+    } catch (saveError) {
+      // A failed permanent-ID transaction must leave the editor open so the
+      // user can review the destination or retry; never treat it as saved.
+      setSaving(false);
+      return;
+    }
     // DIAGNOSTIC: confirm the save handler accepted/completed.
     irSaveDiagPush({
       stage: "save-done",
