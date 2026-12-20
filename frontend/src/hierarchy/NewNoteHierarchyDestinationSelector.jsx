@@ -57,6 +57,7 @@ export default function NewNoteHierarchyDestinationSelector({
   creatingMainCategory = false,
 }) {
   const [newMainCategoryName, setNewMainCategoryName] = useState("");
+  const [createError, setCreateError] = useState("");
   const options = useMemo(
     () => buildDestinationOptions(hierarchyData),
     [hierarchyData]
@@ -77,15 +78,24 @@ export default function NewNoteHierarchyDestinationSelector({
     if (!name || !canCreateMainCategory) return;
 
     const expectedHierarchySnapshot = JSON.stringify(hierarchyData?.hierarchy);
-    const result = await onCreateMainCategory(name, expectedHierarchySnapshot);
-    const createdNodeId = result?.nodeId || result?.id;
-    if (typeof createdNodeId === "string" && createdNodeId) {
-      onChange?.({
-        targetNodeId: createdNodeId,
-        targetNodeType: "M",
-        expectedTargetPath: [name],
-      });
-      setNewMainCategoryName("");
+    setCreateError("");
+    try {
+      const result = await onCreateMainCategory(name, expectedHierarchySnapshot);
+      const createdNodeId = result?.nodeId || result?.id;
+      if (typeof createdNodeId === "string" && createdNodeId) {
+        onChange?.({
+          targetNodeId: createdNodeId,
+          targetNodeType: "M",
+          expectedTargetPath: [name],
+        });
+        setNewMainCategoryName("");
+      } else {
+        setCreateError("The Main Category was not created. Please try again.");
+      }
+    } catch (creationError) {
+      setCreateError(
+        creationError?.message || "Could not create the Main Category. Please try again."
+      );
     }
   };
 
@@ -161,9 +171,9 @@ export default function NewNoteHierarchyDestinationSelector({
       <p
         id="new-note-hierarchy-destination-status"
         className={`text-xs ${isDark ? "text-slate-400" : "text-gray-500"}`}
-        role={error ? "alert" : "status"}
+        role={error || createError ? "alert" : "status"}
       >
-        {error || "Choose an existing Main Category or Subcategory. The note title stays separate."}
+        {error || createError || "Choose an existing Main Category or Subcategory. The note title stays separate."}
       </p>
     </div>
   );
