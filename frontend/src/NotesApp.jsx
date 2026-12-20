@@ -3494,6 +3494,10 @@ export default function NotesApp() {
         selectedIds={selectedIds}
         autoLock={autoLock}
         pinnedSubcategoryKeys={pinnedSubcategoryKeys}
+        savedHierarchyData={savedHierarchyRenderData.hierarchyData}
+        savedHierarchyLoading={savedHierarchyRenderData.loading}
+        savedHierarchyError={savedHierarchyRenderData.error}
+        onCreateMainCategory={(name, expectedSnapshot) => savedHierarchyRenderData.createNode({ type: "M", name }, expectedSnapshot)}
         // — open/close state + setters —
         noteModalOpen={noteModalOpen} setNoteModalOpen={setNoteModalOpen}
         editingNote={editingNote} setEditingNote={setEditingNote}
