@@ -164,6 +164,32 @@ describe("NewNoteHierarchyDestinationSelector", () => {
     mounted.unmount();
   });
 
+  test("shows a recoverable error when Main Category creation fails", async () => {
+    const onCreateMainCategory = jest.fn().mockRejectedValue(
+      new Error("The hierarchy changed. Refresh and try again.")
+    );
+    const mounted = mountSelector({ onCreateMainCategory });
+    const input = mounted.container.querySelector('input[aria-label="New Main Category name"]');
+    const button = mounted.container.querySelector("button");
+
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      ).set;
+      setter.call(input, "Garden");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      button.click();
+    });
+
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent)
+      .toBe("The hierarchy changed. Refresh and try again.");
+    expect(mounted.onChange).not.toHaveBeenCalled();
+    mounted.unmount();
+  });
+
   test("does not offer malformed or unreachable hierarchy records", () => {
     const malformed = {
       hierarchy: {
