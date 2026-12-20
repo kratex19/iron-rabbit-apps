@@ -539,6 +539,7 @@ function HomeCategoryDeletionHarness({ action, fail = false, targetPath = ["Home
         notes={[note]}
         isDark={false}
         isOpen
+        hierarchyOpenPaths={new Set(["Home\\u241ESchool"])}
         onDeleteCategory={() => routeDelete(targetPath)}
         onDeleteSubcategory={routeDelete}
       />
@@ -609,7 +610,6 @@ describe("Home category deletion end-to-end wiring", () => {
         <HomeCategoryDeletionHarness action={action} targetPath={targetPath} />
       ));
 
-      await click('[data-testid="nested-subgroup-toggle-School"]');
       await click('[data-testid="subcategory-delete-Art"]');
       expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
 
