@@ -8,6 +8,7 @@ jest.mock("./HomeHierarchyTree", () => function MockHomeHierarchyTree(props) {
     <button
       type="button"
       data-testid="invoke-hierarchy-move"
+      data-move-callback-available={typeof props.onMoveNode === "function"}
       onClick={() => props.onMoveNode?.("node-child", "node-parent", 2)}
     >
       Move node
@@ -48,6 +49,8 @@ describe("HomeHierarchyIntegration movement bridge", () => {
       container.querySelector('[data-testid="invoke-hierarchy-move"]').click();
     });
 
+    expect(container.querySelector('[data-testid="invoke-hierarchy-move"]')
+      .getAttribute("data-move-callback-available")).toBe("true");
     expect(onMoveNode).toHaveBeenCalledTimes(1);
     expect(onMoveNode).toHaveBeenCalledWith(
       "node-child",
@@ -60,10 +63,9 @@ describe("HomeHierarchyIntegration movement bridge", () => {
   test("does not expose a move callback when storage movement is unavailable", () => {
     act(() => root.render(<HomeHierarchyIntegration />));
 
-    expect(container.querySelector('[data-testid="invoke-hierarchy-move"]'))
-      .not.toBeNull();
-    act(() => {
-      container.querySelector('[data-testid="invoke-hierarchy-move"]').click();
-    });
+    const moveControl = container.querySelector('[data-testid="invoke-hierarchy-move"]');
+    expect(moveControl).not.toBeNull();
+    expect(moveControl.getAttribute("data-move-callback-available")).toBe("false");
+    act(() => moveControl.click());
   });
 });
