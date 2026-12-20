@@ -437,7 +437,7 @@ describe("AppModals category deletion handoff", () => {
 });
 
 
-function HomeCategoryDeletionHarness({ action, fail = false }) {
+function HomeCategoryDeletionHarness({ action, fail = false, targetPath = ["Home"] }) {
   const [warning, setWarning] = useState(null);
   const [deleteChoice, setDeleteChoice] = useState(null);
   const [pendingCategoryDelete, setPendingCategoryDelete] = useState(null);
@@ -448,13 +448,13 @@ function HomeCategoryDeletionHarness({ action, fail = false }) {
     title: "Home category note",
     category: "Home",
     subcategory: "",
-    category_path: ["Home"],
+    category_path: targetPath,
   };
   const storage = {
     getAllNotes: jest.fn().mockResolvedValue([note]),
     transitionAllNotesUnderCategory: jest.fn(async (path, transitionAction) => {
       if (fail) throw new Error("category lifecycle storage failure");
-      expect(path).toEqual(["Home"]);
+      expect(path).toEqual(targetPath);
       expect(transitionAction).toBe(action);
       return new Map([["home-note-1", { archived_at: null, deleted_at: null }]]);
     }),
@@ -539,7 +539,8 @@ function HomeCategoryDeletionHarness({ action, fail = false }) {
         notes={[note]}
         isDark={false}
         isOpen
-        onDeleteCategory={() => routeDelete(["Home"])}
+        onDeleteCategory={() => routeDelete(targetPath)}
+        onDeleteSubcategory={routeDelete}
       />
       <AppModals {...props} />
       <output data-testid="home-category-delete-result">{result}</output>
@@ -596,6 +597,28 @@ describe("Home category deletion end-to-end wiring", () => {
       expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).toBeNull();
       expect(container.querySelector('[data-testid="home-category-delete-result"]').textContent)
         .toBe(JSON.stringify({ action, ids: ["home-note-1"], path: ["Home"] }));
+      expect(container.querySelector('[data-testid="home-category-pending-path"]').textContent).toBe("none");
+    }
+  );
+
+  test.each(["archive", "trash"])(
+    "nested subcategory delete button preserves its full path through %s",
+    async (action) => {
+      const targetPath = ["Home", "School", "Art"];
+      act(() => root.render(
+        <HomeCategoryDeletionHarness action={action} targetPath={targetPath} />
+      ));
+
+      await click('[data-testid="subcategory-delete-School"]');
+      expect(container.querySelector('[data-testid="category-delete-warning-dialog"]')).not.toBeNull();
+
+      await click('[data-testid="category-delete-warning-continue"]');
+      await click(action === "archive"
+        ? '[data-testid="delete-choice-archive"]'
+        : '[data-testid="delete-choice-trash"]');
+
+      expect(container.querySelector('[data-testid="home-category-delete-result"]').textContent)
+        .toBe(JSON.stringify({ action, ids: ["home-note-1"], path: targetPath }));
       expect(container.querySelector('[data-testid="home-category-pending-path"]').textContent).toBe("none");
     }
   );
