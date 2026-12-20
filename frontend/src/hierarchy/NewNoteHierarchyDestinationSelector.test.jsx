@@ -1,6 +1,5 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { Simulate } from "react-dom/test-utils";
 import NewNoteHierarchyDestinationSelector, {
   buildDestinationOptions,
 } from "./NewNoteHierarchyDestinationSelector";
@@ -147,7 +146,7 @@ describe("NewNoteHierarchyDestinationSelector", () => {
         "value"
       ).set;
       setter.call(input, "Garden");
-      Simulate.change(input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
       button.click();
