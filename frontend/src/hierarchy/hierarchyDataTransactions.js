@@ -788,6 +788,14 @@ export function saveReviewedNoteHierarchyAssociations(record, proposal) {
   const mergedByNoteId = { ...existing.by_note_id };
 
   Object.entries(approved.by_note_id).forEach(([noteId, association]) => {
+    if (existing.by_note_id?.[noteId]?.provenance === "user_selected") {
+      throw new HierarchyDataTransactionError(
+        "Migration review cannot replace a user-selected note association.",
+        "USER_SELECTED_ASSOCIATION_CONFLICT",
+        { noteId }
+      );
+    }
+
     Object.defineProperty(mergedByNoteId, noteId, {
       value: association,
       enumerable: true,
