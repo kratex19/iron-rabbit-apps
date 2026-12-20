@@ -207,13 +207,20 @@ export function reassignNoteHierarchyDataNode(
     );
   }
 
-  const nextAssociation = {
-    ...association,
-    hierarchy_node_id: targetNodeId,
-    approved_type: targetNode.type,
-    reviewed_target_path: targetPath,
-    manually_reassigned: true,
-  };
+  const nextAssociation = association.provenance === "user_selected"
+    ? {
+        ...association,
+        hierarchy_node_id: targetNodeId,
+        node_type: targetNode.type,
+        target_path: targetPath,
+      }
+    : {
+        ...association,
+        hierarchy_node_id: targetNodeId,
+        approved_type: targetNode.type,
+        reviewed_target_path: targetPath,
+        manually_reassigned: true,
+      };
   const nextAssociations = {
     ...record.note_associations,
     by_note_id: {
