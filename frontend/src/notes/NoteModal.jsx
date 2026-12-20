@@ -50,6 +50,10 @@ import EventsSection from "./EventsSection";
 import ChecklistSection from "./ChecklistSection";
 import CategoryPathAccordion from "./CategoryPathAccordion";
 import NewNoteHierarchyDestinationSelector from "../hierarchy/NewNoteHierarchyDestinationSelector";
+import {
+  destinationSelectionState,
+  legacyPathChangeState,
+} from "./newNoteDestinationSync";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -766,14 +770,15 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
                 onChange={(next) => {
                   console.log(`🔵 NoteModal onChange RECEIVED:`, JSON.stringify(next));
                   console.log(`   Previous categoryPath:`, JSON.stringify(categoryPath));
-                  setCategoryPath(next);
+                  const nextState = legacyPathChangeState(next, !note?.id);
+                  setCategoryPath(nextState.path);
                   // A manual legacy-path change becomes authoritative and clears
                   // any permanent-ID destination selected for this new note.
-                  if (!note?.id) setSavedHierarchyDestination(null);
+                  if (nextState.clearPermanentDestination) setSavedHierarchyDestination(null);
                   // Keep legacy top-two in sync for downstream consumers
                   // that still read `category` / `subcategory` directly.
-                  setCategory(next[0] || "");
-                  setSubcategory(next[1] || "");
+                  setCategory(nextState.category);
+                  setSubcategory(nextState.subcategory);
                   console.log(`   NoteModal state updates complete`);
                 }}
                 categories={categories}
@@ -789,15 +794,13 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
                   hierarchyData={savedHierarchyData}
                   value={savedHierarchyDestination}
                   onChange={(destination) => {
-                    setSavedHierarchyDestination(destination);
+                    const nextState = destinationSelectionState(destination);
+                    setSavedHierarchyDestination(nextState.destination);
                     // Keep the visible legacy path aligned with the selected
                     // permanent-ID destination. Clearing the picker clears both.
-                    const nextPath = Array.isArray(destination?.expectedTargetPath)
-                      ? [...destination.expectedTargetPath]
-                      : [];
-                    setCategoryPath(nextPath);
-                    setCategory(nextPath[0] || "");
-                    setSubcategory(nextPath[1] || "");
+                    setCategoryPath(nextState.path);
+                    setCategory(nextState.category);
+                    setSubcategory(nextState.subcategory);
                   }}
                   loading={savedHierarchyLoading}
                   error={savedHierarchyError}
