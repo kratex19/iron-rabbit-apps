@@ -481,7 +481,21 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
       // exact slider positions regardless of grid/list view or theme.
       ui_brightness: noteBrightness,
     };
-    await onSave(noteData, note?.id);
+    const selectedDestination = !note?.id ? savedHierarchyDestination : null;
+    const selectedPath = Array.isArray(selectedDestination?.expectedTargetPath)
+      ? selectedDestination.expectedTargetPath.map((segment) => String(segment || "").trim()).filter(Boolean)
+      : [];
+    const saveData = selectedDestination && selectedPath.length > 0
+      ? {
+          ...noteData,
+          category: selectedPath[0],
+          subcategory: selectedPath[1] || "",
+          category_path: selectedPath,
+          pinned: selectedPath.length >= 2 ? false : pinned,
+          _pin_intent: { wants: !!pinned, path: selectedPath },
+        }
+      : noteData;
+    await onSave(saveData, note?.id, selectedDestination);
     // DIAGNOSTIC: confirm the save handler accepted/completed.
     irSaveDiagPush({
       stage: "save-done",
