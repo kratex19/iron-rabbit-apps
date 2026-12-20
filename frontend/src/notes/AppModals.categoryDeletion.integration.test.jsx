@@ -539,7 +539,7 @@ function HomeCategoryDeletionHarness({ action, fail = false, targetPath = ["Home
         notes={[note]}
         isDark={false}
         isOpen
-        hierarchyOpenPaths={new Set(["Home\\u241ESchool"])}
+        hierarchyOpenPaths={new Set(["Home\u241ESchool"])}
         onDeleteCategory={() => routeDelete(targetPath)}
         onDeleteSubcategory={routeDelete}
       />
