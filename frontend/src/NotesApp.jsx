@@ -930,7 +930,7 @@ export default function NotesApp() {
     }
   };
 
-  const handleSaveNote = async (noteData, noteId) => {
+  const handleSaveNote = async (noteData, noteId, selectedHierarchyDestination = null) => {
     try {
       const now = new Date().toISOString();
 
@@ -990,7 +990,18 @@ export default function NotesApp() {
           updated_at: now,
           last_viewed: now,
         };
-        await StorageService.saveNote(newNote);
+        if (selectedHierarchyDestination) {
+          // A selected permanent-ID destination must be saved atomically with the note.
+          // Do not fall back to saveNote() if this transaction rejects or becomes stale.
+          await StorageService.saveNewNoteWithHierarchyAssociation({
+            note: newNote,
+            targetNodeId: selectedHierarchyDestination.targetNodeId,
+            targetNodeType: selectedHierarchyDestination.targetNodeType,
+            expectedTargetPath: selectedHierarchyDestination.expectedTargetPath,
+          });
+        } else {
+          await StorageService.saveNote(newNote);
+        }
         
         // HIERARCHY ACCORDION REDESIGN: Trigger animated border highlight for newly created note
         setHighlightNoteId(newNote.id);
