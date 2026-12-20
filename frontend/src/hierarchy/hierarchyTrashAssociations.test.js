@@ -223,6 +223,41 @@ describe("reversible note associations for hierarchy Trash", () => {
     expect(restored.conflicts).toEqual([]);
   });
 
+  test("detaches and restores user-selected associations without legacy review fields", () => {
+    const userSelectedAssociation = {
+      hierarchy_node_id: "work",
+      node_type: "M",
+      provenance: "user_selected",
+      target_path: ["Work"],
+    };
+    const associations = {
+      version: 1,
+      by_note_id: {
+        "new-note": userSelectedAssociation,
+        "note-personal": unrelatedAssociation,
+      },
+    };
+
+    const detached = detachAssociationsForHierarchyTrash(
+      associations,
+      makeTrashEntry()
+    );
+    expect(detached.associations.by_note_id).toEqual({
+      "note-personal": unrelatedAssociation,
+    });
+    expect(detached.trashEntry.note_associations.by_note_id["new-note"])
+      .toEqual(userSelectedAssociation);
+
+    const restored = restoreAssociationsFromHierarchyTrash(
+      detached.associations,
+      detached.trashEntry
+    );
+    expect(restored.associations.by_note_id["new-note"])
+      .toEqual(userSelectedAssociation);
+    expect(restored.restoredNoteIds).toEqual(["new-note"]);
+    expect(restored.conflicts).toEqual([]);
+  });
+
   test("rejects empty legacy paths and blank legacy node IDs before Trash detaches links", () => {
     const emptyPath = makeAssociations();
     emptyPath.by_note_id["note-work"] = {
