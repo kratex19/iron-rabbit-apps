@@ -110,6 +110,7 @@ function allowedChildren(parentType) {
 
     case "SC":
       return [
+        HIERARCHY_TYPES.SUBCATEGORY,
         HIERARCHY_TYPES.LEVEL,
         HIERARCHY_TYPES.BRANCH,
       ];
