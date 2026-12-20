@@ -10,6 +10,7 @@ import {
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
   moveHierarchyDataNode,
+  renameHierarchyDataNode,
   reassignNoteHierarchyDataNode,
   saveReviewedNoteHierarchyAssociations,
   HierarchyDataTransactionError,
@@ -449,6 +450,42 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     })).resolves.toMatchObject({ hierarchyData: next });
   });
 
+  test("refreshes user-selected target paths after hierarchy rename and move", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["new-note"] = {
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Supplies", "Writing"],
+    };
+
+    const renamed = renameHierarchyDataNode(
+      record,
+      "main",
+      "School Materials"
+    ).hierarchyData;
+    expect(renamed.note_associations.by_note_id["new-note"]).toEqual({
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Materials", "Writing"],
+    });
+
+    const moved = moveHierarchyDataNode(
+      renamed,
+      "writing",
+      "personal",
+      0
+    ).hierarchyData;
+    expect(moved.note_associations.by_note_id["new-note"]).toEqual({
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["Personal", "Writing"],
+    });
+    expect(validateSavedHierarchyDataRecord(moved).valid).toBe(true);
+  });
+
   test("refreshes reviewed target paths for every associated depth in a moved subtree", () => {
     const record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
@@ -705,6 +742,40 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
       hierarchyData: next,
       trash: [],
     });
+  });
+
+  test("Undo refreshes user-selected target paths after their parent is renamed in Trash", () => {
+    const record = makeRecord();
+    record.note_associations.by_note_id["new-note"] = {
+      hierarchy_node_id: "writing",
+      node_type: T.LEVEL,
+      provenance: "user_selected",
+      target_path: ["School Supplies", "Writing"],
+    };
+
+    const trashed = trashHierarchyDataNode(record, "writing");
+    const renamedParent = {
+      ...trashed.hierarchyData,
+      hierarchy: {
+        ...trashed.hierarchyData.hierarchy,
+        nodes: {
+          ...trashed.hierarchyData.hierarchy.nodes,
+          main: {
+            ...trashed.hierarchyData.hierarchy.nodes.main,
+            name: "School Materials",
+          },
+        },
+      },
+    };
+    const restored = restoreHierarchyDataTrashEntry(renamedParent, 0);
+    expect(restored.hierarchyData.note_associations.by_note_id["new-note"])
+      .toEqual({
+        hierarchy_node_id: "writing",
+        node_type: T.LEVEL,
+        provenance: "user_selected",
+        target_path: ["School Materials", "Writing"],
+      });
+    expect(validateSavedHierarchyDataRecord(restored.hierarchyData).valid).toBe(true);
   });
 
   test("association conflicts abort the entire Undo without overwriting the current link", () => {
