@@ -40,6 +40,23 @@ export class HierarchyDataTransactionError extends Error {
   }
 }
 
+function refreshAssociationTargetPath(association, nextPath) {
+  const previousTargetPath = association.provenance === "user_selected"
+    ? association.target_path
+    : association.reviewed_target_path ?? association.reviewed_path;
+  const pathChanged =
+    !Array.isArray(previousTargetPath) ||
+    previousTargetPath.length !== nextPath.length ||
+    !nextPath.every((segment, index) =>
+      segment === previousTargetPath[index]
+    );
+
+  if (!pathChanged) return association;
+  return association.provenance === "user_selected"
+    ? { ...association, target_path: nextPath }
+    : { ...association, reviewed_target_path: nextPath };
+}
+
 function validateHierarchyDataRecord(record) {
   const validation = validateSavedHierarchyDataRecord(record);
   if (!validation.valid) {
@@ -342,19 +359,10 @@ export function createHierarchyDataNode(record, options = {}) {
           );
         }
 
-        const previousTargetPath =
-          association.reviewed_target_path ?? association.reviewed_path;
-        const pathChanged =
-          !Array.isArray(previousTargetPath) ||
-          previousTargetPath.length !== nextPath.length ||
-          !nextPath.every((segment, index) =>
-            segment === previousTargetPath[index]
-          );
+
 
         Object.defineProperty(byNoteId, noteId, {
-          value: pathChanged
-            ? { ...association, reviewed_target_path: nextPath }
-            : association,
+          value: refreshAssociationTargetPath(association, nextPath),
           enumerable: true,
           configurable: true,
           writable: true,
@@ -437,19 +445,10 @@ export function renameHierarchyDataNode(record, nodeId, name) {
           );
         }
 
-        const previousTargetPath =
-          association.reviewed_target_path ?? association.reviewed_path;
-        const pathChanged =
-          !Array.isArray(previousTargetPath) ||
-          previousTargetPath.length !== nextPath.length ||
-          !nextPath.every((segment, index) =>
-            segment === previousTargetPath[index]
-          );
+
 
         Object.defineProperty(byNoteId, noteId, {
-          value: pathChanged
-            ? { ...association, reviewed_target_path: nextPath }
-            : association,
+          value: refreshAssociationTargetPath(association, nextPath),
           enumerable: true,
           configurable: true,
           writable: true,
@@ -544,19 +543,10 @@ export function moveHierarchyDataNode(record, nodeId, newParentId, position) {
           );
         }
 
-        const previousTargetPath =
-          association.reviewed_target_path ?? association.reviewed_path;
-        const pathChanged =
-          !Array.isArray(previousTargetPath) ||
-          previousTargetPath.length !== nextPath.length ||
-          !nextPath.every((segment, index) =>
-            segment === previousTargetPath[index]
-          );
+
 
         Object.defineProperty(byNoteId, noteId, {
-          value: pathChanged
-            ? { ...association, reviewed_target_path: nextPath }
-            : association,
+          value: refreshAssociationTargetPath(association, nextPath),
           enumerable: true,
           configurable: true,
           writable: true,
@@ -701,19 +691,10 @@ export function restoreHierarchyDataTrashEntry(record, selectedEntry) {
           );
         }
 
-        const previousTargetPath =
-          association.reviewed_target_path ?? association.reviewed_path;
-        const pathChanged =
-          !Array.isArray(previousTargetPath) ||
-          previousTargetPath.length !== currentTargetPath.length ||
-          !currentTargetPath.every((segment, index) =>
-            segment === previousTargetPath[index]
-          );
+
 
         Object.defineProperty(refreshedAssociations, noteId, {
-          value: pathChanged
-            ? { ...association, reviewed_target_path: currentTargetPath }
-            : association,
+          value: refreshAssociationTargetPath(association, currentTargetPath),
           enumerable: true,
           configurable: true,
           writable: true,
