@@ -4123,3 +4123,32 @@ describe("hierarchy child-type choices", () => {
     ]);
   });
 });
+
+describe("hierarchy accordion defaults", () => {
+  test("new Main Categories and Subcategories start collapsed at every hierarchy depth", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Writing", "main", "sc");
+    state = add(state, T.LEVEL, "Pencils", "sc", "level");
+    state = add(state, T.SUBCATEGORY, "Special Pencils", "level", "nested-sc");
+    state = add(state, T.MAIN, "Nested Main", "nested-sc", "nested-main");
+
+    expect(state.nodes.main.accordion_open).toBe(false);
+    expect(state.nodes.sc.accordion_open).toBe(false);
+    expect(state.nodes["nested-sc"].accordion_open).toBe(false);
+    expect(state.nodes["nested-main"].accordion_open).toBe(false);
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("saved accordion state can still be explicitly opened after creation", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "Writing", "main", "sc");
+
+    state = updateHierarchyNode(state, "main", { accordion_open: true });
+    state = updateHierarchyNode(state, "sc", { accordion_open: true });
+
+    expect(state.nodes.main.accordion_open).toBe(true);
+    expect(state.nodes.sc.accordion_open).toBe(true);
+  });
+});
