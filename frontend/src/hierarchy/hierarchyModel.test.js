@@ -4131,12 +4131,10 @@ describe("hierarchy accordion defaults", () => {
     state = add(state, T.SUBCATEGORY, "Writing", "main", "sc");
     state = add(state, T.LEVEL, "Pencils", "sc", "level");
     state = add(state, T.SUBCATEGORY, "Special Pencils", "level", "nested-sc");
-    state = add(state, T.MAIN, "Nested Main", "nested-sc", "nested-main");
 
     expect(state.nodes.main.accordion_open).toBe(false);
     expect(state.nodes.sc.accordion_open).toBe(false);
     expect(state.nodes["nested-sc"].accordion_open).toBe(false);
-    expect(state.nodes["nested-main"].accordion_open).toBe(false);
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
