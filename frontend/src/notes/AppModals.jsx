@@ -106,6 +106,11 @@ export default function AppModals(p) {
         onBrightnessChange={p.onBrightnessChange}
         focusOverrideBrightness={p.focusOverrideBrightness}
         pinnedSubcategoryKeys={p.pinnedSubcategoryKeys}
+        savedHierarchyData={p.savedHierarchyData}
+        savedHierarchyLoading={p.savedHierarchyLoading}
+        savedHierarchyError={p.savedHierarchyError}
+        onCreateMainCategory={p.onCreateMainCategory}
+        creatingMainCategory={p.creatingMainCategory}
       />
       <CalculatorWidget
         isOpen={p.calculatorOpen}
