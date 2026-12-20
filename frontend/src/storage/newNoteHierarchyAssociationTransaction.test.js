@@ -175,6 +175,37 @@ describe("atomic new-note permanent-ID hierarchy association transaction", () =>
     expect(note).not.toHaveProperty("category_path");
   });
 
+  test("persists the selected legacy category path alongside the permanent-ID association", async () => {
+    const records = makeRecords();
+    records.note = {
+      ...records.note,
+      category: "Work",
+      subcategory: "Projects",
+      category_path: ["Work", "Projects"],
+    };
+    const context = startTransaction({}, records);
+
+    context.succeed("notes", records.note.id, undefined);
+    context.succeed("hierarchy", "hierarchy_data", records.hierarchyData);
+
+    const noteWrite = context.writes.find(write => write.store === "notes");
+    expect(noteWrite.value).toEqual(expect.objectContaining({
+      category: "Work",
+      subcategory: "Projects",
+      category_path: ["Work", "Projects"],
+    }));
+    const hierarchyWrite = context.writes.find(write => write.store === "hierarchy");
+    expect(hierarchyWrite.value.note_associations.by_note_id[records.note.id]).toEqual({
+      hierarchy_node_id: "node-projects",
+      node_type: T.SUBCATEGORY,
+      provenance: "user_selected",
+      target_path: ["Work", "Projects"],
+    });
+
+    context.complete();
+    await expect(context.promise).resolves.toMatchObject({ saved: true });
+  });
+
   test("aborts without writes when the selected hierarchy path is stale", async () => {
     const context = startTransaction();
     const { note, hierarchyData } = context.records;

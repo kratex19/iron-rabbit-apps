@@ -930,7 +930,7 @@ export default function NotesApp() {
     }
   };
 
-  const handleSaveNote = async (noteData, noteId) => {
+  const handleSaveNote = async (noteData, noteId, selectedHierarchyDestination = null) => {
     try {
       const now = new Date().toISOString();
 
@@ -990,7 +990,18 @@ export default function NotesApp() {
           updated_at: now,
           last_viewed: now,
         };
-        await StorageService.saveNote(newNote);
+        if (selectedHierarchyDestination) {
+          // A selected permanent-ID destination must be saved atomically with the note.
+          // Do not fall back to saveNote() if this transaction rejects or becomes stale.
+          await StorageService.saveNewNoteWithHierarchyAssociation({
+            note: newNote,
+            targetNodeId: selectedHierarchyDestination.targetNodeId,
+            targetNodeType: selectedHierarchyDestination.targetNodeType,
+            expectedTargetPath: selectedHierarchyDestination.expectedTargetPath,
+          });
+        } else {
+          await StorageService.saveNote(newNote);
+        }
         
         // HIERARCHY ACCORDION REDESIGN: Trigger animated border highlight for newly created note
         setHighlightNoteId(newNote.id);
@@ -1047,6 +1058,9 @@ export default function NotesApp() {
     } catch (err) {
       console.error("Error:", err);
       toast.error("Failed to save");
+      // Keep the note editor open when its selected permanent-ID transaction fails.
+      // The caller must not interpret a rejected atomic save as success.
+      if (selectedHierarchyDestination) throw err;
     }
   };
 
@@ -3494,6 +3508,10 @@ export default function NotesApp() {
         selectedIds={selectedIds}
         autoLock={autoLock}
         pinnedSubcategoryKeys={pinnedSubcategoryKeys}
+        savedHierarchyData={savedHierarchyRenderData.hierarchyData}
+        savedHierarchyLoading={savedHierarchyRenderData.loading}
+        savedHierarchyError={savedHierarchyRenderData.error}
+        onCreateMainCategory={(name, expectedSnapshot) => savedHierarchyRenderData.createNode({ type: "M", name }, expectedSnapshot)}
         // — open/close state + setters —
         noteModalOpen={noteModalOpen} setNoteModalOpen={setNoteModalOpen}
         editingNote={editingNote} setEditingNote={setEditingNote}
