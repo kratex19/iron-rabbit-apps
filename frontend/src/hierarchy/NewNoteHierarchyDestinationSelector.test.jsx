@@ -164,6 +164,46 @@ describe("NewNoteHierarchyDestinationSelector", () => {
     mounted.unmount();
   });
 
+  test("prevents duplicate Main Category creation while a request is pending", async () => {
+    let resolveCreation;
+    const onCreateMainCategory = jest.fn(() => new Promise(resolve => {
+      resolveCreation = resolve;
+    }));
+    const mounted = mountSelector({ onCreateMainCategory });
+    const input = mounted.container.querySelector('input[aria-label="New Main Category name"]');
+    const button = mounted.container.querySelector("button");
+
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      ).set;
+      setter.call(input, "Garden");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await act(async () => {
+      button.click();
+      await Promise.resolve();
+    });
+
+    expect(onCreateMainCategory).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe("Creating…");
+
+    await act(async () => {
+      resolveCreation({ nodeId: "main-garden" });
+    });
+
+    expect(onCreateMainCategory).toHaveBeenCalledTimes(1);
+    expect(mounted.onChange).toHaveBeenCalledWith({
+      targetNodeId: "main-garden",
+      targetNodeType: "M",
+      expectedTargetPath: ["Garden"],
+    });
+    mounted.unmount();
+  });
+
   test("shows a recoverable error when Main Category creation fails", async () => {
     const onCreateMainCategory = jest.fn().mockRejectedValue(
       new Error("The hierarchy changed. Refresh and try again.")
