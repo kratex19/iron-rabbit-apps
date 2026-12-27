@@ -127,6 +127,37 @@ function startTransaction(overrides = {}, records = makeRecords()) {
 }
 
 describe("atomic new-note permanent-ID hierarchy association transaction", () => {
+  test("atomically saves an edited note and updates its user-selected destination", async () => {
+    const records = makeRecords();
+    const existingNote = { ...records.note, title: "Old title", updated_at: "v1" };
+    records.note = { ...existingNote, title: "Edited title", updated_at: "v2" };
+    records.hierarchyData.note_associations.by_note_id[existingNote.id] = {
+      hierarchy_node_id: "node-work",
+      node_type: T.MAIN,
+      provenance: "user_selected",
+      target_path: ["Work"],
+    };
+    const context = startTransaction({
+      updateExistingNote: true,
+      expectedNoteUpdatedAt: "v1",
+    }, records);
+
+    context.succeed("notes", existingNote.id, existingNote);
+    context.succeed("hierarchy", "hierarchy_data", records.hierarchyData);
+    expect(context.writes).toHaveLength(2);
+    expect(context.writes.find(write => write.store === "notes").value)
+      .toMatchObject({ title: "Edited title", updated_at: "v2" });
+    expect(context.writes.find(write => write.store === "hierarchy").value
+      .note_associations.by_note_id[existingNote.id]).toMatchObject({
+      hierarchy_node_id: "node-projects",
+      node_type: T.SUBCATEGORY,
+      target_path: ["Work", "Projects"],
+    });
+    context.complete();
+    await expect(context.promise).resolves.toMatchObject({ saved: true });
+    expect(context.notify).toHaveBeenCalledTimes(1);
+  });
+
   test("saves the note and user-selected association in one transaction and notifies after commit", async () => {
     const context = startTransaction();
     const { note, hierarchyData } = context.records;

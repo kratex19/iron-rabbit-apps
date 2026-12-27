@@ -99,6 +99,52 @@ describe("isolated hierarchy row", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  test("keeps the drag handle, category content, and actions in one unbroken row", () => {
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "main-frame", type: "M", label: "M", name: "Home", pinned: false }}
+          onToggle={() => {}}
+          dragHandleProps={{}}
+          onCreateChild={() => {}}
+          onRename={() => {}}
+          onTogglePin={() => {}}
+          onReportGlitch={() => {}}
+          onTrash={() => {}}
+        />
+      );
+    });
+
+    const frame = container.querySelector('[data-testid="hierarchy-row-frame-main-frame"]');
+    const row = container.querySelector('[data-testid="hierarchy-row-main-frame"]');
+    const drag = container.querySelector('[data-testid="hierarchy-drag-handle-main-frame"]');
+    const actionGroup = container.querySelector('[data-testid="hierarchy-row-actions-main-frame"]');
+    const add = container.querySelector('[data-testid="hierarchy-create-child-main-frame"]');
+    const actions = [...actionGroup.querySelectorAll("button")];
+    const type = container.querySelector('[data-testid="hierarchy-type-main-frame"]');
+    const icon = container.querySelector('[data-testid="hierarchy-icon-main-frame"]');
+
+    expect(frame.className).toContain("border");
+    expect(row.parentElement).toBe(frame);
+    expect(drag.parentElement).toBe(frame);
+    expect(actionGroup.parentElement).toBe(frame);
+    expect(row.contains(type)).toBe(true);
+    expect(row.contains(icon)).toBe(true);
+    expect(row.className).toContain("bg-transparent");
+    expect(row.className).toContain("border-0");
+    expect(row.className).toContain("rounded-none");
+    expect(drag.className).toContain("bg-transparent");
+    expect(drag.className).toContain("border-0");
+    expect(drag.className).toContain("rounded-none");
+    expect(add.className).toContain("text-emerald-400");
+    actions.forEach(action => {
+      expect(action.className).not.toMatch(/text-(amber|orange)-/);
+      expect(action.className).toContain("bg-transparent");
+      expect(action.className).toContain("border-0");
+      expect(action.className).not.toMatch(/(?:^|\s)(?:rounded(?!-none)(?:-[^\s]+)?|bg-(?!transparent)[^\s]+)/);
+    });
+  });
+
 
   test("renders Trash as a separate accessible sibling control for a Main Category", () => {
     const onToggle = jest.fn();

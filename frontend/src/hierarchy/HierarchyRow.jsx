@@ -161,7 +161,6 @@ export default function HierarchyRow({
     </>
   );
 
-  const className = `flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
   const canTrash = typeof onTrash === "function";
   const canReportGlitch = typeof onReportGlitch === "function";
   const canTogglePin = typeof onTogglePin === "function";
@@ -174,13 +173,14 @@ export default function HierarchyRow({
   const PinIcon = LucideIcons.Pin || LucideIcons.Star;
   const hasActions = canTrash || canReportGlitch || canTogglePin || canCreateChild || canRename;
   const hasDragHandle = !!dragHandleProps;
-  const rowClassName = (hasActions || hasDragHandle) ? className.replace("w-full", "min-w-0 flex-1") : className;
-  const actionButtonClass = `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${isDark ? "border-white/10 text-slate-300 hover:bg-white/[0.06]" : "border-gray-200 text-gray-600 hover:bg-black/[0.03]"}`;
+  const rowShellClass = `flex min-w-0 w-full items-center gap-0.5 rounded-lg border p-1 focus-within:ring-1 focus-within:ring-indigo-400/70 sm:gap-1 sm:p-1.5 ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
+  const actionButtonClass = `inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-none border-0 bg-transparent p-0 text-sm outline-none transition-colors focus-visible:outline-none sm:h-8 sm:w-8 ${isDark ? "text-slate-400 hover:text-slate-100" : "text-gray-500 hover:text-gray-900"}`;
+  const actionGroupClass = "flex shrink-0 items-center gap-0 sm:gap-0.5";
 
   const rowControl = canToggle ? (
     <button
       type="button"
-      className={`${rowClassName} ${isDark ? "hover:bg-white/[0.06]" : "hover:bg-black/[0.03]"}`}
+      className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-none border-0 bg-transparent px-1.5 py-2 text-left outline-none focus-visible:outline-none sm:gap-2 sm:px-2 ${isDark ? "text-slate-100" : "text-gray-900"}`}
       onClick={() => onToggle(node.id)}
       aria-expanded={isOpen}
       data-testid={`hierarchy-row-${node.id}`}
@@ -188,21 +188,23 @@ export default function HierarchyRow({
       {row}
     </button>
   ) : (
-    <div className={rowClassName} data-testid={`hierarchy-row-${node.id}`}>
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-2 sm:gap-2 sm:px-2" data-testid={`hierarchy-row-${node.id}`}>
       {row}
     </div>
   );
 
-  if (!hasActions && !hasDragHandle) return rowControl;
-
   return (
-    <div className="flex min-w-0 items-center gap-1" data-testid={`hierarchy-row-actions-${node.id}`}>
+    <div
+      className={rowShellClass}
+      data-testid={`hierarchy-row-frame-${node.id}`}
+      data-has-actions={hasActions || hasDragHandle ? "true" : "false"}
+    >
       {hasDragHandle && (
         <button
           type="button"
           ref={dragHandleRef}
           {...dragHandleProps}
-          className={actionButtonClass}
+          className={`${actionButtonClass} ${isDark ? "text-slate-500 hover:text-slate-200" : "text-gray-400 hover:text-gray-700"}`}
           aria-label={`Move ${node.name}`}
           title={`Move ${node.name}`}
           data-testid={`hierarchy-drag-handle-${node.id}`}
@@ -213,66 +215,73 @@ export default function HierarchyRow({
         </button>
       )}
       {rowControl}
-      {canCreateChild && (
-        <button
-          type="button"
-          className={actionButtonClass}
-          onClick={() => onCreateChild(node.id, node.type)}
-          aria-label={`Add child to ${node.name}`}
-          title={`Add child to ${node.name}`}
-          data-testid={`hierarchy-create-child-${node.id}`}
-        >
-          {PlusIcon ? <PlusIcon className="h-4 w-4" aria-hidden="true" /> : "+"}
-        </button>
-      )}
-      {canRename && (
-        <button
-          type="button"
-          className={actionButtonClass}
-          onClick={() => onRename(node)}
-          aria-label={`Rename ${node.name}`}
-          title={`Rename ${node.name}`}
-          data-testid={`hierarchy-rename-${node.id}`}
-        >
-          {PencilIcon ? <PencilIcon className="h-4 w-4" aria-hidden="true" /> : "✎"}
-        </button>
-      )}
-      {canTogglePin && (
-        <button
-          type="button"
-          className={actionButtonClass}
-          onClick={() => onTogglePin(node.id, node.pinned !== true)}
-          aria-label={node.pinned === true ? `Unpin ${node.name}` : `Pin ${node.name}`}
-          title={node.pinned === true ? `Unpin ${node.name}` : `Pin ${node.name}`}
-          aria-pressed={node.pinned === true}
-          data-testid={`hierarchy-pin-toggle-${node.id}`}
-        >
-          {PinIcon ? <PinIcon className="h-4 w-4" aria-hidden="true" /> : "★"}
-        </button>
-      )}
-      {canReportGlitch && (
-        <button
-          type="button"
-          className={actionButtonClass}
-          onClick={() => onReportGlitch(node.id)}
-          aria-label={`Report a glitch for ${node.name}`}
-          title={`Report a glitch for ${node.name}`}
-          data-testid={`hierarchy-report-glitch-${node.id}`}
-        >
-          {BugIcon ? <BugIcon className="h-4 w-4" aria-hidden="true" /> : "!"}
-        </button>
-      )}
-      {canTrash && (
-        <button
-          type="button"
-          className={actionButtonClass}
-          onClick={() => onTrash(node.id)}
-          aria-label={`Trash ${node.name}`}
-          title={`Trash ${node.name}`}
-          data-testid={`hierarchy-trash-${node.id}`}
-        >
-          {TrashIcon ? <TrashIcon className="h-4 w-4" aria-hidden="true" /> : "Trash"}
-        </button>
+      {(hasActions || hasDragHandle) && (
+        <div className={actionGroupClass} data-testid={`hierarchy-row-actions-${node.id}`}>
+          {canCreateChild && (
+            <button
+              type="button"
+              className={`${actionButtonClass} ${isDark ? "text-emerald-400 hover:text-emerald-300" : "text-emerald-600 hover:text-emerald-700"}`}
+              onClick={() => onCreateChild(node.id, node.type)}
+              aria-label={`Add child to ${node.name}`}
+              title={`Add child to ${node.name}`}
+              data-testid={`hierarchy-create-child-${node.id}`}
+            >
+              {PlusIcon ? <PlusIcon className="h-4 w-4" aria-hidden="true" /> : "+"}
+            </button>
+          )}
+          {canRename && (
+            <button
+              type="button"
+              className={`${actionButtonClass} ${isDark ? "hover:text-indigo-300" : "hover:text-indigo-700"}`}
+              onClick={() => onRename(node)}
+              aria-label={`Rename ${node.name}`}
+              title={`Rename ${node.name}`}
+              data-testid={`hierarchy-rename-${node.id}`}
+            >
+              {PencilIcon ? <PencilIcon className="h-4 w-4" aria-hidden="true" /> : "✎"}
+            </button>
+          )}
+          {canTogglePin && (
+            <button
+              type="button"
+              className={`${actionButtonClass} ${node.pinned === true
+                ? (isDark ? "text-violet-300" : "text-violet-700")
+                : ""}`}
+              onClick={() => onTogglePin(node.id, node.pinned !== true)}
+              aria-label={node.pinned === true ? `Unpin ${node.name}` : `Pin ${node.name}`}
+              title={node.pinned === true ? `Unpin ${node.name}` : `Pin ${node.name}`}
+              aria-pressed={node.pinned === true}
+              data-testid={`hierarchy-pin-toggle-${node.id}`}
+            >
+              {PinIcon ? <PinIcon className="h-4 w-4" aria-hidden="true" /> : "★"}
+            </button>
+          )}
+          {canReportGlitch && (
+            <button
+              type="button"
+              className={`${actionButtonClass} ${isDark ? "hover:text-sky-300" : "hover:text-sky-700"}`}
+              onClick={() => onReportGlitch(node.id)}
+              aria-label={`Report a glitch for ${node.name}`}
+              title={`Report a glitch for ${node.name}`}
+              id={`hierarchy-report-glitch-${node.id}`}
+              data-testid={`hierarchy-report-glitch-${node.id}`}
+            >
+              {BugIcon ? <BugIcon className="h-4 w-4" aria-hidden="true" /> : "!"}
+            </button>
+          )}
+          {canTrash && (
+            <button
+              type="button"
+              className={`${actionButtonClass} ${isDark ? "hover:text-rose-300" : "hover:text-rose-700"}`}
+              onClick={() => onTrash(node.id)}
+              aria-label={`Trash ${node.name}`}
+              title={`Trash ${node.name}`}
+              data-testid={`hierarchy-trash-${node.id}`}
+            >
+              {TrashIcon ? <TrashIcon className="h-4 w-4" aria-hidden="true" /> : "Trash"}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

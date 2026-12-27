@@ -758,6 +758,58 @@ export function restoreHierarchyDataTrashEntry(record, selectedEntry) {
   };
 }
 
+/** Permanently remove one validated hierarchy Trash snapshot. This operation
+ * only edits the hierarchy record; note records live in a separate store and
+ * are never read, updated, or deleted here. */
+export function permanentlyDeleteHierarchyTrashEntry(record, selectedEntry) {
+  validateHierarchyDataRecord(record);
+  const matches = record.trash
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => selectedEntry &&
+      entry?.root_id === selectedEntry.root_id &&
+      entry?.trashed_at === selectedEntry.trashed_at);
+  if (matches.length !== 1) {
+    throw new HierarchyDataTransactionError(
+      "The selected hierarchy Trash entry does not exist.",
+      "TRASH_ENTRY_NOT_FOUND"
+    );
+  }
+  const nextRecord = {
+    ...record,
+    trash: record.trash.filter((_, index) => index !== matches[0].index),
+  };
+  validateHierarchyDataRecord(nextRecord);
+  return { hierarchyData: nextRecord, deletedRootId: matches[0].entry.root_id };
+}
+
+/** Permanently remove all validated hierarchy Trash snapshots. Active nodes
+ * and active note associations are preserved. */
+export function emptyHierarchyTrash(record, expectedEntries = null) {
+  validateHierarchyDataRecord(record);
+  if (expectedEntries !== null) {
+    if (!Array.isArray(expectedEntries)) {
+      throw new HierarchyDataTransactionError(
+        "The confirmed hierarchy Trash snapshot is invalid.",
+        "INVALID_HIERARCHY_TRASH_SNAPSHOT"
+      );
+    }
+    const identity = entry => `${entry?.root_id ?? ""}\u241F${entry?.trashed_at ?? ""}`;
+    const expectedIds = expectedEntries.map(identity).sort();
+    const currentIds = record.trash.map(identity).sort();
+    if (expectedIds.length !== currentIds.length ||
+        expectedIds.some((entryId, index) => entryId !== currentIds[index])) {
+      throw new HierarchyDataTransactionError(
+        "Hierarchy Trash changed after confirmation. Review the current entries and confirm again.",
+        "STALE_HIERARCHY_TRASH_SNAPSHOT"
+      );
+    }
+  }
+  const deletedEntryCount = record.trash.length;
+  const nextRecord = { ...record, trash: [] };
+  validateHierarchyDataRecord(nextRecord);
+  return { hierarchyData: nextRecord, deletedEntryCount };
+}
+
 
 /**
  * Apply explicitly reviewed note-to-hierarchy associations to a saved record.

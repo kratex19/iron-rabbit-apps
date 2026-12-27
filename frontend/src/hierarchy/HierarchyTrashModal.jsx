@@ -43,12 +43,16 @@ export default function HierarchyTrashModal({
   onClose,
   trash = [],
   onRestore,
+  onPermanentlyDelete,
+  onEmptyTrash,
   isDark = true,
   loading = false,
   error = null,
 }) {
   const [restoringIndex, setRestoringIndex] = useState(null);
   const [restoreError, setRestoreError] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   const entries = useMemo(
     () => Array.isArray(trash) ? trash : [],
@@ -56,7 +60,7 @@ export default function HierarchyTrashModal({
   );
 
   const handleRestore = async (entry, index) => {
-    if (typeof onRestore !== "function" || restoringIndex !== null) return;
+    if (typeof onRestore !== "function" || restoringIndex !== null || busy) return;
 
     setRestoringIndex(index);
     setRestoreError(null);
@@ -69,6 +73,21 @@ export default function HierarchyTrashModal({
       setRestoreError(err?.message || "The hierarchy item could not be restored.");
     } finally {
       setRestoringIndex(null);
+    }
+  };
+
+  const confirmDestructiveAction = async () => {
+    if (!confirmation || busy) return;
+    setBusy(true);
+    setRestoreError(null);
+    try {
+      if (confirmation.kind === "empty") await onEmptyTrash?.(confirmation.entries);
+      else await onPermanentlyDelete?.(confirmation.entry);
+      setConfirmation(null);
+    } catch (err) {
+      setRestoreError(err?.message || "The hierarchy Trash action could not be completed.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -90,6 +109,24 @@ export default function HierarchyTrashModal({
             Restore returns the complete subtree and its saved note associations.
           </DialogDescription>
         </DialogHeader>
+
+        {entries.length > 0 && typeof onEmptyTrash === "function" && (
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => setConfirmation({
+              kind: "empty",
+              entries: entries.map(entry => ({
+                root_id: entry?.root_id,
+                trashed_at: entry?.trashed_at,
+              })),
+            })}
+            disabled={busy || restoringIndex !== null}
+            data-testid="hierarchy-trash-empty-action"
+          >
+            Empty Hierarchy Trash
+          </Button>
+        )}
 
         {(error || restoreError) && (
           <div
@@ -147,12 +184,27 @@ export default function HierarchyTrashModal({
                       type="button"
                       size="sm"
                       onClick={() => handleRestore(entry, index)}
-                      disabled={restoringIndex !== null || typeof onRestore !== "function"}
+                      disabled={restoringIndex !== null || busy || typeof onRestore !== "function"}
                       data-testid={`hierarchy-trash-restore-${index}`}
                     >
                       <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                       {restoring ? "Restoring…" : "Restore"}
                     </Button>
+                    {typeof onPermanentlyDelete === "function" && (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => setConfirmation({ kind: "entry", entry: {
+                          root_id: entry?.root_id,
+                          trashed_at: entry?.trashed_at,
+                        }, name: root?.name || "this hierarchy item" })}
+                        disabled={busy || restoringIndex !== null}
+                        data-testid={`hierarchy-trash-delete-${index}`}
+                      >
+                        Permanently delete
+                      </Button>
+                    )}
                   </div>
 
                   <div className={`space-y-0.5 break-all font-mono text-[10px] ${isDark ? "text-slate-500" : "text-gray-500"}`}>
@@ -166,6 +218,35 @@ export default function HierarchyTrashModal({
               );
             })}
           </div>
+        )}
+
+        {confirmation && (
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Confirm permanent hierarchy deletion"
+            className={`rounded-lg border p-3 ${isDark ? "border-red-400/40 bg-red-500/10" : "border-red-300 bg-red-50"}`}
+            data-testid="hierarchy-trash-delete-confirmation"
+          >
+            <p className="text-sm font-medium">
+              {confirmation.kind === "empty"
+                ? `Permanently delete all ${entries.length} hierarchy Trash entries?`
+                : `Permanently delete ${confirmation.name}?`}
+            </p>
+            <p className="mt-1 text-xs opacity-75">
+              This cannot be undone. Notes are not deleted by this action.
+            </p>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" disabled={busy}
+                onClick={() => setConfirmation(null)} data-testid="hierarchy-trash-delete-cancel">
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" disabled={busy}
+                onClick={confirmDestructiveAction} data-testid="hierarchy-trash-delete-confirm">
+                {busy ? "Deleting…" : "Permanently delete"}
+              </Button>
+            </div>
+          </section>
         )}
       </DialogContent>
     </Dialog>

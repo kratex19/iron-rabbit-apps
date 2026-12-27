@@ -73,7 +73,7 @@ function mountSelector(props = {}) {
 }
 
 describe("NewNoteHierarchyDestinationSelector", () => {
-  test("builds permanent-ID choices for Main Categories and Subcategories only", () => {
+  test("builds permanent-ID choices for every reachable hierarchy node", () => {
     expect(buildDestinationOptions(makeHierarchyData())).toEqual([
       {
         id: "main-work",
@@ -86,6 +86,12 @@ describe("NewNoteHierarchyDestinationSelector", () => {
         type: "SC",
         path: ["Work", "Projects"],
         label: "Work / Projects",
+      },
+      {
+        id: "level-current",
+        type: "L",
+        path: ["Work", "Projects", "Current"],
+        label: "Work / Projects / Current",
       },
       {
         id: "main-personal",

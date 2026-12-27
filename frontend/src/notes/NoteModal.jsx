@@ -20,6 +20,7 @@ import IconPicker from "../components/IconPicker";
 import BackgroundPicker, { getBackgroundStyle } from "../components/BackgroundPicker";
 import Attachments from "../components/Attachments";
 import FeaturedImageBanner from "./FeaturedImageBanner";
+import NewNoteHierarchyDestinationSelector from "../hierarchy/NewNoteHierarchyDestinationSelector";
 import { brightnessToText, brightnessToBg } from "./BrightnessSliders";
 import { sanitizeHtml, looksLikeHtml, markWrapSeparators } from "../utils/htmlSanitize";
 
@@ -97,7 +98,7 @@ function irSaveDiagPreview(s) {
   };
 }
 
-export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline, onOpenCalculator, isDark, categories, existingPaths = [], templates, allTags = [], uiBrightness, onBrightnessChange, focusOverrideBrightness = null, pinnedSubcategoryKeys = null }) {
+export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline, onOpenCalculator, isDark, categories, existingPaths = [], templates, allTags = [], uiBrightness, onBrightnessChange, focusOverrideBrightness = null, pinnedSubcategoryKeys = null, hierarchyData = null, hierarchyLoading = false, hierarchyError = null, onCreateMainCategory = null }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -125,6 +126,8 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
   // mirrors `subcategory`; anything deeper is stored ONLY in this array
   // (persisted as `category_path` on the note).
   const [categoryPath, setCategoryPath] = useState([]);
+  const [hierarchyDestination, setHierarchyDestination] = useState(null);
+  const hierarchyDestinationInitializedForRef = useRef(null);
   const [alarm, setAlarm] = useState({ enabled: false, datetime: null, sound: "bell", haptic: false });
   const [alarmDate, setAlarmDate] = useState(null);
   const [alarmTime, setAlarmTime] = useState("12:00");
@@ -384,6 +387,7 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
       setChecklist([]);
       setCategory(""); setSubcategory("");
       setCategoryPath([]);
+      setHierarchyDestination(null);
       setAlarm({ enabled: false, datetime: null, sound: "bell", haptic: false });
       setAlarmDate(null); setAlarmTime("12:00");
       setRecurring({ enabled: false, frequency: "weekly", days: [] });
@@ -391,6 +395,42 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
       setNoteBrightness(uiBrightness || { text: 0.7, bg: 0.3 });
     }
   }, [note, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      hierarchyDestinationInitializedForRef.current = null;
+      return;
+    }
+    if (!note?.id) {
+      if (hierarchyDestinationInitializedForRef.current === "new-note") return;
+      setHierarchyDestination(null);
+      hierarchyDestinationInitializedForRef.current = "new-note";
+      return;
+    }
+    if (!hierarchyData || hierarchyDestinationInitializedForRef.current === note.id) return;
+    const association = hierarchyData.note_associations?.by_note_id?.[note.id];
+    const target = hierarchyData.hierarchy?.nodes?.[association?.hierarchy_node_id];
+    if (target) {
+      const path = [];
+      const visited = new Set();
+      let cursor = target;
+      while (cursor && !visited.has(cursor.id)) {
+        visited.add(cursor.id);
+        path.unshift(cursor.name);
+        cursor = cursor.parent_id == null ? null : hierarchyData.hierarchy.nodes[cursor.parent_id];
+      }
+      setHierarchyDestination({
+        targetNodeId: target.id,
+        targetNodeType: association?.provenance === "user_selected"
+          ? association.node_type
+          : target.type,
+        expectedTargetPath: path,
+      });
+    } else {
+      setHierarchyDestination(null);
+    }
+    hierarchyDestinationInitializedForRef.current = note.id;
+  }, [hierarchyData, note?.id, isOpen]);
 
   const handleSelectTemplate = (template) => {
     setTitle(template.title || "");
@@ -464,6 +504,7 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
         wants: !!pinned,
         path: cleanPath,
       },
+      _hierarchy_destination_intent: hierarchyDestination,
       tags: finalTags,
       attachments,
       featured_image: featuredImage,
@@ -752,6 +793,18 @@ export default function NoteModal({ isOpen, onClose, note, onSave, onSaveInline,
                 existingPaths={existingPaths}
                 isDark={isDark}
                 noteTitle={title}
+              />
+            </div>
+
+            <div>
+              <NewNoteHierarchyDestinationSelector
+                hierarchyData={hierarchyData}
+                value={hierarchyDestination}
+                onChange={setHierarchyDestination}
+                loading={hierarchyLoading}
+                error={hierarchyError}
+                isDark={isDark}
+                onCreateMainCategory={onCreateMainCategory}
               />
             </div>
 

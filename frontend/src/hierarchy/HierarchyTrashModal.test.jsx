@@ -104,6 +104,53 @@ describe("HierarchyTrashModal", () => {
     expect(container.querySelector('[data-testid="hierarchy-trash-entry-0"]')).not.toBeNull();
   });
 
+  test("requires confirmation before permanently deleting an entry", async () => {
+    const onPermanentlyDelete = jest.fn().mockResolvedValue(undefined);
+    const entry = {
+      root_id: "main-old",
+      original_parent_id: null,
+      original_position: 0,
+      trashed_at: "2026-12-01T10:00:00.000Z",
+      nodes: { "main-old": { id: "main-old", name: "Old", type: "M", children_ids: [] } },
+    };
+    act(() => root.render(
+      <HierarchyTrashModal isOpen trash={[entry]} onPermanentlyDelete={onPermanentlyDelete} />
+    ));
+    act(() => container.querySelector('[data-testid="hierarchy-trash-delete-0"]').click());
+    expect(onPermanentlyDelete).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("This cannot be undone");
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-trash-delete-confirm"]').click();
+      await Promise.resolve();
+    });
+    expect(onPermanentlyDelete).toHaveBeenCalledWith({
+      root_id: "main-old",
+      trashed_at: "2026-12-01T10:00:00.000Z",
+    });
+  });
+
+  test("requires confirmation before emptying hierarchy Trash", async () => {
+    const onEmptyTrash = jest.fn().mockResolvedValue(undefined);
+    const entry = {
+      root_id: "main-old",
+      trashed_at: "2026-12-01T10:00:00.000Z",
+      nodes: { "main-old": { id: "main-old", name: "Old", type: "M", children_ids: [] } },
+    };
+    act(() => root.render(
+      <HierarchyTrashModal isOpen trash={[entry]} onEmptyTrash={onEmptyTrash} />
+    ));
+    act(() => container.querySelector('[data-testid="hierarchy-trash-empty-action"]').click());
+    expect(onEmptyTrash).not.toHaveBeenCalled();
+    await act(async () => {
+      container.querySelector('[data-testid="hierarchy-trash-delete-confirm"]').click();
+      await Promise.resolve();
+    });
+    expect(onEmptyTrash).toHaveBeenCalledWith([{
+      root_id: "main-old",
+      trashed_at: "2026-12-01T10:00:00.000Z",
+    }]);
+  });
+
   test("displays loading and parent-provided errors", () => {
     act(() => root.render(
       <HierarchyTrashModal

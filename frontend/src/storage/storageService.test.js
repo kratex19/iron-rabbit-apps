@@ -154,6 +154,32 @@ function makeValidHierarchyRecord(name, id) {
 }
 
 describe("ID-based hierarchy storage", () => {
+  test("first explicit Main Category creation initializes an empty permanent hierarchy without touching notes", async () => {
+    const legacyNote = {
+      id: "legacy-before-hierarchy",
+      title: "Keep my assignment",
+      category: "Home",
+      subcategory: "School",
+      category_path: ["Home", "School"],
+    };
+    await StorageService.saveNote(legacyNote);
+
+    const result = await StorageService.createSavedHierarchyNode({
+      type: T.MAIN,
+      name: "Personal",
+      id: "first-main",
+    });
+
+    expect(result.nodeId).toBe("first-main");
+    await expect(StorageService.getNote(legacyNote.id)).resolves.toEqual(legacyNote);
+    await expect(StorageService.getHierarchyData()).resolves.toMatchObject({
+      version: 1,
+      hierarchy: { root_ids: ["first-main"] },
+      trash: [],
+      note_associations: { version: 1, by_note_id: {} },
+    });
+  });
+
   test("stores active hierarchy and Trash together as one record", async () => {
     const record = {
       version: 1,

@@ -24,16 +24,7 @@ function buildDestinationOptions(hierarchyData) {
     visited.add(nodeId);
     const path = [...ancestorNames, node.name];
 
-    // New notes can be placed at a Main Category or Subcategory destination.
-    // Deeper hierarchy placement can be added as its own explicitly tested step.
-    if (node.type === "M" || node.type === "SC") {
-      options.push({
-        id: node.id,
-        type: node.type,
-        path,
-        label: path.join(" / "),
-      });
-    }
+    options.push({ id: node.id, type: node.type, path, label: path.join(" / ") });
 
     const children = Array.isArray(node.children_ids) ? node.children_ids : [];
     children.forEach(childId => visit(childId, path));
@@ -70,7 +61,7 @@ export default function NewNoteHierarchyDestinationSelector({
     Array.isArray(hierarchyData.hierarchy.root_ids);
   const unavailable = disabled || loading || !!error || !hierarchyAvailable;
   const canCreateMainCategory =
-    typeof onCreateMainCategory === "function" && !unavailable && !creatingMainCategory;
+    typeof onCreateMainCategory === "function" && !disabled && !loading && !error && !creatingMainCategory;
 
   const handleCreateMainCategory = async () => {
     const name = newMainCategoryName.trim();
@@ -104,7 +95,7 @@ export default function NewNoteHierarchyDestinationSelector({
         htmlFor="new-note-hierarchy-destination-select"
         className={`block text-sm font-medium ${isDark ? "text-slate-200" : "text-gray-700"}`}
       >
-        Save note under
+        Permanent hierarchy destination
       </label>
       <select
         id="new-note-hierarchy-destination-select"
@@ -119,7 +110,7 @@ export default function NewNoteHierarchyDestinationSelector({
       >
         <option
           value=""
-          label={loading ? "Loading categories…" : options.length ? "Choose a category…" : "No saved categories yet"}
+          label={loading ? "Loading hierarchy…" : options.length ? "No permanent destination" : "No saved hierarchy items"}
         />
         {options.map(option => (
           <option
@@ -141,7 +132,7 @@ export default function NewNoteHierarchyDestinationSelector({
                 handleCreateMainCategory();
               }
             }}
-            disabled={unavailable || creatingMainCategory}
+            disabled={disabled || loading || !!error || creatingMainCategory}
             aria-label="New Main Category name"
             placeholder="New Main Category name"
             className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm ${isDark
@@ -163,7 +154,7 @@ export default function NewNoteHierarchyDestinationSelector({
         className={`text-xs ${isDark ? "text-slate-400" : "text-gray-500"}`}
         role={error ? "alert" : "status"}
       >
-        {error || "Choose an existing Main Category or Subcategory. The note title stays separate."}
+        {error || "Choose any hierarchy item. This destination is stored separately from the legacy category fields."}
       </p>
     </div>
   );

@@ -9,7 +9,8 @@ import { getHierarchyDisplayLabel } from "./hierarchyModel";
  * @returns {object|null}
  */
 export function buildHierarchyGlitchContext(hierarchyData, nodeId) {
-  const nodes = hierarchyData?.nodes;
+  const hierarchy = hierarchyData?.hierarchy ?? hierarchyData;
+  const nodes = hierarchy?.nodes;
   if (!nodes || typeof nodes !== "object" || Array.isArray(nodes)) return null;
   if (typeof nodeId !== "string" || !nodeId.trim()) return null;
 
@@ -36,7 +37,7 @@ export function buildHierarchyGlitchContext(hierarchyData, nodeId) {
 
     let displayLabel = cursor.type || "Hierarchy item";
     try {
-      displayLabel = getHierarchyDisplayLabel(hierarchyData, cursor.id);
+      displayLabel = getHierarchyDisplayLabel(hierarchy, cursor.id);
     } catch {
       // A report should remain possible if a derived display label is invalid.
     }
@@ -61,6 +62,7 @@ export function buildHierarchyGlitchContext(hierarchyData, nodeId) {
 
   return {
     item_id: item.id,
+    element_id: `hierarchy-report-glitch-${item.id}`,
     item_name: item.name,
     item_type: item.type,
     parent_id: item.parent_id,

@@ -938,8 +938,10 @@ export default function NotesApp() {
       // leak into the persisted note doc. Applied to settings.pinned_subcategory_paths
       // below (Green rail) when the note lives at a nested path.
       const pinIntent = noteData._pin_intent;
+      const hierarchyIntent = noteData._hierarchy_destination_intent;
       const cleanedNoteData = { ...noteData };
       delete cleanedNoteData._pin_intent;
+      delete cleanedNoteData._hierarchy_destination_intent;
       noteData = cleanedNoteData;
 
       // ---- Natural-language reminder detection ----
@@ -978,7 +980,18 @@ export default function NotesApp() {
       if (noteId) {
         const existing = await StorageService.getNote(noteId);
         const updated = { ...existing, ...enriched, updated_at: now };
-        await StorageService.saveNote(updated);
+        if (hierarchyIntent?.targetNodeId) {
+          await StorageService.saveNoteWithHierarchyAssociation({
+            note: updated,
+            targetNodeId: hierarchyIntent.targetNodeId,
+            targetNodeType: hierarchyIntent.targetNodeType,
+            expectedTargetPath: hierarchyIntent.expectedTargetPath,
+            expectedNoteUpdatedAt: existing?.updated_at ?? null,
+            updateExistingNote: true,
+          });
+        } else {
+          await StorageService.saveNote(updated);
+        }
         toast.success("Updated!");
       } else {
         const maxOrder = notes.reduce((max, n) => Math.max(max, n.order || 0), 0);
@@ -990,7 +1003,16 @@ export default function NotesApp() {
           updated_at: now,
           last_viewed: now,
         };
-        await StorageService.saveNote(newNote);
+        if (hierarchyIntent?.targetNodeId) {
+          await StorageService.saveNewNoteWithHierarchyAssociation({
+            note: newNote,
+            targetNodeId: hierarchyIntent.targetNodeId,
+            targetNodeType: hierarchyIntent.targetNodeType,
+            expectedTargetPath: hierarchyIntent.expectedTargetPath,
+          });
+        } else {
+          await StorageService.saveNote(newNote);
+        }
         
         // HIERARCHY ACCORDION REDESIGN: Trigger animated border highlight for newly created note
         setHighlightNoteId(newNote.id);
@@ -3496,6 +3518,15 @@ export default function NotesApp() {
         pinnedSubcategoryKeys={pinnedSubcategoryKeys}
         // — open/close state + setters —
         noteModalOpen={noteModalOpen} setNoteModalOpen={setNoteModalOpen}
+        hierarchyData={savedHierarchyRenderData.hierarchyData}
+        hierarchyLoading={savedHierarchyRenderData.loading}
+        hierarchyError={savedHierarchyRenderData.error}
+        createHierarchyMainCategory={(name, expectedSnapshot) =>
+          savedHierarchyRenderData.createNode(
+            { type: "M", name },
+            expectedSnapshot
+          )
+        }
         editingNote={editingNote} setEditingNote={setEditingNote}
         calculatorOpen={calculatorOpen} setCalculatorOpen={setCalculatorOpen}
         calculatorCallback={calculatorCallback} setCalculatorCallback={setCalculatorCallback}
@@ -3621,6 +3652,14 @@ export default function NotesApp() {
         onRestore={async (selectedEntry) => {
           await savedHierarchyRenderData.restoreTrashEntry(selectedEntry);
           toast.success("Hierarchy item restored.");
+        }}
+        onPermanentlyDelete={async (selectedEntry) => {
+          await savedHierarchyRenderData.permanentlyDeleteTrashEntry(selectedEntry);
+          toast.success("Hierarchy Trash entry permanently deleted. Notes were preserved.");
+        }}
+        onEmptyTrash={async (expectedEntries) => {
+          const result = await savedHierarchyRenderData.emptyTrash(expectedEntries);
+          toast.success(`Hierarchy Trash emptied (${result.deletedEntryCount} entr${result.deletedEntryCount === 1 ? "y" : "ies"}). Notes were preserved.`);
         }}
       />
 

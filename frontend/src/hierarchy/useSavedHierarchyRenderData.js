@@ -168,6 +168,24 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     return result;
   }, [storage, reload]);
 
+  const permanentlyDeleteTrashEntry = useCallback(async (selectedEntry) => {
+    if (typeof storage.permanentlyDeleteSavedHierarchyTrashEntry !== "function") {
+      throw new Error("Permanent hierarchy Trash deletion is not available.");
+    }
+    const result = await storage.permanentlyDeleteSavedHierarchyTrashEntry(selectedEntry);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
+  const emptyTrash = useCallback(async (expectedEntries) => {
+    if (typeof storage.emptySavedHierarchyTrash !== "function") {
+      throw new Error("Emptying hierarchy Trash is not available.");
+    }
+    const result = await storage.emptySavedHierarchyTrash(expectedEntries);
+    await reload();
+    return result;
+  }, [storage, reload]);
+
   const saveReviewedAssociations = useCallback(async (proposal) => {
     if (typeof storage.saveReviewedNoteHierarchyAssociations !== "function") {
       throw new Error("Reviewed note association storage is not available.");
@@ -245,6 +263,8 @@ export function useSavedHierarchyRenderData(storage = StorageService, notes = []
     renameNode,
     trashNode,
     restoreTrashEntry,
+    permanentlyDeleteTrashEntry,
+    emptyTrash,
     saveReviewedAssociations,
     reassignNote,
   };

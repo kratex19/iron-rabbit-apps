@@ -7,6 +7,8 @@ import {
   createHierarchyDataNode,
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
+  permanentlyDeleteHierarchyTrashEntry,
+emptyHierarchyTrash,
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
   moveHierarchyDataNode,

@@ -45,6 +45,7 @@ export default function HierarchyGlitchReportDialog({
       `Affected item: ${context.item_name || "(unnamed)"}`,
       `Item type: ${context.item_type || "unknown"}`,
       `Permanent item ID: ${context.item_id || "unknown"}`,
+      `Affected element ID: ${context.element_id || `hierarchy-report-glitch-${context.item_id || "unknown"}`}`,
       `Parent ID: ${context.parent_id || "none"}`,
       "",
       "Hierarchy path:",
@@ -86,6 +87,7 @@ export default function HierarchyGlitchReportDialog({
             </div>
             <div className={isDark ? "text-slate-400" : "text-gray-600"}>
               {context.item_type || "Unknown type"} · Permanent ID: {context.item_id}
+              <div>Affected element ID: <code>{context.element_id || `hierarchy-report-glitch-${context.item_id || "unknown"}`}</code></div>
             </div>
             <div className="mt-2 font-medium">Hierarchy path</div>
             <ol className="mt-1 list-decimal space-y-1 pl-5">

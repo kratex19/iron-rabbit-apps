@@ -85,6 +85,8 @@ export function runNewNoteHierarchyAssociationTransaction({
   targetNodeId,
   targetNodeType,
   expectedTargetPath,
+  expectedNoteUpdatedAt = null,
+  updateExistingNote = false,
   notify = () => {},
 }) {
   if (!db || typeof db.transaction !== "function") {
@@ -150,10 +152,19 @@ export function runNewNoteHierarchyAssociationTransaction({
       if (!noteRead || !hierarchyRead || settled) return;
 
       try {
-        if (existingNote != null) {
+        const isUpdate = updateExistingNote === true;
+        if (!isUpdate && existingNote != null) {
           throw createTransactionError(
             "A note with this ID already exists.",
             "NOTE_ID_ALREADY_EXISTS",
+            { noteId: note.id }
+          );
+        }
+        if (isUpdate && (!existingNote || existingNote.id !== note.id ||
+            (existingNote.updated_at ?? null) !== expectedNoteUpdatedAt)) {
+          throw createTransactionError(
+            "The note changed before its hierarchy destination could be saved. Refresh and try again.",
+            "STALE_NOTE_VERSION",
             { noteId: note.id }
           );
         }
@@ -211,15 +222,38 @@ export function runNewNoteHierarchyAssociationTransaction({
           );
         }
 
-        if (Object.prototype.hasOwnProperty.call(
-          currentAssociations.by_note_id,
-          note.id
-        )) {
+        const previousAssociation = currentAssociations.by_note_id[note.id];
+        if (!isUpdate && previousAssociation) {
           throw createTransactionError(
             "A hierarchy association already exists for this note ID.",
             "NOTE_ASSOCIATION_ALREADY_EXISTS",
             { noteId: note.id }
           );
+        }
+
+        let nextAssociation;
+        if (previousAssociation?.provenance === "user_selected") {
+          nextAssociation = {
+            ...previousAssociation,
+            hierarchy_node_id: targetNodeId,
+            node_type: targetNodeType,
+            target_path: [...expectedTargetPath],
+          };
+        } else if (previousAssociation) {
+          nextAssociation = {
+            ...previousAssociation,
+            hierarchy_node_id: targetNodeId,
+            approved_type: targetNodeType,
+            reviewed_target_path: [...expectedTargetPath],
+            manually_reassigned: true,
+          };
+        } else {
+          nextAssociation = {
+            hierarchy_node_id: targetNodeId,
+            node_type: targetNodeType,
+            provenance: "user_selected",
+            target_path: [...expectedTargetPath],
+          };
         }
 
         const nextHierarchyRecord = {
@@ -228,15 +262,21 @@ export function runNewNoteHierarchyAssociationTransaction({
             ...currentAssociations,
             by_note_id: {
               ...currentAssociations.by_note_id,
-              [note.id]: {
-                hierarchy_node_id: targetNodeId,
-                node_type: targetNodeType,
-                provenance: "user_selected",
-                target_path: [...expectedTargetPath],
-              },
+              [note.id]: nextAssociation,
             },
           },
         };
+        const nextAssociationValidation = validateNotePermanentIdAssociations(
+          nextHierarchyRecord.note_associations,
+          nextHierarchyRecord.hierarchy
+        );
+        if (!nextAssociationValidation.valid) {
+          throw createTransactionError(
+            "The selected permanent hierarchy destination could not be validated. Nothing was saved.",
+            "INVALID_SELECTED_NOTE_ASSOCIATION",
+            { errors: nextAssociationValidation.errors }
+          );
+        }
 
         transaction.objectStore("notes").put(note, note.id);
         transaction.objectStore("hierarchy").put(

@@ -16,6 +16,7 @@ describe("buildHierarchyGlitchContext", () => {
 
     expect(context).toEqual({
       item_id: "level-1",
+      element_id: "hierarchy-report-glitch-level-1",
       item_name: "Pencils",
       item_type: T.LEVEL,
       parent_id: "sc-1",
@@ -36,6 +37,19 @@ describe("buildHierarchyGlitchContext", () => {
 
     hierarchy.nodes["main-1"].parent_id = "missing-parent";
     expect(buildHierarchyGlitchContext(hierarchy, "main-1")).toBeNull();
+  });
+
+  test("accepts the saved record shape passed by the live Home integration", () => {
+    let hierarchy = createEmptyHierarchy();
+    hierarchy = add(hierarchy, T.MAIN, "Home", null, "main-home");
+    const context = buildHierarchyGlitchContext({
+      version: 1, hierarchy, trash: [],
+    }, "main-home");
+    expect(context).toMatchObject({
+      item_id: "main-home",
+      element_id: "hierarchy-report-glitch-main-home",
+      readable_path: "Home",
+    });
   });
 
   test("returns null when a node's stored ID does not match its nodes key", () => {

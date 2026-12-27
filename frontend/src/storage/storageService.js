@@ -9,12 +9,15 @@ import {
   renameHierarchyDataNode,
   trashHierarchyDataNode,
   restoreHierarchyDataTrashEntry,
+  permanentlyDeleteHierarchyTrashEntry,
+  emptyHierarchyTrash,
   setHierarchyDataAccordionState,
   setHierarchyDataPinnedState,
   moveHierarchyDataNode,
   saveReviewedNoteHierarchyAssociations,
 } from '../hierarchy/hierarchyDataTransactions';
 import { validateSavedHierarchyDataRecord } from '../hierarchy/hierarchyDataLoader';
+import { createEmptyHierarchy } from '../hierarchy/hierarchyModel';
 import { buildLegacyHierarchyMigrationAudit } from '../hierarchy/hierarchyMigrationAudit';
 import { runReviewedNoteHierarchyAssociationTransaction } from './notePermanentIdAssociationTransaction';
 import { runNoteHierarchyReassignmentTransaction } from "./noteHierarchyReassignmentTransaction";
@@ -217,6 +220,8 @@ async function saveNewNoteWithHierarchyAssociationAtomically({
   targetNodeId,
   targetNodeType,
   expectedTargetPath,
+  expectedNoteUpdatedAt = null,
+  updateExistingNote = false,
 }) {
   await Promise.all([notesStore.ready(), hierarchyStore.ready()]);
 
@@ -251,6 +256,8 @@ async function saveNewNoteWithHierarchyAssociationAtomically({
     targetNodeId,
     targetNodeType,
     expectedTargetPath,
+    expectedNoteUpdatedAt,
+    updateExistingNote,
     notify: notifyHierarchyDataChanged,
   });
 }
@@ -413,6 +420,14 @@ export const StorageService = {
    * fields and does not change the existing saveNote() contract.
    */
   async saveNewNoteWithHierarchyAssociation(selection) {
+    return runHierarchyMutation(() =>
+      saveNewNoteWithHierarchyAssociationAtomically(selection)
+    );
+  },
+
+  /** Atomically save an edited note and its explicitly selected permanent-ID
+   * destination. Legacy category fields remain part of the note unchanged. */
+  async saveNoteWithHierarchyAssociation(selection) {
     return runHierarchyMutation(() =>
       saveNewNoteWithHierarchyAssociationAtomically(selection)
     );
@@ -1292,6 +1307,30 @@ export const StorageService = {
     });
   },
 
+  /** Permanently delete one confirmed hierarchy Trash entry. This changes
+   * only hierarchy_data and cannot delete notes from the notes store. */
+  async permanentlyDeleteSavedHierarchyTrashEntry(selectedEntry) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) throw new Error("No saved hierarchy data is available.");
+      const result = permanentlyDeleteHierarchyTrashEntry(current, selectedEntry);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
+  },
+
+  /** Permanently empty hierarchy Trash while preserving active nodes and
+   * associations. The caller must obtain explicit user confirmation. */
+  async emptySavedHierarchyTrash(expectedEntries) {
+    return runHierarchyMutation(async () => {
+      const current = await this.getHierarchyData();
+      if (current == null) throw new Error("No saved hierarchy data is available.");
+      const result = emptyHierarchyTrash(current, expectedEntries);
+      await persistHierarchyData(result.hierarchyData);
+      return result;
+    });
+  },
+
   /**
    * Save explicitly reviewed note associations with one complete-record write.
    * Existing associations are retained unless the proposal replaces that note ID.
@@ -1329,9 +1368,17 @@ export const StorageService = {
    */
   async createSavedHierarchyNode(options, expectedHierarchySnapshot) {
     return runHierarchyMutation(async () => {
-      const current = await this.getHierarchyData();
+      let current = await this.getHierarchyData();
       if (current == null) {
-        throw new Error("No saved hierarchy data is available.");
+        if (options?.type !== "M" || options?.parentId != null) {
+          throw new Error("The first saved hierarchy item must be a Main Category.");
+        }
+        current = {
+          version: 1,
+          hierarchy: createEmptyHierarchy(),
+          trash: [],
+          note_associations: { version: 1, by_note_id: {} },
+        };
       }
       if (
         expectedHierarchySnapshot !== undefined &&
