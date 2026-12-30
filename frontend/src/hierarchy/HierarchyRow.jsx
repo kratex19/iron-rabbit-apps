@@ -131,7 +131,7 @@ export default function HierarchyRow({
 
   const typeStyle = getNodeTypeStyle(node);
   const ItemIcon = resolveLucideIcon(node.icon) || resolveLucideIcon(TYPE_DEFAULT_ICONS[node.type]);
-  const isAccordion = node.type === "M" || node.type === "SC" || node.type === "Sc";
+  const isAccordion = ["M", "SC", "Sc", "L", "SL", "BR"].includes(node.type);
   const canToggle = isAccordion && typeof onToggle === "function";
   const isOpen = node.accordion_open === true;
   const typeLabel = node.label || typeStyle.text;
@@ -163,12 +163,15 @@ export default function HierarchyRow({
         {node.name}
       </span>
       {canToggle && (
-        <span
-          className={`shrink-0 text-xs ${isDark ? "text-slate-400" : "text-gray-500"}`}
-          aria-hidden="true"
-        >
-          {isOpen ? "−" : "+"}
-        </span>
+        LucideIcons.ChevronDown ? (
+          <LucideIcons.ChevronDown
+            className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-out ${isOpen ? "rotate-180" : ""} ${isDark ? "text-slate-400" : "text-gray-500"}`}
+            aria-hidden="true"
+            data-testid={`hierarchy-chevron-${node.id}`}
+          />
+        ) : (
+          <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
+        )
       )}
     </>
   );
@@ -190,7 +193,19 @@ export default function HierarchyRow({
   const PinIcon = LucideIcons.Pin || LucideIcons.Star;
   const hasActions = canTrash || canReportGlitch || canTogglePin || canCreateChild || canRename;
   const hasDragHandle = !!dragHandleProps;
-  const rowShellClass = `flex min-w-0 w-full items-center gap-0.5 rounded-lg border p-1 focus-within:ring-1 focus-within:ring-indigo-400/70 sm:gap-1 sm:p-1.5 ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
+  const rowShellClass = `relative flex min-w-0 w-full items-center gap-0.5 rounded-lg border p-1 focus-within:ring-1 focus-within:ring-indigo-400/70 sm:gap-1 sm:p-1.5 ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
+  const hierarchyNewGlowStyle = node.hierarchy_new_glow
+    ? {
+        "--hierarchy-new-glow": ({
+          M: "239,68,68",
+          SC: "96,165,250",
+          Sc: "34,211,238",
+          L: "52,211,153",
+          SL: "251,191,36",
+          BR: "168,85,247",
+        })[node.type] || "20,184,166",
+      }
+    : undefined;
   const actionButtonClass = `inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-none border-0 bg-transparent p-0 text-sm outline-none transition-colors focus-visible:outline-none sm:h-8 sm:w-8 ${isDark ? "text-slate-400 hover:text-slate-100" : "text-gray-500 hover:text-gray-900"}`;
   const actionGroupClass = "flex shrink-0 items-center gap-0 sm:gap-0.5";
 
@@ -212,7 +227,8 @@ export default function HierarchyRow({
 
   return (
     <div
-      className={rowShellClass}
+      className={`${rowShellClass}${node.hierarchy_new_glow ? " hierarchy-new-row" : ""}`}
+      style={hierarchyNewGlowStyle}
       data-testid={`hierarchy-row-frame-${node.id}`}
       data-has-actions={hasActions || hasDragHandle ? "true" : "false"}
     >
@@ -234,7 +250,7 @@ export default function HierarchyRow({
       {rowControl}
       {(hasActions || hasDragHandle) && (
         <div className={actionGroupClass} data-testid={`hierarchy-row-actions-${node.id}`}>
-          {canCreateChild && greenChildType && (
+          {canCreateChild && node.type !== "BR" && greenChildType && (
             <button
               type="button"
               className={`${actionButtonClass} ${isDark ? "text-emerald-400 hover:text-emerald-300" : "text-emerald-600 hover:text-emerald-700"}`}
@@ -247,7 +263,7 @@ export default function HierarchyRow({
             </button>
           )}
           {canCreateChild && node.type !== "M" && allowedChildTypes.length > 0 && (
-            <>
+            <span className="relative inline-flex shrink-0">
               <button
                 type="button"
                 className={`${actionButtonClass} ${isDark ? "text-sky-400 hover:text-sky-300" : "text-sky-600 hover:text-sky-700"}`}
@@ -272,7 +288,7 @@ export default function HierarchyRow({
                   onBlur={() => setBlueOpen(false)}
                   aria-label={`Permitted child types for ${node.name}`}
                   data-testid={`hierarchy-child-type-dropdown-${node.id}`}
-                  className={`h-8 max-w-24 rounded-md border px-1 text-xs ${isDark ? "border-sky-400/40 bg-slate-900 text-sky-200" : "border-sky-300 bg-white text-sky-700"}`}
+                  className={`absolute right-0 top-full z-30 mt-1 h-8 w-28 rounded-md border px-1 text-xs shadow-lg ${isDark ? "border-sky-400/40 bg-slate-900 text-sky-200" : "border-sky-300 bg-white text-sky-700"}`}
                 >
                   <option value="">Type</option>
                   {allowedChildTypes.map(childType => (
@@ -280,7 +296,7 @@ export default function HierarchyRow({
                   ))}
                 </select>
               )}
-            </>
+            </span>
           )}
           {canRename && (
             <button

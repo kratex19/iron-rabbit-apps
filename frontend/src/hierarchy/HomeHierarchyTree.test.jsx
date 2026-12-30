@@ -76,11 +76,11 @@ function makeTree() {
     name: "Work",
     label: "M",
     depth: 0,
-    accordion_open: false,
+    accordion_open: true,
     notes: [{ id: "note-main", title: "Main note" }],
     children: [{
       id: "sub-1",
-      type: "SC",
+      type: "SL",
       name: "Projects",
       label: "SC",
       depth: 1,
@@ -120,21 +120,22 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => root.render(<HomeHierarchyTree tree={makeTree()} />));
 
     expect(container.querySelector('[data-testid="home-hierarchy-node-main-1"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
-    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).not.toBeNull();
 
     act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
 
-    expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="mock-note-note-sub"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="home-hierarchy-node-level-1"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="mock-note-note-level"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
   });
 
   test("retains the saved accordion state when a refreshed tree replaces the prior tree", () => {
     const onToggleAccordion = jest.fn();
-    const initialTree = makeTree();
+    const initialTree = makeTree().map(node => ({
+      ...node,
+      accordion_open: false,
+      children: node.children?.map(child => ({ ...child, accordion_open: false })) || [],
+    }));
 
     act(() => root.render(
       <HomeHierarchyTree tree={initialTree} onToggleAccordion={onToggleAccordion} />
@@ -160,8 +161,13 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
 
   test("persists accordion changes using the permanent node ID", () => {
     const onToggleAccordion = jest.fn();
+    const closedTree = makeTree().map(node => ({
+      ...node,
+      accordion_open: false,
+      children: node.children?.map(child => ({ ...child, accordion_open: false })) || [],
+    }));
     act(() => root.render(
-      <HomeHierarchyTree tree={makeTree()} onToggleAccordion={onToggleAccordion} />
+      <HomeHierarchyTree tree={closedTree} onToggleAccordion={onToggleAccordion} />
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
@@ -206,14 +212,14 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       type: "L",
       name: "L1",
       depth: 0,
-      accordion_open: false,
+      accordion_open: true,
       notes: [],
       children: [{
         id: "branch-child",
         type: "BR",
         name: "Branch",
         depth: 1,
-        accordion_open: false,
+        accordion_open: true,
         notes: [{ id: "branch-note", title: "Branch note" }],
         children: [],
       }],
@@ -351,7 +357,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
 
     act(() => recoveryArea.querySelector("button").click());
     expect(onEdit).toHaveBeenCalledWith(unresolved);
-    expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
   });
 
   test("does not render an empty unresolved area or invalid unresolved entries", () => {
@@ -705,10 +711,10 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     ));
 
     act(() => container.querySelector('[data-testid="hierarchy-create-child-main-1"]').click());
-    expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]')).toBeNull();
+    expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).not.toBeNull();
     expect(Array.from(container.querySelector('[data-testid="hierarchy-create-type"]').options)
-      .map(option => option.value)).toEqual(["L", "SC", "BR"]);
+      .map(option => option.value)).toEqual(["SC"]);
 
     const input = container.querySelector('[data-testid="hierarchy-editor-name"]');
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
@@ -721,14 +727,14 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     });
 
     expect(onCreateNode).toHaveBeenCalledWith({
-      type: "L",
+      type: "SC",
       name: "New Level",
       parentId: "main-1",
     });
     expect(container.querySelector('[data-testid="hierarchy-create-editor-main-1"]')).toBeNull();
   });
 
-  test("Home green-plus submits a Subcategory under the selected Level by permanent ID", async () => {
+  test("Home green-plus submits the permitted default under the selected Level by permanent ID", async () => {
     const onCreateNode = jest.fn().mockResolvedValue({ id: "new-subcategory-id" });
     const tree = [{
       id: "main-school",
@@ -776,11 +782,11 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     const editor = container.querySelector('[data-testid="hierarchy-create-editor-level-writing"]');
     expect(editor).not.toBeNull();
     expect(Array.from(editor.querySelector('[data-testid="hierarchy-create-type"]').options)
-      .map(option => option.value)).toEqual(["L", "SL", "SC", "BR"]);
+      .map(option => option.value)).toEqual(["L", "SL", "BR"]);
 
     const select = editor.querySelector('[data-testid="hierarchy-create-type"]');
     act(() => {
-      select.value = "SC";
+      select.value = "SL";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
@@ -794,7 +800,7 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     });
 
     expect(onCreateNode).toHaveBeenCalledWith({
-      type: "SC",
+      type: "SL",
       name: "Writing Tools",
       parentId: "level-writing",
     });

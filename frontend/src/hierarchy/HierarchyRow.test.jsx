@@ -83,7 +83,7 @@ describe("isolated hierarchy row", () => {
     expect(container.querySelector('[data-testid="hierarchy-row-main"]').getAttribute("aria-expanded")).toBe("false");
   });
 
-  test("only Main Category and Subcategory rows receive accordion controls", () => {
+  test("all hierarchy row types receive accordion controls", () => {
     const onToggle = jest.fn();
 
     act(() => {
@@ -95,8 +95,9 @@ describe("isolated hierarchy row", () => {
       );
     });
 
-    expect(container.querySelector("button")).toBeNull();
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="hierarchy-row-level"]')
+      .getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector('[data-testid="hierarchy-chevron-level"]')).not.toBeNull();
   });
 
   test("keeps the drag handle, category content, and actions in one unbroken row", () => {
@@ -359,7 +360,7 @@ describe("isolated hierarchy row", () => {
     expect(rename).not.toBeNull();
     expect(row.contains(create)).toBe(false);
     expect(row.contains(rename)).toBe(false);
-    expect(create.getAttribute("aria-label")).toBe("Add child to Projects");
+    expect(create.getAttribute("aria-label")).toBe("Add L child to Projects");
     expect(rename.getAttribute("aria-label")).toBe("Rename Projects");
 
     act(() => {
@@ -367,7 +368,7 @@ describe("isolated hierarchy row", () => {
       rename.click();
     });
 
-    expect(onCreateChild).toHaveBeenCalledWith("subcategory-id", "SC");
+    expect(onCreateChild).toHaveBeenCalledWith("subcategory-id", "SC", "L");
     expect(onRename).toHaveBeenCalledWith(node);
   });
 });

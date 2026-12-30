@@ -50,7 +50,7 @@ function validateHierarchyDataRecord(record) {
 }
 
 /**
- * Persist the open/closed state for a Main Category or Subcategory.
+ * Persist the open/closed state for any hierarchy row.
  * Accordion state is keyed by permanent ID and never inferred from its name.
  */
 export function setHierarchyDataAccordionState(record, nodeId, isOpen) {
@@ -63,9 +63,9 @@ export function setHierarchyDataAccordionState(record, nodeId, isOpen) {
       "HIERARCHY_NODE_NOT_FOUND"
     );
   }
-  if (node.type !== "M" && node.type !== "SC" && node.type !== "Sc") {
+  if (!["M", "SC", "Sc", "L", "SL", "BR"].includes(node.type)) {
     throw new HierarchyDataTransactionError(
-      "Only Main Categories and Subcategories can have accordion state.",
+      "The hierarchy item type cannot have accordion state.",
       "HIERARCHY_NODE_NOT_ACCORDION"
     );
   }

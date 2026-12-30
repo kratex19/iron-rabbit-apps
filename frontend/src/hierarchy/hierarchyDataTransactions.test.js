@@ -26,7 +26,7 @@ function makeRecord({ withAssociations = true } = {}) {
     id: "main",
   });
   hierarchy = addHierarchyNode(hierarchy, {
-    type: T.LEVEL,
+    type: T.SUBCATEGORY,
     name: "Writing",
     parentId: "main",
     id: "writing",
@@ -56,7 +56,7 @@ function makeRecord({ withAssociations = true } = {}) {
       by_note_id: {
         "note-writing": {
           hierarchy_node_id: "writing",
-          approved_type: T.LEVEL,
+          approved_type: T.SUBCATEGORY,
           legacy_node_id: "legacy-writing",
           reviewed_path: ["School Supplies", "Writing"],
           reviewed: true,
@@ -83,7 +83,7 @@ function makeRecord({ withAssociations = true } = {}) {
 }
 
 describe("atomic permanent-ID hierarchy data transactions", () => {
-  test("creates an empty SC beneath a Level and preserves existing permanent-ID descendants and note associations", () => {
+  test("creates an empty nested Sc beneath an SC and preserves existing permanent-ID descendants and note associations", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
       type: T.LEVEL,
@@ -101,7 +101,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     const original = JSON.parse(JSON.stringify(record));
 
     const result = createHierarchyDataNode(record, {
-      type: "SC",
+      type: "Sc",
       name: "Writing Tools",
       parentId: "writing",
       id: "writing-tools",
@@ -111,16 +111,16 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(result).toMatchObject({
       nodeId: "writing-tools",
       parentId: "writing",
-      position: 0,
+      position: 1,
     });
     expect(next.hierarchy.nodes["writing-tools"]).toMatchObject({
       id: "writing-tools",
-      type: "SC",
+      type: "Sc",
       name: "Writing Tools",
       parent_id: "writing",
       children_ids: [],
     });
-    expect(next.hierarchy.nodes.writing.children_ids).toEqual(["writing-tools", "pencils"]);
+    expect(next.hierarchy.nodes.writing.children_ids).toEqual(["pencils", "writing-tools"]);
     expect(next.hierarchy.nodes.pencils).toMatchObject({
       id: "pencils",
       parent_id: "writing",
@@ -188,50 +188,42 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     let record = makeRecord();
 
     record.hierarchy = addHierarchyNode(record.hierarchy, {
-      type: T.LEVEL,
+      type: T.SUBCATEGORY,
       name: "Projects",
       parentId: "personal",
       id: "projects",
     });
     record.hierarchy = addHierarchyNode(record.hierarchy, {
-      type: T.SUBLEVEL,
+      type: T.NESTED_SUBCATEGORY,
       name: "Nested",
       parentId: "projects",
       id: "nested",
     });
 
-    const trashed = trashHierarchyDataNode(record, "writing");
     const movedParent = moveHierarchyDataNode(
-      trashed.hierarchyData,
-      "main",
+      record,
+      "pencils",
       "nested",
       0
     );
+    const trashed = trashHierarchyDataNode(movedParent.hierarchyData, "writing");
 
     const restored = restoreHierarchyDataTrashEntry(
-      movedParent.hierarchyData,
+      trashed.hierarchyData,
       0
     );
     const association =
       restored.hierarchyData.note_associations.by_note_id["note-writing"];
 
     expect(restored.hierarchyData.hierarchy.nodes.writing.parent_id).toBe("main");
-    expect(restored.hierarchyData.hierarchy.nodes.main.parent_id).toBe("nested");
     expect(association).toMatchObject({
       hierarchy_node_id: "writing",
       reviewed_path: ["School Supplies", "Writing"],
-      reviewed_target_path: [
-        "Personal",
-        "Projects",
-        "Nested",
-        "School Supplies",
-        "Writing",
-      ],
     });
     expect(restored.hierarchyData.trash).toEqual([]);
   });
 
-  test("updates accordion state by permanent ID only for Main Categories and Subcategories", () => {
+  test("updates accordion state by permanent ID for hierarchy rows", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
       type: T.SUBCATEGORY,
@@ -252,8 +244,13 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     expect(openedSubcategory.hierarchyData.hierarchy.nodes["writing-subcategory"].accordion_open)
       .toBe(true);
 
-    expect(() => setHierarchyDataAccordionState(record, "writing", true))
-      .toThrow(HierarchyDataTransactionError);
+    const openedWriting = setHierarchyDataAccordionState(
+      record,
+      "writing",
+      true
+    );
+    expect(openedWriting.hierarchyData.hierarchy.nodes.writing.accordion_open)
+      .toBe(true);
     expect(() => setHierarchyDataAccordionState(record, "missing", true))
       .toThrow(HierarchyDataTransactionError);
     expect(() => setHierarchyDataAccordionState(record, "main", "open"))
@@ -497,25 +494,31 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
   });
 
   test("moving a descendant refreshes only that node's reviewed association", () => {
-    const record = makeRecord();
+    let record = makeRecord();
+    record.hierarchy = addHierarchyNode(record.hierarchy, {
+      type: T.SUBCATEGORY,
+      name: "Pencil Group",
+      parentId: "personal",
+      id: "pencil-group",
+    });
     const original = JSON.parse(JSON.stringify(record));
 
-    const result = moveHierarchyDataNode(record, "pencils", "personal", 0);
+    const result = moveHierarchyDataNode(record, "pencils", "pencil-group", 0);
     const associations = result.hierarchyData.note_associations.by_note_id;
 
     expect(result.hierarchyData.hierarchy.nodes.pencils).toMatchObject({
       id: "pencils",
-      parent_id: "personal",
+      parent_id: "pencil-group",
     });
     expect(result.hierarchyData.hierarchy.nodes.writing.children_ids).toEqual([]);
     expect(result.hierarchyData.hierarchy.nodes.personal.children_ids)
-      .toEqual(["pencils"]);
+      .toEqual(["pencil-group"]);
 
     // The moved node keeps its permanent association while its target path updates.
     expect(associations["note-pencils"]).toMatchObject({
       hierarchy_node_id: "pencils",
       reviewed_path: ["School Supplies", "Writing", "Pencils"],
-      reviewed_target_path: ["Personal", "Pencils"],
+      reviewed_target_path: ["Personal", "Pencil Group", "Pencils"],
       legacy_node_id: "legacy-pencils",
       reviewed: true,
     });
@@ -583,17 +586,20 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
     record.hierarchy = addHierarchyNode(record.hierarchy, {
       type: T.LEVEL,
       name: "Pens",
-      parentId: "main",
+      parentId: "writing",
       id: "pens",
     });
 
-    const result = moveHierarchyDataNode(record, "pens", "main", 0);
+    const result = moveHierarchyDataNode(record, "pens", "writing", 0);
     expect(result.hierarchyData.hierarchy.nodes.main.children_ids)
-      .toEqual(["pens", "writing"]);
-    expect(result.hierarchyData.hierarchy.nodes.pens.parent_id).toBe("main");
+      .toEqual(["writing"]);
+    expect(result.hierarchyData.hierarchy.nodes.writing.children_ids)
+      .toEqual(["pens", "pencils"]);
+    expect(result.hierarchyData.hierarchy.nodes.pens.parent_id).toBe("writing");
     expect(result.hierarchyData.hierarchy.nodes.writing.parent_id).toBe("main");
     expect(result.position).toBe(0);
-    expect(record.hierarchy.nodes.main.children_ids).toEqual(["writing", "pens"]);
+    expect(record.hierarchy.nodes.main.children_ids).toEqual(["writing"]);
+    expect(record.hierarchy.nodes.writing.children_ids).toEqual(["pencils", "pens"]);
   });
 
   test("moves nodes without creating note associations when none exist", () => {
@@ -668,7 +674,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
   test("Trash targets the exact permanent ID when different branches contain the same name", () => {
     let record = makeRecord();
     record.hierarchy = addHierarchyNode(record.hierarchy, {
-      type: T.LEVEL,
+      type: T.SUBCATEGORY,
       name: "Writing",
       parentId: "personal",
       id: "personal-writing",
@@ -712,7 +718,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
   test("association conflicts abort the entire Undo without overwriting the current link", () => {
     const baseRecord = makeRecord();
     baseRecord.hierarchy = addHierarchyNode(baseRecord.hierarchy, {
-      type: T.LEVEL,
+      type: T.SUBCATEGORY,
       name: "Writing",
       parentId: "personal",
       id: "personal-writing",
@@ -726,7 +732,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
           ...trashed.hierarchyData.note_associations.by_note_id,
           "note-writing": {
             hierarchy_node_id: "personal-writing",
-            approved_type: T.LEVEL,
+            approved_type: T.SUBCATEGORY,
             legacy_node_id: "legacy-personal-new",
             reviewed_path: ["School Supplies", "Writing"],
             reviewed_target_path: ["Personal", "Writing"],
@@ -1017,7 +1023,7 @@ describe("atomic permanent-ID hierarchy data transactions", () => {
   test("rejects an active node reusing an ID still held by a Trash entry", () => {
     const trashed = trashHierarchyDataNode(makeRecord(), "writing");
     const reusedHierarchy = addHierarchyNode(trashed.hierarchyData.hierarchy, {
-      type: T.LEVEL,
+      type: T.SUBCATEGORY,
       name: "Replacement",
       parentId: "main",
       id: "writing",

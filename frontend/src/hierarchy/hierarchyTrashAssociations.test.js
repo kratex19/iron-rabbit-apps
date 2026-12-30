@@ -50,6 +50,29 @@ function makeTrashEntry() {
 }
 
 describe("reversible note associations for hierarchy Trash", () => {
+  test("detaches valid user-selected associations without rejecting their distinct shape", () => {
+    const associations = {
+      version: 1,
+      by_note_id: {
+        "selected-note": {
+          provenance: "user_selected",
+          hierarchy_node_id: "work",
+          node_type: "M",
+          target_path: ["Work"],
+        },
+      },
+    };
+
+    const result = detachAssociationsForHierarchyTrash(
+      associations,
+      makeTrashEntry()
+    );
+
+    expect(result.removedNoteIds).toEqual(["selected-note"]);
+    expect(result.associations.by_note_id).toEqual({});
+    expect(result.trashEntry.note_associations.by_note_id["selected-note"])
+      .toEqual(associations.by_note_id["selected-note"]);
+  });
   test("detaches only associations targeting the trashed subtree", () => {
     const result = detachAssociationsForHierarchyTrash(
       makeAssociations(),

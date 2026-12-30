@@ -55,7 +55,7 @@ function HierarchySortableList({
       "div",
       {
         ref: setNodeRef,
-        className: `min-w-0 space-y-2 rounded-md ${isOver ? (isDark ? "bg-indigo-500/10 ring-1 ring-indigo-400/50" : "bg-indigo-50 ring-1 ring-indigo-300") : ""}`,
+        className: `min-w-0 space-y-1 rounded-md ${isOver ? (isDark ? "bg-indigo-500/10 ring-1 ring-indigo-400/50" : "bg-indigo-50 ring-1 ring-indigo-300") : ""}`,
         "data-testid": parentId == null
           ? "home-hierarchy-root-dropzone"
           : `home-hierarchy-children-dropzone-${parentId}`,
@@ -85,6 +85,8 @@ function SortableHomeHierarchyNode({
   setEditorState,
   onCreateNode,
   onRenameNode,
+  newHierarchyNodeId,
+  setNewHierarchyNodeId,
 }) {
   const {
     attributes,
@@ -99,7 +101,7 @@ function SortableHomeHierarchyNode({
     disabled: typeof onMoveNode !== "function",
   });
 
-  const isAccordion = node.type === "M" || node.type === "SC";
+  const isAccordion = ["M", "SC", "Sc", "L", "SL", "BR"].includes(node.type);
   const hasOverride = Object.prototype.hasOwnProperty.call(
     accordionOverrides,
     node.id
@@ -108,21 +110,37 @@ function SortableHomeHierarchyNode({
     ? accordionOverrides[node.id] === true
     : node.accordion_open === true;
 
+  const collectSubtreeIds = (item, includeSelf = true) => {
+    const ids = includeSelf ? [item.id] : [];
+    (Array.isArray(item.children) ? item.children : []).forEach(child => {
+      ids.push(...collectSubtreeIds(child, true));
+    });
+    return ids;
+  };
+
   const handleToggle = isAccordion
     ? (nodeId) => {
         const nextOpen = !isOpen;
-        setAccordionOverrides(current => ({
-          ...current,
-          [nodeId]: nextOpen,
-        }));
-        onToggleAccordion?.(nodeId, nextOpen);
+        const subtreeIds = collectSubtreeIds(node);
+        setAccordionOverrides(current => {
+          const next = { ...current };
+          subtreeIds.forEach(id => {
+            next[id] = nextOpen;
+          });
+          return next;
+        });
+        subtreeIds.forEach(id => onToggleAccordion?.(id, nextOpen));
       }
     : null;
 
   const notes = Array.isArray(node.notes) ? node.notes : [];
   const children = Array.isArray(node.children) ? node.children : [];
   const row = React.createElement(HierarchyRow, {
-    node: { ...node, accordion_open: isOpen },
+    node: {
+      ...node,
+      accordion_open: isOpen,
+      hierarchy_new_glow: newHierarchyNodeId === node.id,
+    },
     isDark,
     onToggle: handleToggle,
     onTogglePin: onToggleNodePin,
@@ -146,13 +164,17 @@ function SortableHomeHierarchyNode({
   });
 
   const showContents = !isAccordion || isOpen;
-  const contents = showContents
-    ? React.createElement(
-        "div",
-        {
-          className: "min-w-0 space-y-2",
-          "data-testid": `home-hierarchy-contents-${node.id}`,
-        },
+  const contents = React.createElement(
+    "div",
+    {
+      className: `min-w-0 space-y-1 overflow-hidden transition-[max-height,opacity] duration-300 ease-out ${
+        showContents ? "max-h-[10000px] opacity-100" : "max-h-0 opacity-0"
+      }`,
+      "data-testid": `home-hierarchy-contents-${node.id}`,
+      "aria-hidden": showContents ? undefined : "true",
+    },
+    showContents
+      ? [
         ...notes.map(note => React.createElement(AccordionNoteItem, {
           key: note.id,
           ...noteItemProps,
@@ -182,10 +204,13 @@ function SortableHomeHierarchyNode({
             setEditorState,
             onCreateNode,
             onRenameNode,
+            newHierarchyNodeId,
+            setNewHierarchyNodeId,
           }),
         })
-      )
-    : null;
+      ]
+      : null
+  );
 
   const isCreatingChildHere = editorState?.mode === "create" &&
     editorState.parentId === node.id;
@@ -206,7 +231,8 @@ function SortableHomeHierarchyNode({
           if (isRenamingHere) {
             await onRenameNode(payload);
           } else {
-            await onCreateNode(payload);
+            const result = await onCreateNode(payload);
+            setNewHierarchyNodeId(result?.nodeId || null);
           }
           setEditorState(null);
         },
@@ -218,7 +244,7 @@ function SortableHomeHierarchyNode({
     "section",
     {
       ref: setNodeRef,
-      className: `min-w-0 space-y-2 ${isDragging ? "opacity-40" : ""}`,
+      className: `min-w-0 space-y-1 ${isDragging ? "opacity-40" : ""}`,
       id: `home-hierarchy-node-${node.id}`,
       "data-testid": `home-hierarchy-node-${node.id}`,
       "data-hierarchy-node-id": node.id,
@@ -351,6 +377,7 @@ export default function HomeHierarchyTree({
   const [editorState, setEditorState] = useState(null);
   const [moveError, setMoveError] = useState("");
   const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
+  const [newHierarchyNodeId, setNewHierarchyNodeId] = useState(null);
 
   const safeTree = Array.isArray(tree) ? tree : null;
   const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
@@ -368,15 +395,19 @@ export default function HomeHierarchyTree({
     }
     onToggleUncategorized?.();
   };
+  useEffect(() => {
+    if (!newHierarchyNodeId) return undefined;
+    const timeoutId = window.setTimeout(
+      () => setNewHierarchyNodeId(null),
+      3000
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [newHierarchyNodeId]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
     useSensor(KeyboardSensor)
   );
-
-  useEffect(() => {
-    setAccordionOverrides({});
-  }, [tree]);
 
   useEffect(() => {
     if (!pendingPinnedNodeId || !Array.isArray(tree)) return;
@@ -386,9 +417,10 @@ export default function HomeHierarchyTree({
       return;
     }
 
+    const accordionTypes = ["M", "SC", "Sc", "L", "SL", "BR"];
     const accordionAncestors = path
       .slice(0, -1)
-      .filter(node => node.type === "M" || node.type === "SC");
+      .filter(node => accordionTypes.includes(node.type));
 
     if (accordionAncestors.length > 0) {
       setAccordionOverrides(current => {
@@ -402,9 +434,7 @@ export default function HomeHierarchyTree({
       });
 
       for (const node of accordionAncestors) {
-        if (accordionOverrides[node.id] !== true && node.accordion_open !== true) {
-          onToggleAccordion?.(node.id, true);
-        }
+        onToggleAccordion?.(node.id, true);
       }
     }
   }, [pendingPinnedNodeId, tree, accordionOverrides, onToggleAccordion, onPinnedNodeOpened]);
@@ -470,6 +500,8 @@ export default function HomeHierarchyTree({
     setEditorState,
     onCreateNode,
     onRenameNode,
+    newHierarchyNodeId,
+    setNewHierarchyNodeId,
   });
 
   const rootEditor = editorState?.mode === "create" && editorState.parentId == null
@@ -480,7 +512,8 @@ export default function HomeHierarchyTree({
         parentType: null,
         isDark,
         onSave: async payload => {
-          await onCreateNode(payload);
+          const result = await onCreateNode(payload);
+          setNewHierarchyNodeId(result?.nodeId || null);
           setEditorState(null);
         },
         onCancel: () => setEditorState(null),
@@ -490,7 +523,7 @@ export default function HomeHierarchyTree({
   const treeContent = React.createElement(
     "div",
     {
-      className: "min-w-0 space-y-3",
+      className: "min-w-0 space-y-1",
       "data-testid": "home-hierarchy-tree",
     },
     typeof onCreateNode === "function"

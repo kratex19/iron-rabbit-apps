@@ -145,7 +145,7 @@ export default function SavedHierarchyTree({
         const node = findNode(renderTree, pathItem?.id);
         if (
           node &&
-          (node.type === "M" || node.type === "SC") &&
+          ["M", "SC", "Sc", "L", "SL", "BR"].includes(node.type) &&
           node.accordion_open !== true
         ) {
           await setAccordionOpen(node.id, true);
