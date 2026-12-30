@@ -17,7 +17,7 @@ import AccordionNoteItem from "../notes/AccordionNoteItem";
 function renderNode(node, { isDark, onToggle, onTogglePin, onTrash, onReportGlitch, notesByHierarchyNodeId, onEdit, onDelete, onShare, onFullScreen, onToggleNotePin, highlightNoteId, onClearHighlight }) {
   if (!node || typeof node.id !== "string") return null;
 
-  const isAccordion = node.type === "M" || node.type === "SC";
+  const isAccordion = node.type === "M" || node.type === "SC" || node.type === "Sc";
   const showChildren = !isAccordion || node.accordion_open === true;
   const children = Array.isArray(node.children) ? node.children : [];
 

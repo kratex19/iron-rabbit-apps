@@ -11,7 +11,7 @@
  * - Preserves the saved record and its Trash entries without mutation.
  */
 
-import { HIERARCHY_TYPES as T, validateHierarchy } from "./hierarchyModel";
+import { HIERARCHY_TYPES as T, validateHierarchy, getAllowedHierarchyChildTypes } from "./hierarchyModel";
 import { buildHierarchyRenderTree } from "./hierarchyTreeView";
 import { validateNotePermanentIdAssociations } from "./notePermanentIdAssociations";
 import { validateHierarchyTrashAssociationSnapshot } from "./hierarchyTrashAssociations";
@@ -24,14 +24,6 @@ const INVALID_TRASH_MESSAGE =
 
 const INVALID_ASSOCIATIONS_MESSAGE =
   "Saved hierarchy record contains invalid note associations.";
-
-const ALLOWED_TRASH_CHILDREN = {
-  [T.MAIN]: [T.LEVEL, T.SUBCATEGORY, T.BRANCH],
-  [T.SUBCATEGORY]: [T.LEVEL, T.BRANCH],
-  [T.LEVEL]: [T.LEVEL, T.SUBLEVEL, T.SUBCATEGORY, T.BRANCH],
-  [T.SUBLEVEL]: [T.MAIN, T.SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH],
-  [T.BRANCH]: [T.MAIN, T.SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH],
-};
 
 function isValidTrashEntry(entry) {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
@@ -78,7 +70,7 @@ function isValidTrashEntry(entry) {
     typeof nodeId === "string" && nodeId.trim() &&
     node && typeof node === "object" && !Array.isArray(node) &&
     node.id === nodeId &&
-    Object.prototype.hasOwnProperty.call(ALLOWED_TRASH_CHILDREN, node.type) &&
+    Object.values(T).includes(node.type) &&
     Array.isArray(node.children_ids) &&
     new Set(node.children_ids).size === node.children_ids.length &&
     node.children_ids.every(childId =>
@@ -88,7 +80,7 @@ function isValidTrashEntry(entry) {
       !Array.isArray(nodes[childId]) &&
       nodes[childId].id === childId &&
       nodes[childId].parent_id === nodeId &&
-      ALLOWED_TRASH_CHILDREN[node.type].includes(nodes[childId].type)
+      getAllowedHierarchyChildTypes(node.type).includes(nodes[childId].type)
     )
   );
 

@@ -4,6 +4,7 @@ import { getAllowedHierarchyChildTypes } from "./hierarchyModel";
 const TYPE_NAMES = {
   M: "Main Category",
   SC: "Subcategory",
+  Sc: "Nested Subcategory",
   L: "Level",
   SL: "Sublevel",
   BR: "Branch",
@@ -18,6 +19,7 @@ export default function HierarchyNodeEditor({
   node = null,
   parentId = null,
   parentType = null,
+  desiredType = null,
   isDark = true,
   onSave,
   onCancel,
@@ -26,7 +28,9 @@ export default function HierarchyNodeEditor({
     ? getAllowedHierarchyChildTypes(parentType)
     : [];
   const [name, setName] = useState(mode === "rename" ? node?.name || "" : "");
-  const [type, setType] = useState(allowedTypes[0] || "");
+  const [type, setType] = useState(
+    allowedTypes.includes(desiredType) ? desiredType : (allowedTypes[0] || "")
+  );
   const [error, setError] = useState("");
 
   if (mode === "create" && allowedTypes.length === 0) return null;

@@ -10,7 +10,6 @@ import {
   trashHierarchyNode,
   restoreHierarchyNode,
   addHierarchyNode,
-  insertSubcategoryAfter,
   updateHierarchyNode,
   getHierarchyNode,
   moveHierarchyNode,
@@ -64,7 +63,7 @@ export function setHierarchyDataAccordionState(record, nodeId, isOpen) {
       "HIERARCHY_NODE_NOT_FOUND"
     );
   }
-  if (node.type !== "M" && node.type !== "SC") {
+  if (node.type !== "M" && node.type !== "SC" && node.type !== "Sc") {
     throw new HierarchyDataTransactionError(
       "Only Main Categories and Subcategories can have accordion state.",
       "HIERARCHY_NODE_NOT_ACCORDION"
@@ -284,9 +283,7 @@ function getHierarchyNodePath(hierarchy, nodeId) {
 
 /**
  * Create one permanent-ID hierarchy node and persist it as part of the
- * complete saved record. Creating a Subcategory beneath a Level uses the
- * model's insertion operation so existing direct Level children are retained
- * beneath the new Subcategory with their permanent IDs unchanged.
+ * complete saved record. Creation appends one child to the selected parent.
  */
 export function createHierarchyDataNode(record, options = {}) {
   validateHierarchyDataRecord(record);
@@ -299,31 +296,13 @@ export function createHierarchyDataNode(record, options = {}) {
   }
 
   const { type, name, parentId = null, position, id } = options;
-  const parent = parentId == null
-    ? null
-    : getHierarchyNode(record.hierarchy, parentId);
-
-  let nextHierarchy;
-  if (type === "SC" && parent?.type === "L") {
-    if (position !== undefined && position !== 0) {
-      throw new HierarchyDataTransactionError(
-        "A Subcategory inserted beneath a Level must occupy the first position.",
-        "INVALID_SUBCATEGORY_INSERTION_POSITION"
-      );
-    }
-    nextHierarchy = insertSubcategoryAfter(record.hierarchy, parentId, {
-      name,
-      id,
-    });
-  } else {
-    nextHierarchy = addHierarchyNode(record.hierarchy, {
-      type,
-      name,
-      parentId,
-      position,
-      id,
-    });
-  }
+  let nextHierarchy = addHierarchyNode(record.hierarchy, {
+    type,
+    name,
+    parentId,
+    position,
+    id,
+  });
 
   let nextAssociations = record.note_associations;
   if (record.note_associations) {

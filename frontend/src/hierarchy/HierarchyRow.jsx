@@ -1,5 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import * as LucideIcons from "lucide-react";
+import {
+  getAllowedHierarchyChildTypes,
+  getDefaultHierarchyChildType,
+} from "./hierarchyModel";
 
 /**
  * IRON RABBIT — isolated hierarchy row
@@ -23,6 +27,12 @@ const TYPE_STYLES = Object.freeze({
     color: "text-blue-300",
     background: "bg-blue-500/15",
     border: "border-blue-400/50",
+  },
+  Sc: {
+    text: "Sc",
+    color: "text-cyan-300",
+    background: "bg-cyan-500/15",
+    border: "border-cyan-400/50",
   },
   L: {
     text: "L",
@@ -83,6 +93,7 @@ function getNodeTypeStyle(node) {
 const TYPE_DEFAULT_ICONS = Object.freeze({
   M: "folder",
   SC: "folder-open",
+  Sc: "folder-open",
   L: "layers",
   SL: "list",
   BR: "git-branch",
@@ -115,11 +126,12 @@ export default function HierarchyRow({
   dragHandleProps = null,
   dragHandleRef = null,
 }) {
+  const [blueOpen, setBlueOpen] = useState(false);
   if (!node || !TYPE_STYLES[node.type]) return null;
 
   const typeStyle = getNodeTypeStyle(node);
   const ItemIcon = resolveLucideIcon(node.icon) || resolveLucideIcon(TYPE_DEFAULT_ICONS[node.type]);
-  const isAccordion = node.type === "M" || node.type === "SC";
+  const isAccordion = node.type === "M" || node.type === "SC" || node.type === "Sc";
   const canToggle = isAccordion && typeof onToggle === "function";
   const isOpen = node.accordion_open === true;
   const typeLabel = node.label || typeStyle.text;
@@ -166,6 +178,11 @@ export default function HierarchyRow({
   const canTogglePin = typeof onTogglePin === "function";
   const canCreateChild = typeof onCreateChild === "function";
   const canRename = typeof onRename === "function";
+  const allowedChildTypes = getAllowedHierarchyChildTypes(node.type);
+  const greenChildType = getDefaultHierarchyChildType(
+    node.type,
+    node.green_plus_last_child_type
+  );
   const TrashIcon = LucideIcons.Trash2 || LucideIcons.Trash;
   const BugIcon = LucideIcons.Bug;
   const PlusIcon = LucideIcons.Plus;
@@ -217,17 +234,53 @@ export default function HierarchyRow({
       {rowControl}
       {(hasActions || hasDragHandle) && (
         <div className={actionGroupClass} data-testid={`hierarchy-row-actions-${node.id}`}>
-          {canCreateChild && (
+          {canCreateChild && greenChildType && (
             <button
               type="button"
               className={`${actionButtonClass} ${isDark ? "text-emerald-400 hover:text-emerald-300" : "text-emerald-600 hover:text-emerald-700"}`}
-              onClick={() => onCreateChild(node.id, node.type)}
-              aria-label={`Add child to ${node.name}`}
-              title={`Add child to ${node.name}`}
+              onClick={() => onCreateChild(node.id, node.type, greenChildType)}
+              aria-label={`Add ${greenChildType} child to ${node.name}`}
+              title={`Add ${greenChildType} child to ${node.name}`}
               data-testid={`hierarchy-create-child-${node.id}`}
             >
               {PlusIcon ? <PlusIcon className="h-4 w-4" aria-hidden="true" /> : "+"}
             </button>
+          )}
+          {canCreateChild && node.type !== "M" && allowedChildTypes.length > 0 && (
+            <>
+              <button
+                type="button"
+                className={`${actionButtonClass} ${isDark ? "text-sky-400 hover:text-sky-300" : "text-sky-600 hover:text-sky-700"}`}
+                onClick={() => setBlueOpen(open => !open)}
+                aria-label={`Choose child type for ${node.name}`}
+                title={`Choose child type for ${node.name}`}
+                data-testid={`hierarchy-blue-plus-${node.id}`}
+              >
+                {PlusIcon ? <PlusIcon className="h-4 w-4" aria-hidden="true" /> : "+"}
+              </button>
+              {blueOpen && (
+                <select
+                  autoFocus
+                  value=""
+                  onChange={event => {
+                    const childType = event.target.value;
+                    if (allowedChildTypes.includes(childType)) {
+                      onCreateChild(node.id, node.type, childType);
+                    }
+                    setBlueOpen(false);
+                  }}
+                  onBlur={() => setBlueOpen(false)}
+                  aria-label={`Permitted child types for ${node.name}`}
+                  data-testid={`hierarchy-child-type-dropdown-${node.id}`}
+                  className={`h-8 max-w-24 rounded-md border px-1 text-xs ${isDark ? "border-sky-400/40 bg-slate-900 text-sky-200" : "border-sky-300 bg-white text-sky-700"}`}
+                >
+                  <option value="">Type</option>
+                  {allowedChildTypes.map(childType => (
+                    <option key={childType} value={childType}>{childType}</option>
+                  ))}
+                </select>
+              )}
+            </>
           )}
           {canRename && (
             <button

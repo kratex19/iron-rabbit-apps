@@ -129,7 +129,12 @@ function SortableHomeHierarchyNode({
     onTrash: onTrashNode,
     onReportGlitch,
     onCreateChild: typeof onCreateNode === "function"
-      ? (parentId, parentType) => setEditorState({ mode: "create", parentId, parentType })
+      ? (parentId, parentType, childType) => setEditorState({
+          mode: "create",
+          parentId,
+          parentType,
+          childType,
+        })
       : null,
     onRename: typeof onRenameNode === "function"
       ? selectedNode => setEditorState({ mode: "rename", node: selectedNode })
@@ -190,11 +195,12 @@ function SortableHomeHierarchyNode({
     ? React.createElement(HierarchyNodeEditor, {
         key: isRenamingHere
           ? `rename:${editorState.node.id}`
-          : `create:${editorState.parentId}:${editorState.parentType}`,
+          : `create:${editorState.parentId}:${editorState.parentType}:${editorState.childType || ""}`,
         mode: isRenamingHere ? "rename" : "create",
         node: isRenamingHere ? editorState.node : null,
         parentId: isCreatingChildHere ? editorState.parentId : null,
         parentType: isCreatingChildHere ? editorState.parentType : null,
+        desiredType: isCreatingChildHere ? editorState.childType : null,
         isDark,
         onSave: async payload => {
           if (isRenamingHere) {

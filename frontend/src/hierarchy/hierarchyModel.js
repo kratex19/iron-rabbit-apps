@@ -13,11 +13,12 @@
  */
 /**
  * Current parent/child rules:
- * M  -> L, SC, BR
- * SC -> L, BR
- * L  -> L, SL, SC, BR
- * SL -> M, SC, L, SL, BR
- * BR -> M, SC, L, SL, BR
+ * M  -> SC
+ * SC -> L, Sc, BR
+ * Sc -> L, Sc, BR
+ * L  -> L, SL, BR
+ * SL -> SL, L, BR
+ * BR -> SC, Sc, L, SL, BR
  *
  * Root items: M only.
  * Branches support independent, recursively nested hierarchies.
@@ -27,6 +28,7 @@
 export const HIERARCHY_TYPES = Object.freeze({
   MAIN: "M",
   SUBCATEGORY: "SC",
+  NESTED_SUBCATEGORY: "Sc",
   LEVEL: "L",
   SUBLEVEL: "SL",
   BRANCH: "BR",
@@ -100,41 +102,31 @@ function allowedChildren(parentType) {
   switch (parentType) {
     case null:
       return [HIERARCHY_TYPES.MAIN];
-
-   case "M":
-  return [
-    HIERARCHY_TYPES.LEVEL,
-    HIERARCHY_TYPES.SUBCATEGORY,
-    HIERARCHY_TYPES.BRANCH,
-  ];
-
+    case "M":
+      return [HIERARCHY_TYPES.SUBCATEGORY];
     case "SC":
+    case "Sc":
       return [
         HIERARCHY_TYPES.LEVEL,
+        HIERARCHY_TYPES.NESTED_SUBCATEGORY,
         HIERARCHY_TYPES.BRANCH,
       ];
-
-  case "L":
-  return [
-    HIERARCHY_TYPES.LEVEL,
-    HIERARCHY_TYPES.SUBLEVEL,
-    HIERARCHY_TYPES.SUBCATEGORY,
-    HIERARCHY_TYPES.BRANCH,
-  ];
-
-    case "SL":
+    case "L":
       return [
-        HIERARCHY_TYPES.MAIN,
-        HIERARCHY_TYPES.SUBCATEGORY,
         HIERARCHY_TYPES.LEVEL,
         HIERARCHY_TYPES.SUBLEVEL,
         HIERARCHY_TYPES.BRANCH,
       ];
-
+    case "SL":
+      return [
+        HIERARCHY_TYPES.SUBLEVEL,
+        HIERARCHY_TYPES.LEVEL,
+        HIERARCHY_TYPES.BRANCH,
+      ];
     case "BR":
       return [
-        HIERARCHY_TYPES.MAIN,
         HIERARCHY_TYPES.SUBCATEGORY,
+        HIERARCHY_TYPES.NESTED_SUBCATEGORY,
         HIERARCHY_TYPES.LEVEL,
         HIERARCHY_TYPES.SUBLEVEL,
         HIERARCHY_TYPES.BRANCH,
@@ -152,6 +144,17 @@ function allowedChildren(parentType) {
  */
 export function getAllowedHierarchyChildTypes(parentType = null) {
   return [...allowedChildren(parentType)];
+}
+
+export function getDefaultHierarchyChildType(parentType, lastAddedType = null) {
+  if (parentType === "M") return "SC";
+  if (parentType === "SC" || parentType === "Sc") {
+    return allowedChildren(parentType).includes(lastAddedType)
+      ? lastAddedType
+      : "L";
+  }
+  if (parentType === "L" || parentType === "SL") return "SL";
+  return null;
 }
 
 
@@ -221,9 +224,7 @@ export function addHierarchyNode(
   const parent = validateParent(next, parentId, type);
   const siblings = parent ? parent.children_ids : next.root_ids;
 
-  const insertAt = Number.isInteger(position)
-    ? Math.max(0, Math.min(position, siblings.length))
-    : siblings.length;
+  const insertAt = siblings.length;
 
   const now = timestamp();
 
@@ -257,6 +258,7 @@ export function addHierarchyNode(
       product_id: null,
       attributes: {},
     },
+    green_plus_last_child_type: null,
 
     created_at: now,
     updated_at: now,
@@ -265,35 +267,32 @@ export function addHierarchyNode(
   siblings.splice(insertAt, 0, id);
   renumberPositions(next, siblings);
 
+  if (parent && allowedChildren(parent.type).includes(type)) {
+    parent.green_plus_last_child_type = type;
+  }
+
   return next;
 }
 
 /**
- * Insert a Subcategory as the first child of a selected Level.
- *
- * Existing children, descendants, permanent IDs, parent relationships,
- * and Level numbering remain unchanged. The new Subcategory starts empty.
- * The operation is immutable: the supplied state is never modified.
+ * Insert a Subcategory by appending it to the selected parent's children.
  */
 export function insertSubcategoryAfter(
   state,
-  selectedLevelId,
+  selectedParentId,
   { name, id = makeId() } = {}
 ) {
-  const selectedLevel = getNode(state, selectedLevelId);
-
-  if (selectedLevel.type !== HIERARCHY_TYPES.LEVEL) {
+  const selectedParent = getNode(state, selectedParentId);
+  if (!allowedChildren(selectedParent.type).includes(HIERARCHY_TYPES.SUBCATEGORY)) {
     throw new HierarchyError(
-      "A Subcategory can only be inserted beneath a Level.",
+      "Subcategory cannot be inserted beneath this parent.",
       "INVALID_INSERTION_PARENT"
     );
   }
-
   return addHierarchyNode(state, {
     type: HIERARCHY_TYPES.SUBCATEGORY,
     name,
-    parentId: selectedLevelId,
-    position: 0,
+    parentId: selectedParentId,
     id,
   });
 }
@@ -310,23 +309,20 @@ export function insertSubcategoryAfter(
  */
 export function insertBranchAfter(
   state,
-  selectedLevelId,
+  selectedParentId,
   { name, id = makeId() } = {}
 ) {
-  const selectedLevel = getNode(state, selectedLevelId);
-
-  if (selectedLevel.type !== HIERARCHY_TYPES.LEVEL) {
+  const selectedParent = getNode(state, selectedParentId);
+  if (!allowedChildren(selectedParent.type).includes(HIERARCHY_TYPES.BRANCH)) {
     throw new HierarchyError(
-      "A Branch can only be inserted beneath a Level.",
+      "Branch cannot be inserted beneath this parent.",
       "INVALID_INSERTION_PARENT"
     );
   }
-
   return addHierarchyNode(state, {
     type: HIERARCHY_TYPES.BRANCH,
     name,
-    parentId: selectedLevelId,
-    position: 0,
+    parentId: selectedParentId,
     id,
   });
 }
@@ -711,6 +707,7 @@ export function restoreArchivedHierarchy(state, archiveEntry, options = {}) {
 
   const rootType = archivedRoot.type;
   if (![HIERARCHY_TYPES.MAIN, HIERARCHY_TYPES.SUBCATEGORY,
+        HIERARCHY_TYPES.NESTED_SUBCATEGORY,
         HIERARCHY_TYPES.LEVEL, HIERARCHY_TYPES.SUBLEVEL,
         HIERARCHY_TYPES.BRANCH].includes(rootType)) {
     throw new HierarchyError("Unsupported archived hierarchy root type.", "INVALID_ARCHIVE_ROOT");
@@ -737,6 +734,7 @@ export function restoreArchivedHierarchy(state, archiveEntry, options = {}) {
 
   let restoreParentId = null;
   if (rootType === HIERARCHY_TYPES.SUBCATEGORY ||
+      rootType === HIERARCHY_TYPES.NESTED_SUBCATEGORY ||
       rootType === HIERARCHY_TYPES.LEVEL ||
       rootType === HIERARCHY_TYPES.SUBLEVEL ||
       rootType === HIERARCHY_TYPES.BRANCH) {
@@ -745,6 +743,9 @@ export function restoreArchivedHierarchy(state, archiveEntry, options = {}) {
 
   if (rootType === HIERARCHY_TYPES.LEVEL ||
       rootType === HIERARCHY_TYPES.SUBLEVEL) {
+    restoreParentId = createContainer(HIERARCHY_TYPES.SUBCATEGORY, "SC-Restore", restoreParentId);
+  }
+  if (rootType === HIERARCHY_TYPES.NESTED_SUBCATEGORY) {
     restoreParentId = createContainer(HIERARCHY_TYPES.SUBCATEGORY, "SC-Restore", restoreParentId);
   }
 
@@ -814,7 +815,7 @@ export function getHierarchyChildren(state, parentId = null) {
 export function getHierarchyDisplayLabel(state, id) {
   const node = getNode(state, id);
 
-  if (node.type === "M" || node.type === "SC" || node.type === "BR") {
+  if (node.type === "M" || node.type === "SC" || node.type === "Sc" || node.type === "BR") {
     return node.type;
   }
 
@@ -836,21 +837,12 @@ export function getHierarchyDisplayLabel(state, id) {
   }
 
   if (node.type === "L") {
-    // Level labels describe depth, not sibling order. Every Level directly
-    // beneath an M, SC, or BR starts its own sequence at L1.
-    if (parent?.type === "M" || parent?.type === "SC" || parent?.type === "BR") {
-      return "L1";
+    if (parent?.type === "L") {
+      const parentLabel = getHierarchyDisplayLabel(state, parent.id);
+      const match = /^L(\d+)$/.exec(parentLabel);
+      return match ? `L${Number(match[1]) + 1}` : "L1";
     }
-
-    const parentLabel = parent
-      ? getHierarchyDisplayLabel(state, parent.id)
-      : "";
-
-    const match = /^L(\d+)$/.exec(parentLabel);
-
-    return match
-      ? `L${Number(match[1]) + 1}`
-      : "L1";
+    return `L${sameTypeIndex + 1}`;
   }
 
   return node.type;

@@ -4097,20 +4097,22 @@ describe("Iron Rabbit hierarchy model — pinned subtree movement", () => {
 describe("hierarchy child-type choices", () => {
   test("exposes only the model-approved child types for each parent type", () => {
     expect(getAllowedHierarchyChildTypes(null)).toEqual([T.MAIN]);
-    expect(getAllowedHierarchyChildTypes(T.MAIN)).toEqual([
-      T.LEVEL, T.SUBCATEGORY, T.BRANCH,
-    ]);
+    expect(getAllowedHierarchyChildTypes(T.MAIN)).toEqual([T.SUBCATEGORY]);
     expect(getAllowedHierarchyChildTypes(T.SUBCATEGORY)).toEqual([
-      T.LEVEL, T.BRANCH,
+      T.LEVEL, T.NESTED_SUBCATEGORY, T.BRANCH,
+    ]);
+    expect(getAllowedHierarchyChildTypes(T.NESTED_SUBCATEGORY)).toEqual([
+      T.LEVEL, T.NESTED_SUBCATEGORY, T.BRANCH,
     ]);
     expect(getAllowedHierarchyChildTypes(T.LEVEL)).toEqual([
-      T.LEVEL, T.SUBLEVEL, T.SUBCATEGORY, T.BRANCH,
+      T.LEVEL, T.SUBLEVEL, T.BRANCH,
     ]);
-    const nestedTypes = [
-      T.MAIN, T.SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH,
-    ];
-    expect(getAllowedHierarchyChildTypes(T.SUBLEVEL)).toEqual(nestedTypes);
-    expect(getAllowedHierarchyChildTypes(T.BRANCH)).toEqual(nestedTypes);
+    expect(getAllowedHierarchyChildTypes(T.SUBLEVEL)).toEqual([
+      T.SUBLEVEL, T.LEVEL, T.BRANCH,
+    ]);
+    expect(getAllowedHierarchyChildTypes(T.BRANCH)).toEqual([
+      T.SUBCATEGORY, T.NESTED_SUBCATEGORY, T.LEVEL, T.SUBLEVEL, T.BRANCH,
+    ]);
     expect(getAllowedHierarchyChildTypes("unknown-parent")).toEqual([]);
   });
 
@@ -4118,8 +4120,47 @@ describe("hierarchy child-type choices", () => {
     const first = getAllowedHierarchyChildTypes(T.MAIN);
     first.push(T.MAIN);
 
-    expect(getAllowedHierarchyChildTypes(T.MAIN)).toEqual([
-      T.LEVEL, T.SUBCATEGORY, T.BRANCH,
+    expect(getAllowedHierarchyChildTypes(T.MAIN)).toEqual([T.SUBCATEGORY]);
+  });
+});
+
+describe("revised hierarchy matrix", () => {
+  test("supports distinct SC and Sc types and appends ordinary children", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "Independent SC", "main", "sc");
+    state = add(state, T.NESTED_SUBCATEGORY, "Nested Sc", "sc", "nested-sc");
+    state = add(state, T.LEVEL, "First Level", "nested-sc", "l1");
+    state = add(state, T.LEVEL, "Second Level", "nested-sc", "l2");
+    state = add(state, T.BRANCH, "Branch", "nested-sc", "branch");
+
+    expect(state.nodes.sc.children_ids).toEqual(["nested-sc"]);
+    expect(state.nodes["nested-sc"].type).toBe("Sc");
+    expect(state.nodes["nested-sc"].children_ids).toEqual(["l1", "l2", "branch"]);
+    expect(getHierarchyDisplayLabel(state, "l1")).toBe("L1");
+    expect(getHierarchyDisplayLabel(state, "l2")).toBe("L2");
+    expect(validateHierarchy(state).valid).toBe(true);
+  });
+
+  test("BR accepts SC, Sc, L, SL, and BR", () => {
+    let state = createEmptyHierarchy();
+    state = add(state, T.MAIN, "Main", null, "main");
+    state = add(state, T.BRANCH, "Branch", "main", "br");
+
+    expect(validateHierarchy(state).valid).toBe(false);
+
+    state = add(createEmptyHierarchy(), T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "SC", "main", "sc");
+    state = add(state, T.BRANCH, "Branch", "sc", "br");
+    state = add(state, T.SUBCATEGORY, "Child SC", "br", "child-sc");
+    state = add(state, T.NESTED_SUBCATEGORY, "Child Sc", "br", "child-nested");
+    state = add(state, T.LEVEL, "Child L", "br", "child-l");
+    state = add(state, T.SUBLEVEL, "Child SL", "br", "child-sl");
+    state = add(state, T.BRANCH, "Child BR", "br", "child-br");
+
+    expect(state.nodes.br.children_ids).toEqual([
+      "child-sc", "child-nested", "child-l", "child-sl", "child-br",
     ]);
+    expect(validateHierarchy(state).valid).toBe(true);
   });
 });
