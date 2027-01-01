@@ -142,6 +142,29 @@ describe("isolated hierarchy row", () => {
     }
   });
 
+  test.each([
+    ["SC", "Sc", "Sc"],
+    ["Sc", "BR", "BR"],
+    ["L", "L", "L"],
+    ["L", "BR", "BR"],
+    ["SL", "L", "L"],
+    ["SL", "BR", "BR"],
+    ["L", "SC", "SL"],
+    ["SL", null, "SL"],
+  ])("green plus uses the permitted remembered type for %s (%s)", (type, remembered, expected) => {
+    const onCreateChild = jest.fn();
+    act(() => root.render(
+      <HierarchyRow
+        node={{ id: "quick-add", name: "Example", type, green_plus_last_child_type: remembered }}
+        onCreateChild={onCreateChild}
+      />
+    ));
+    const green = container.querySelector('[data-testid="hierarchy-create-child-quick-add"]');
+    expect(green.getAttribute("aria-label")).toBe(`Add ${expected} child to Example`);
+    act(() => green.click());
+    expect(onCreateChild).toHaveBeenCalledWith("quick-add", type, expected);
+  });
+
   test("semantic hierarchy plus on M offers only SC", () => {
     const onCreateChild = jest.fn();
     act(() => {
