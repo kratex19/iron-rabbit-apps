@@ -166,7 +166,8 @@ export default function HierarchyNodeEditor({
         <button
           type="submit"
           disabled={!name.trim() || (mode === "create" && !type)}
-          className="rounded-md bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md border border-transparent bg-[#635bf1] px-3 py-2 text-xs font-semibold enabled:hover:bg-[#6254e8] disabled:cursor-not-allowed disabled:border-indigo-400/60 disabled:bg-[#4952a8] disabled:opacity-100"
+          style={{ color: "#ffffff", WebkitTextFillColor: "#ffffff" }}
         >
           Save
         </button>
