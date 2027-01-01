@@ -123,10 +123,57 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).not.toBeNull();
 
-    act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
+    jest.useFakeTimers();
+    try {
+      const body = container.querySelector('[data-testid="home-hierarchy-contents-main-1"]');
+      act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
 
-    expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
-    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
+      expect(body.getAttribute("aria-hidden")).toBe("true");
+      expect(body.hasAttribute("inert")).toBe(true);
+      expect(body.querySelector('[data-accordion-body="closed"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="mock-note-note-sub"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="hierarchy-row-sub-1"]').getAttribute("aria-expanded")).toBe("true");
+      expect(container.querySelector('[data-testid="mock-note-note-level"]')).toBeNull();
+
+      act(() => jest.advanceTimersByTime(100));
+      const slide = body.querySelector('[data-accordion-body="closed"]');
+      expect(slide.style.transition).toBe("height 220ms cubic-bezier(0.22, 1, 0.36, 1)");
+      expect(container.querySelector('[data-testid="mock-note-note-sub"]')).not.toBeNull();
+
+      act(() => jest.advanceTimersByTime(200));
+      expect(container.querySelector('[data-testid="mock-note-note-main"]')).toBeNull();
+      expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("rapid reopening cancels cleanup without changing saved subtree toggle behavior", () => {
+    jest.useFakeTimers();
+    try {
+      const onToggleAccordion = jest.fn();
+      act(() => root.render(<HomeHierarchyTree tree={makeTree()} onToggleAccordion={onToggleAccordion} />));
+      const main = container.querySelector('[data-testid="hierarchy-row-main-1"]');
+      act(() => main.click());
+      act(() => jest.advanceTimersByTime(100));
+      expect(onToggleAccordion).toHaveBeenCalledWith("main-1", false);
+      expect(onToggleAccordion).toHaveBeenCalledWith("sub-1", false);
+      expect(onToggleAccordion).toHaveBeenCalledWith("level-1", false);
+
+      act(() => main.click());
+      act(() => jest.advanceTimersByTime(400));
+      expect(onToggleAccordion).toHaveBeenCalledWith("main-1", true);
+      expect(onToggleAccordion).toHaveBeenCalledWith("sub-1", true);
+      expect(onToggleAccordion).toHaveBeenCalledWith("level-1", true);
+      expect(container.querySelector('[data-testid="mock-note-note-main"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="mock-note-note-sub"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="mock-note-note-level"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="home-hierarchy-contents-main-1"]').hasAttribute("inert")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("keeps all six hierarchy types left-aligned while preserving nested drop areas", () => {
@@ -158,8 +205,15 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
       expect(section.parentElement).toBe(parentList);
     }
 
-    act(() => container.querySelector('[data-testid="hierarchy-row-aligned-M"]').click());
-    expect(container.querySelector('[data-testid="home-hierarchy-node-aligned-SC"]')).toBeNull();
+    jest.useFakeTimers();
+    try {
+      act(() => container.querySelector('[data-testid="hierarchy-row-aligned-M"]').click());
+      expect(container.querySelector('[data-testid="home-hierarchy-node-aligned-SC"]')).not.toBeNull();
+      act(() => jest.advanceTimersByTime(300));
+      expect(container.querySelector('[data-testid="home-hierarchy-node-aligned-SC"]')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("retains the saved accordion state when a refreshed tree replaces the prior tree", () => {
