@@ -206,7 +206,10 @@ export default function HierarchyRow({
         })[node.type] || "20,184,166",
       }
     : undefined;
-  const actionButtonClass = `inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-none border-0 bg-transparent p-0 text-sm outline-none transition-colors focus-visible:outline-none sm:h-8 sm:w-8 ${isDark ? "text-slate-400 hover:text-slate-100" : "text-gray-500 hover:text-gray-900"}`;
+  // Home brightness intentionally overrides neutral text classes. Keep the
+  // layout shared but apply neutral colors only to non-semantic actions.
+  const actionButtonBaseClass = "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-none border-0 bg-transparent p-0 text-sm outline-none transition-colors focus-visible:outline-none sm:h-8 sm:w-8";
+  const actionButtonClass = `${actionButtonBaseClass} ${isDark ? "text-slate-400 hover:text-slate-100" : "text-gray-500 hover:text-gray-900"}`;
   const actionGroupClass = "flex shrink-0 items-center gap-0 sm:gap-0.5";
 
   const rowControl = canToggle ? (
@@ -253,7 +256,7 @@ export default function HierarchyRow({
           {canCreateChild && node.type !== "BR" && greenChildType && (
             <button
               type="button"
-              className={`${actionButtonClass} ${isDark ? "!text-emerald-400 hover:!text-emerald-300" : "!text-emerald-600 hover:!text-emerald-700"}`}
+              className={`${actionButtonBaseClass} ${isDark ? "text-emerald-400 hover:text-emerald-300" : "text-emerald-600 hover:text-emerald-700"}`}
               onClick={() => onCreateChild(node.id, node.type, greenChildType)}
               aria-label={`Add ${greenChildType} child to ${node.name}`}
               title={`Add ${greenChildType} child to ${node.name}`}
@@ -266,7 +269,7 @@ export default function HierarchyRow({
             <span className="relative inline-flex shrink-0">
               <button
                 type="button"
-                className={`${actionButtonClass} ${isDark ? "!text-sky-400 hover:!text-sky-300" : "!text-sky-600 hover:!text-sky-700"}`}
+                className={`${actionButtonBaseClass} ${isDark ? "text-sky-400 hover:text-sky-300" : "text-sky-600 hover:text-sky-700"}`}
                 onClick={() => setBlueOpen(open => !open)}
                 aria-label={`Choose child type for ${node.name}`}
                 title={`Choose child type for ${node.name}`}
