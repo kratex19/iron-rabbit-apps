@@ -253,7 +253,7 @@ export default function HierarchyRow({
           {canCreateChild && node.type !== "BR" && greenChildType && (
             <button
               type="button"
-              className={`${actionButtonClass} ${isDark ? "text-emerald-400 hover:text-emerald-300" : "text-emerald-600 hover:text-emerald-700"}`}
+              className={`${actionButtonClass} ${isDark ? "!text-emerald-400 hover:!text-emerald-300" : "!text-emerald-600 hover:!text-emerald-700"}`}
               onClick={() => onCreateChild(node.id, node.type, greenChildType)}
               aria-label={`Add ${greenChildType} child to ${node.name}`}
               title={`Add ${greenChildType} child to ${node.name}`}
@@ -262,11 +262,11 @@ export default function HierarchyRow({
               {PlusIcon ? <PlusIcon className="h-4 w-4" aria-hidden="true" /> : "+"}
             </button>
           )}
-          {canCreateChild && node.type !== "M" && allowedChildTypes.length > 0 && (
+          {canCreateChild && allowedChildTypes.length > 0 && (
             <span className="relative inline-flex shrink-0">
               <button
                 type="button"
-                className={`${actionButtonClass} ${isDark ? "text-sky-400 hover:text-sky-300" : "text-sky-600 hover:text-sky-700"}`}
+                className={`${actionButtonClass} ${isDark ? "!text-sky-400 hover:!text-sky-300" : "!text-sky-600 hover:!text-sky-700"}`}
                 onClick={() => setBlueOpen(open => !open)}
                 aria-label={`Choose child type for ${node.name}`}
                 title={`Choose child type for ${node.name}`}
