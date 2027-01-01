@@ -14,8 +14,21 @@ root.render(
   </React.StrictMode>,
 );
 
-// Register Service Worker for PWA/offline support
-if ('serviceWorker' in navigator) {
+// Register the offline service worker only for production builds. A
+// previously registered worker can otherwise keep serving stale Webpack
+// development bundles from Cache Storage after a Codespaces refresh.
+if ('serviceWorker' in navigator && process.env.NODE_ENV === "development") {
+  navigator.serviceWorker.getRegistration()
+    .then(registration => {
+      const worker = registration?.active || registration?.waiting || registration?.installing;
+      if (worker && worker.scriptURL === new URL("/service-worker.js", window.location.href).href) {
+        // Unregister this app's worker only. Never clear Cache Storage,
+        // IndexedDB, localStorage, or saved notes/hierarchy data.
+        return registration.unregister();
+      }
+    })
+    .catch(error => console.warn("Development service worker cleanup failed:", error));
+} else if ('serviceWorker' in navigator && process.env.NODE_ENV === "production") {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/service-worker.js')
       .then((registration) => {

@@ -112,6 +112,15 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   if (!request.url.startsWith(self.location.origin)) return;
 
+  // Webpack's development bundle and hot updates are mutable at the same
+  // URL. Never serve them from the offline runtime cache. The production
+  // build uses fingerprinted assets and retains the existing offline policy.
+  const requestPath = new URL(request.url).pathname;
+  if (
+    requestPath === "/static/js/bundle.js" ||
+    /\.hot-update\.(?:js|json)$/.test(requestPath)
+  ) return;
+
   // ---- HTML / navigation: network-first, fallback to runtime cache
   //      (populated on previous successful visits) so offline still
   //      works even though we no longer precache the shell. ----
