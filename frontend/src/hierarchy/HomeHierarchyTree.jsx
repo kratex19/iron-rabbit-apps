@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   DndContext,
   closestCenter,
@@ -19,6 +19,7 @@ import HierarchyRow from "./HierarchyRow";
 import HierarchyNodeEditor from "./HierarchyNodeEditor";
 import AccordionNoteItem from "../notes/AccordionNoteItem";
 import CategoryHeader from "../notes/CategoryHeader";
+import AccordionBody from "../components/AccordionBody";
 
 const EMPTY_TREE = Object.freeze([]);
 const EMPTY_NOTES = Object.freeze([]);
@@ -87,6 +88,7 @@ function SortableHomeHierarchyNode({
   onRenameNode,
   newHierarchyNodeId,
   setNewHierarchyNodeId,
+  ancestorClosing = false,
 }) {
   const {
     attributes,
@@ -109,6 +111,20 @@ function SortableHomeHierarchyNode({
   const isOpen = hasOverride
     ? accordionOverrides[node.id] === true
     : node.accordion_open === true;
+
+  // Persist the requested state immediately, but retain the last visible
+  // state of descendants while their ancestor slides shut. Otherwise every
+  // nested height would shrink simultaneously and rush the parent's slide.
+  const requestedOpen = !isAccordion || isOpen;
+  const lastVisibleOpen = useRef(requestedOpen);
+  const showContents = ancestorClosing ? lastVisibleOpen.current : requestedOpen;
+  const [retainContents, setRetainContents] = useState(showContents);
+  const handleCloseComplete = useCallback(() => setRetainContents(false), []);
+
+  useLayoutEffect(() => {
+    if (!ancestorClosing) lastVisibleOpen.current = requestedOpen;
+    if (showContents) setRetainContents(true);
+  }, [ancestorClosing, requestedOpen, showContents]);
 
   const collectSubtreeIds = (item, includeSelf = true) => {
     const ids = includeSelf ? [item.id] : [];
@@ -138,7 +154,7 @@ function SortableHomeHierarchyNode({
   const row = React.createElement(HierarchyRow, {
     node: {
       ...node,
-      accordion_open: isOpen,
+      accordion_open: showContents,
       hierarchy_new_glow: newHierarchyNodeId === node.id,
     },
     isDark,
@@ -163,53 +179,58 @@ function SortableHomeHierarchyNode({
     dragHandleRef: setActivatorNodeRef,
   });
 
-  const showContents = !isAccordion || isOpen;
   const contents = React.createElement(
     "div",
     {
-      className: `min-w-0 space-y-1 overflow-hidden transition-[max-height,opacity] duration-300 ease-out ${
-        showContents ? "max-h-[10000px] opacity-100" : "max-h-0 opacity-0"
-      }`,
+      className: "min-w-0",
       "data-testid": `home-hierarchy-contents-${node.id}`,
       "aria-hidden": showContents ? undefined : "true",
+      inert: !showContents,
     },
-    showContents
-      ? [
-        ...notes.map(note => React.createElement(AccordionNoteItem, {
-          key: note.id,
-          ...noteItemProps,
-          selected: typeof noteItemProps.isNoteSelected === "function"
-            ? noteItemProps.isNoteSelected(note.id)
-            : noteItemProps.selected,
-          note,
-          isDark,
-        })),
-        React.createElement(HierarchySortableList, {
-          parentId: node.id,
-          nodes: children,
-          isDark,
-          renderNode: child => renderHomeHierarchyNode({
-            node: child,
+    React.createElement(
+      AccordionBody,
+      { open: showContents, onCloseComplete: handleCloseComplete },
+      showContents || retainContents
+        ? React.createElement(
+          "div",
+          { className: "min-w-0 space-y-1" },
+          ...notes.map(note => React.createElement(AccordionNoteItem, {
+            key: note.id,
+            ...noteItemProps,
+            selected: typeof noteItemProps.isNoteSelected === "function"
+              ? noteItemProps.isNoteSelected(note.id)
+              : noteItemProps.selected,
+            note,
             isDark,
-            noteItemProps,
-            accordionOverrides,
-            setAccordionOverrides,
-            onToggleAccordion,
-            onToggleNodePin,
-            onTrashNode,
-            onReportGlitch,
-            onMoveNode,
-            onMoveError,
-            editorState,
-            setEditorState,
-            onCreateNode,
-            onRenameNode,
-            newHierarchyNodeId,
-            setNewHierarchyNodeId,
-          }),
-        })
-      ]
-      : null
+          })),
+          React.createElement(HierarchySortableList, {
+            parentId: node.id,
+            nodes: children,
+            isDark,
+            renderNode: child => renderHomeHierarchyNode({
+              node: child,
+              isDark,
+              noteItemProps,
+              accordionOverrides,
+              setAccordionOverrides,
+              onToggleAccordion,
+              onToggleNodePin,
+              onTrashNode,
+              onReportGlitch,
+              onMoveNode,
+              onMoveError,
+              editorState,
+              setEditorState,
+              onCreateNode,
+              onRenameNode,
+              newHierarchyNodeId,
+              setNewHierarchyNodeId,
+              ancestorClosing: ancestorClosing || !showContents,
+            }),
+          })
+        )
+        : null
+    )
   );
 
   const isCreatingChildHere = editorState?.mode === "create" &&

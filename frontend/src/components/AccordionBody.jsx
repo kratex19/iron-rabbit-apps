@@ -55,7 +55,7 @@ import React, { useEffect, useRef } from "react";
 const DEFAULT_DURATION = 220;
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-export default function AccordionBody({ open, children, openDuration, closeDuration }) {
+export default function AccordionBody({ open, children, openDuration, closeDuration, onCloseComplete }) {
   const openMs = typeof openDuration === "number" ? openDuration : DEFAULT_DURATION;
   const closeMs = typeof closeDuration === "number" ? closeDuration : DEFAULT_DURATION;
   const ref = useRef(null);
@@ -117,18 +117,26 @@ export default function AccordionBody({ open, children, openDuration, closeDurat
       // Commit the fixed height first.
       // eslint-disable-next-line no-unused-expressions
       el.offsetHeight;
+      // Hierarchy callers may release their retained children after the
+      // measured slide. Schedule from the actual animation frame and cancel
+      // on a rapid re-open. Other callers keep their existing mounted content.
+      let closeTimer;
       const raf = requestAnimationFrame(() => {
         el.style.transition = `height ${closeMs}ms ${EASE}`;
         el.style.height = "0px";
+        if (onCloseComplete) closeTimer = setTimeout(onCloseComplete, closeMs + 40);
       });
-      cleanupRef.current = () => cancelAnimationFrame(raf);
+      cleanupRef.current = () => {
+        cancelAnimationFrame(raf);
+        clearTimeout(closeTimer);
+      };
     }
 
     return () => {
       if (cleanupRef.current) cleanupRef.current();
       cleanupRef.current = null;
     };
-  }, [open]);
+  }, [open, onCloseComplete]);
 
   return (
     <div ref={ref} data-accordion-body={open ? "open" : "closed"}>
