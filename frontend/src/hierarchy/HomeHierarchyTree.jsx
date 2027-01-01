@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   closestCenter,
@@ -25,6 +25,27 @@ import { createHierarchyScrollStabilizer } from "./hierarchyScrollStabilizer";
 const EMPTY_TREE = Object.freeze([]);
 const EMPTY_NOTES = Object.freeze([]);
 const LIST_DROP_PREFIX = "__iron_rabbit_hierarchy_list__::";
+
+// Count each saved hierarchy node once, independently of accordion visibility.
+export function buildHierarchyDescendantCounts(tree) {
+  const counts = new Map();
+  const isNode = node => node && typeof node.id === "string" && node.id;
+  const roots = Array.isArray(tree) ? tree.filter(isNode) : [];
+  const stack = roots.map(node => [node, false]);
+  while (stack.length) {
+    const [node, visited] = stack.pop();
+    const children = Array.isArray(node.children) ? node.children.filter(isNode) : [];
+    if (visited) {
+      counts.set(node.id, children.reduce(
+        (total, child) => total + 1 + (counts.get(child.id) || 0), 0
+      ));
+    } else {
+      stack.push([node, true]);
+      children.forEach(child => stack.push([child, false]));
+    }
+  }
+  return counts;
+}
 
 function getListDropId(parentId) {
   return `${LIST_DROP_PREFIX}${parentId == null ? "root" : parentId}`;
@@ -73,6 +94,7 @@ function HierarchySortableList({
 
 function SortableHomeHierarchyNode({
   node,
+  descendantCounts,
   isDark,
   noteItemProps,
   accordionOverrides,
@@ -160,6 +182,7 @@ function SortableHomeHierarchyNode({
       accordion_open: showContents,
       hierarchy_new_glow: newHierarchyNodeId === node.id,
     },
+    descendantCount: descendantCounts.get(node.id) ?? 0,
     isDark,
     onToggle: handleToggle,
     onTogglePin: onToggleNodePin,
@@ -212,6 +235,7 @@ function SortableHomeHierarchyNode({
             isDark,
             renderNode: child => renderHomeHierarchyNode({
               node: child,
+              descendantCounts,
               isDark,
               noteItemProps,
               accordionOverrides,
@@ -412,6 +436,7 @@ export default function HomeHierarchyTree({
   }, []);
 
   const safeTree = Array.isArray(tree) ? tree : null;
+  const descendantCounts = useMemo(() => buildHierarchyDescendantCounts(safeTree), [safeTree]);
   const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
     ? unresolvedNotes.filter(note => note && typeof note.id === "string" && note.id)
     : [];
@@ -518,6 +543,7 @@ export default function HomeHierarchyTree({
 
   const renderNode = node => renderHomeHierarchyNode({
     node,
+    descendantCounts,
     isDark,
     noteItemProps,
     accordionOverrides,

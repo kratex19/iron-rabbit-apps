@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import HomeHierarchyTree from "./HomeHierarchyTree";
+import HomeHierarchyTree, { buildHierarchyDescendantCounts } from "./HomeHierarchyTree";
 
 jest.mock("@dnd-kit/core", () => {
   const React = jest.requireActual("react");
@@ -114,6 +114,28 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     act(() => root.unmount());
     container.remove();
     delete globalThis.__homeHierarchyDragEnd;
+  });
+
+  test("counts all hierarchy descendants without counting notes or requiring open accordions", () => {
+    const tree = makeTree();
+    const counts = buildHierarchyDescendantCounts(tree);
+    expect([...counts.entries()].sort()).toEqual([
+      ["level-1", 0], ["main-1", 2], ["sub-1", 1],
+    ]);
+    tree[0].accordion_open = false;
+    act(() => root.render(<HomeHierarchyTree tree={tree} />));
+    const count = () => container.querySelector('[data-testid="hierarchy-descendant-count-main-1"]');
+    expect(count().title).toBe("2 hierarchy descendants");
+    expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
+
+    const updated = [{
+      ...tree[0],
+      children: [...tree[0].children, {
+        id: "sub-2", type: "SC", name: "New subcategory", children: [],
+      }],
+    }];
+    act(() => root.render(<HomeHierarchyTree tree={updated} />));
+    expect(count().title).toBe("3 hierarchy descendants");
   });
 
   test("renders recursive nodes and existing note tiles when accordion heads open", () => {

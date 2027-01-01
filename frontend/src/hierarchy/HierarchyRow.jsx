@@ -84,6 +84,7 @@ function resolveLucideIcon(iconName) {
  */
 export default function HierarchyRow({
   node,
+  descendantCount = null,
   isDark = true,
   onToggle = null,
   onTogglePin = null,
@@ -103,6 +104,9 @@ export default function HierarchyRow({
   const canToggle = isAccordion && typeof onToggle === "function";
   const isOpen = node.accordion_open === true;
   const typeLabel = node.label || typeStyle.text;
+  const countLabel = Number.isInteger(descendantCount) && descendantCount >= 0
+    ? `${descendantCount.toLocaleString("en-US")} hierarchy descendant${descendantCount === 1 ? "" : "s"}`
+    : null;
 
   const row = (
     <>
@@ -130,6 +134,16 @@ export default function HierarchyRow({
       <span className={`min-w-0 flex-1 truncate text-sm font-medium ${isDark ? "text-slate-100" : "text-gray-900"}`}>
         {node.name}
       </span>
+      {countLabel && (
+        <span
+          className={`inline-flex shrink-0 items-center justify-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none ${typeStyle.color} ${typeStyle.background} ${typeStyle.border}`}
+          title={countLabel}
+          data-testid={`hierarchy-descendant-count-${node.id}`}
+        >
+          {descendantCount.toLocaleString("en-US")}
+          <span className="sr-only"> hierarchy descendant{descendantCount === 1 ? "" : "s"}</span>
+        </span>
+      )}
       {canToggle && (
         LucideIcons.ChevronDown ? (
           <LucideIcons.ChevronDown
