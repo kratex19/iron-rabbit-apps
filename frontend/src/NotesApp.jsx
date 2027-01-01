@@ -3097,7 +3097,10 @@ export default function NotesApp() {
       };
 
       return (
-        <div data-testid="notes-grouped-permanent-hierarchy">
+        <div
+          data-testid="notes-grouped-permanent-hierarchy"
+          style={{ paddingBlockEnd: "max(0px, calc(5.5rem - var(--ir-space-6, 1.5rem)))" }}
+        >
           {renderPinnedCategoriesHeader("pinned-categories-rail")}
           {renderPinnedSubcategoriesRail(true)}
           <HomeHierarchyIntegration
