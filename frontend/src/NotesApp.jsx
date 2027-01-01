@@ -2751,7 +2751,13 @@ export default function NotesApp() {
   };
 
   const renderNotes = () => {
-    if (processedNotes.length === 0) {
+    if (processedNotes.length === 0 &&
+        !shouldUsePermanentHomeHierarchy({
+          groupByCategory,
+          viewMode,
+          filterBy,
+          tree: homeHierarchyRenderData.tree,
+        })) {
       // Special-case the Uncategorized filter with a friendlier
       // "You're clean — no loose tiles" empty-state. This is purely
       // visual: no Uncategorized container is created here — the
