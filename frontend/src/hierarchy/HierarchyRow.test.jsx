@@ -69,6 +69,69 @@ describe("isolated hierarchy row", () => {
     }
   );
 
+  test.each([true, false])("semantic hierarchy plus colors bypass neutral brightness (dark=%s)", (isDark) => {
+    const types = ["M", "SC", "Sc", "L", "SL", "BR"];
+    act(() => {
+      root.render(
+        <>
+          {types.map(type => (
+            <HierarchyRow
+              key={type}
+              node={{ id: type, type, label: type, name: type }}
+              isDark={isDark}
+              onCreateChild={() => {}}
+              onTrash={() => {}}
+            />
+          ))}
+        </>
+      );
+    });
+
+    const brightnessNeutralClass = /text-(?:white|slate-|gray-|neutral-|zinc-)/;
+    for (const type of types) {
+      const green = container.querySelector(`[data-testid="hierarchy-create-child-${type}"]`);
+      const blue = container.querySelector(`[data-testid="hierarchy-blue-plus-${type}"]`);
+      const trash = container.querySelector(`[data-testid="hierarchy-trash-${type}"]`);
+      expect(blue).not.toBeNull();
+      expect(blue.className).toContain(isDark ? "text-sky-400" : "text-sky-600");
+      expect(blue.className).not.toMatch(brightnessNeutralClass);
+      expect(trash.className).toMatch(brightnessNeutralClass);
+
+      if (type === "BR") {
+        expect(green).toBeNull();
+      } else {
+        expect(green).not.toBeNull();
+        expect(green.className).toContain(isDark ? "text-emerald-400" : "text-emerald-600");
+        expect(green.className).not.toMatch(brightnessNeutralClass);
+      }
+    }
+  });
+
+  test("semantic hierarchy plus on M offers only SC", () => {
+    const onCreateChild = jest.fn();
+    act(() => {
+      root.render(
+        <HierarchyRow
+          node={{ id: "main-plus", type: "M", label: "M", name: "School Supplies" }}
+          onCreateChild={onCreateChild}
+        />
+      );
+    });
+
+    const green = container.querySelector('[data-testid="hierarchy-create-child-main-plus"]');
+    const blue = container.querySelector('[data-testid="hierarchy-blue-plus-main-plus"]');
+    act(() => green.click());
+    expect(onCreateChild).toHaveBeenCalledWith("main-plus", "M", "SC");
+    act(() => blue.click());
+    const select = container.querySelector('[data-testid="hierarchy-child-type-dropdown-main-plus"]');
+    expect([...select.options].map(option => option.value)).toEqual(["", "SC"]);
+    act(() => {
+      select.value = "SC";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onCreateChild).toHaveBeenNthCalledWith(2, "main-plus", "M", "SC");
+  });
+
   test("keeps an icon visible when an accordion row is collapsed", () => {
     act(() => {
       root.render(
