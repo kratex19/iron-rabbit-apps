@@ -20,12 +20,14 @@ describe("isolated hierarchy row", () => {
   test.each([
     ["main", "M", "M", "folder", "text-red-300"],
     ["subcategory", "SC", "SC", "palette", "text-blue-300"],
-    ["level-1", "L", "L1", "layers", "text-red-300"],
-    ["level-2", "L", "L2", "layers", "text-blue-300"],
+    ["level-1", "L", "L1", "layers", "text-emerald-300"],
+    ["level-2", "L", "L2", "layers", "text-emerald-300"],
     ["level-3", "L", "L3", "layers", "text-emerald-300"],
-    ["level-4", "L", "L4", "layers", "text-yellow-300"],
-    ["level-5", "L", "L5", "layers", "text-red-300"],
-    ["level-6", "L", "L6", "layers", "text-blue-300"],
+    ["level-4", "L", "L4", "layers", "text-emerald-300"],
+    ["level-5", "L", "L5", "layers", "text-emerald-300"],
+    ["level-6", "L", "L6", "layers", "text-emerald-300"],
+    ["level-4078", "L", "L4,078", "layers", "text-emerald-300"],
+    ["nested-subcategory", "Sc", "Sc", "folder-open", "text-cyan-300"],
     ["sublevel", "SL", "SL2", "list", "text-amber-300"],
     ["branch", "BR", "BR", "git-branch", "text-purple-300"],
   ])("shows the correct type, label, icon and color for %s", (id, type, label, icon, color) => {
@@ -40,6 +42,7 @@ describe("isolated hierarchy row", () => {
     expect(container.querySelector(`[data-testid="hierarchy-row-${id}"]`)).not.toBeNull();
     expect(container.querySelector(`[data-testid="hierarchy-type-${id}"]`).textContent).toBe(label);
     expect(container.querySelector(`[data-testid="hierarchy-icon-${id}"]`)).not.toBeNull();
+    expect(container.querySelector(`[data-testid="hierarchy-icon-${id}"]`).getAttribute("class")).toContain(color);
     expect(container.querySelector(`[data-testid="hierarchy-type-${id}"]`).className).toContain(color);
     expect(container.textContent).toContain(`Example ${type}`);
   });
