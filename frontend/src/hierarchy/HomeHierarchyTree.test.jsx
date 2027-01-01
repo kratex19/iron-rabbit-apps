@@ -129,6 +129,39 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     expect(container.querySelector('[data-testid="home-hierarchy-node-sub-1"]')).toBeNull();
   });
 
+  test("keeps all six hierarchy types left-aligned while preserving nested drop areas", () => {
+    const types = ["M", "SC", "Sc", "L", "SL", "BR"];
+    const labels = ["M", "SC", "Sc", "L1", "SL1", "BR"];
+    const tree = types.reduceRight((children, type, depth) => [{
+      id: `aligned-${type}`,
+      type,
+      label: labels[depth],
+      name: `Aligned ${type}`,
+      depth,
+      accordion_open: true,
+      notes: [],
+      children,
+    }], []);
+
+    act(() => root.render(<HomeHierarchyTree tree={tree} onMoveNode={jest.fn()} />));
+
+    for (let i = 0; i < types.length; i += 1) {
+      const id = `aligned-${types[i]}`;
+      const section = container.querySelector(`[data-testid="home-hierarchy-node-${id}"]`);
+      expect(section).not.toBeNull();
+      expect(section.style.marginInlineStart).toBe("");
+      expect(section.className).not.toMatch(/(?:^|\s)(?:ml|ms|pl|ps)-/);
+
+      const parentList = i === 0
+        ? container.querySelector('[data-testid="home-hierarchy-root-dropzone"]')
+        : container.querySelector(`[data-testid="home-hierarchy-children-dropzone-aligned-${types[i - 1]}"]`);
+      expect(section.parentElement).toBe(parentList);
+    }
+
+    act(() => container.querySelector('[data-testid="hierarchy-row-aligned-M"]').click());
+    expect(container.querySelector('[data-testid="home-hierarchy-node-aligned-SC"]')).toBeNull();
+  });
+
   test("retains the saved accordion state when a refreshed tree replaces the prior tree", () => {
     const onToggleAccordion = jest.fn();
     const initialTree = makeTree().map(node => ({

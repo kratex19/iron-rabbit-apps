@@ -250,7 +250,6 @@ function SortableHomeHierarchyNode({
       "data-hierarchy-node-id": node.id,
       "data-hierarchy-node-type": node.type,
       style: {
-        marginInlineStart: node.depth > 0 ? "1rem" : undefined,
         transform: CSS.Transform.toString(transform),
         transition,
         zIndex: isDragging ? 20 : "auto",
