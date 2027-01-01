@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { getAllowedHierarchyChildTypes } from "./hierarchyModel";
 
 const TYPE_NAMES = {
@@ -9,6 +9,17 @@ const TYPE_NAMES = {
   SL: "Sublevel",
   BR: "Branch",
 };
+
+// Only move an editor when its Save control would be behind or below the FAB.
+export function getHierarchySaveClearance(saveRect, fabRect, viewportHeight) {
+  const gap = 12;
+  if (!saveRect || !fabRect || saveRect.height <= 0 ||
+      fabRect.width <= 0 || fabRect.height <= 0 ||
+      !Number.isFinite(viewportHeight)) return 0;
+  if (saveRect.right <= fabRect.left || saveRect.left >= fabRect.right ||
+      saveRect.bottom + gap <= fabRect.top) return 0;
+  return Math.max(0, Math.ceil(viewportHeight - fabRect.top + gap));
+}
 
 /**
  * Small inline editor for permanent-ID hierarchy creation and renaming.
@@ -32,6 +43,34 @@ export default function HierarchyNodeEditor({
     allowedTypes.includes(desiredType) ? desiredType : (allowedTypes[0] || "")
   );
   const [error, setError] = useState("");
+
+  const formRef = useRef(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form?.closest('[data-testid="notes-grouped-permanent-hierarchy"]')) return;
+    const doc = form.ownerDocument;
+    const view = doc.defaultView;
+    const fab = doc.querySelector('[data-testid="fab-add-note"]');
+    const save = form.querySelector('button[type="submit"]');
+    if (!view || !fab || !save) return;
+
+    // Let the input's autofocus settle before checking the Save position.
+    const frame = view.requestAnimationFrame(() => {
+      const clearance = getHierarchySaveClearance(
+        save.getBoundingClientRect(), fab.getBoundingClientRect(), view.innerHeight
+      );
+      if (clearance > 0 && typeof save.scrollIntoView === "function") {
+        save.style.scrollMarginBottom = `${clearance}px`;
+        const reducedMotion = view.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        save.scrollIntoView({
+          block: "end",
+          inline: "nearest",
+          behavior: reducedMotion ? "auto" : "smooth",
+        });
+      }
+    });
+    return () => view.cancelAnimationFrame(frame);
+  }, []);
 
   if (mode === "create" && allowedTypes.length === 0) return null;
   if (mode === "rename" && (!node || typeof node.id !== "string")) return null;
@@ -69,6 +108,7 @@ export default function HierarchyNodeEditor({
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
       className={`min-w-0 space-y-2 rounded-lg border p-3 ${isDark ? "border-white/15 bg-slate-900/70" : "border-gray-200 bg-gray-50"}`}
       data-testid={mode === "rename" ? `hierarchy-rename-editor-${node.id}` : `hierarchy-create-editor-${parentId || "root"}`}
