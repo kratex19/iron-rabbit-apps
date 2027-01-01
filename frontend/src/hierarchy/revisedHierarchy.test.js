@@ -9,6 +9,7 @@ import {
   getDefaultHierarchyChildType,
   validateHierarchy,
 } from "./hierarchyModel";
+import { buildHierarchyRenderTree } from "./hierarchyTreeView";
 
 const add = (state, type, name, parentId, id) =>
   addHierarchyNode(state, { type, name, parentId, id });
@@ -77,6 +78,54 @@ describe("revised six-type hierarchy", () => {
 
     expect(getDefaultHierarchyChildType(T.MAIN)).toBe(T.SUBCATEGORY);
     expect(getDefaultHierarchyChildType(T.BRANCH)).toBeNull();
+  });
+
+  test("restores independent remembered quick-add types from the saved hierarchy into Home rows", () => {
+    let state = add(createEmptyHierarchy(), T.MAIN, "Main", null, "main");
+    state = add(state, T.SUBCATEGORY, "SC", "main", "sc");
+    state = add(state, T.LEVEL, "Writing", "sc", "writing");
+    state = add(state, T.SUBLEVEL, "Pencils", "writing", "pencils");
+    state = add(state, T.LEVEL, "Fresh level", "pencils", "fresh");
+    state = add(state, T.BRANCH, "Branch", "writing", "branch");
+    state = add(state, T.NESTED_SUBCATEGORY, "Nested SC", "sc", "nested");
+
+    // Simulate a saved record being reloaded. Home must pass through each
+    // parent's own remembered choice without deriving it from siblings.
+    const [main] = buildHierarchyRenderTree(JSON.parse(JSON.stringify(state)));
+    const [sc] = main.children;
+    const [writing, nested] = sc.children;
+    const [pencils, branch] = writing.children;
+    const [fresh] = pencils.children;
+
+    expect(main.green_plus_last_child_type).toBe(T.SUBCATEGORY);
+    expect(sc.green_plus_last_child_type).toBe(T.NESTED_SUBCATEGORY);
+    expect(writing.green_plus_last_child_type).toBe(T.BRANCH);
+    expect(pencils.green_plus_last_child_type).toBe(T.LEVEL);
+    expect(fresh.green_plus_last_child_type).toBeNull();
+    expect(nested.green_plus_last_child_type).toBeNull();
+    expect(branch.green_plus_last_child_type).toBeNull();
+
+    expect(getDefaultHierarchyChildType(writing.type, writing.green_plus_last_child_type)).toBe(T.BRANCH);
+    expect(getDefaultHierarchyChildType(pencils.type, pencils.green_plus_last_child_type)).toBe(T.LEVEL);
+    expect(getDefaultHierarchyChildType(fresh.type, fresh.green_plus_last_child_type)).toBe(T.SUBLEVEL);
+    expect(getDefaultHierarchyChildType(nested.type, nested.green_plus_last_child_type)).toBe(T.LEVEL);
+    expect(getDefaultHierarchyChildType(branch.type, T.LEVEL)).toBeNull();
+  });
+
+  test("remembers only permitted choices and otherwise uses the approved initial defaults", () => {
+    const defaults = { M: "SC", SC: "L", Sc: "L", L: "SL", SL: "SL" };
+    const choices = [...Object.values(T), null, "unknown"];
+    for (const [parentType, fallback] of Object.entries(defaults)) {
+      for (const choice of choices) {
+        const expected = getAllowedHierarchyChildTypes(parentType).includes(choice)
+          ? choice
+          : fallback;
+        expect(getDefaultHierarchyChildType(parentType, choice)).toBe(expected);
+      }
+    }
+    for (const choice of choices) {
+      expect(getDefaultHierarchyChildType("BR", choice)).toBeNull();
+    }
   });
 
   test("movement never renumbers permanent IDs or names", () => {

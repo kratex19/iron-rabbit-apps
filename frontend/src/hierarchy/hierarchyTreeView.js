@@ -62,6 +62,7 @@ export function buildHierarchyRenderTree(state) {
       accordion_open: node.accordion_open,
       favorite: node.favorite,
       pinned: node.pinned,
+      green_plus_last_child_type: node.green_plus_last_child_type ?? null,
       icon: node.icon,
       appearance: node.appearance ? { ...node.appearance } : {},
       description: node.description ?? "",

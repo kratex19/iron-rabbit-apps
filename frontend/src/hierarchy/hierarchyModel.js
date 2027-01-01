@@ -147,14 +147,18 @@ export function getAllowedHierarchyChildTypes(parentType = null) {
 }
 
 export function getDefaultHierarchyChildType(parentType, lastAddedType = null) {
-  if (parentType === "M") return "SC";
-  if (parentType === "SC" || parentType === "Sc") {
-    return allowedChildren(parentType).includes(lastAddedType)
-      ? lastAddedType
-      : "L";
-  }
-  if (parentType === "L" || parentType === "SL") return "SL";
-  return null;
+  // A Branch intentionally has no green quick-add; the blue plus still
+  // exposes every permitted Branch child. All other parent types remember
+  // their own last successful child type, falling back to the initial default
+  // when the saved choice is missing or no longer permitted.
+  const fallback = parentType === "M" ? "SC"
+    : parentType === "SC" || parentType === "Sc" ? "L"
+    : parentType === "L" || parentType === "SL" ? "SL"
+    : null;
+  if (fallback == null) return null;
+  return allowedChildren(parentType).includes(lastAddedType)
+    ? lastAddedType
+    : fallback;
 }
 
 
