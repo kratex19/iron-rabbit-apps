@@ -837,6 +837,11 @@ export function getHierarchyDisplayLabel(state, id) {
     .length;
 
   if (node.type === "SL") {
+    if (parent?.type === "SL") {
+      const parentLabel = getHierarchyDisplayLabel(state, parent.id);
+      const match = /^SL(\d+)$/.exec(parentLabel);
+      return match ? `SL${Number(match[1]) + 1}` : "SL1";
+    }
     return `SL${sameTypeIndex + 1}`;
   }
 

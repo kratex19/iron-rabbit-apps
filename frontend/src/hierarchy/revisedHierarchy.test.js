@@ -65,6 +65,33 @@ describe("revised six-type hierarchy", () => {
     expect(validateHierarchy(state).valid).toBe(true);
   });
 
+  test("continues direct nested Sublevel depth without changing independent chains", () => {
+    let state = add(createEmptyHierarchy(), T.MAIN, "School Supplies", null, "main");
+    state = add(state, T.SUBCATEGORY, "High School Supplies", "main", "sc");
+    state = add(state, T.LEVEL, "Writing Supplies", "sc", "writing");
+    state = add(state, T.SUBLEVEL, "Pencils", "writing", "pencils");
+    state = add(state, T.LEVEL, "Pencil Sizes", "pencils", "sizes");
+    state = add(state, T.SUBLEVEL, "No. 2 Pencils", "sizes", "no2");
+    state = add(state, T.SUBLEVEL, "Wooden Pencils", "no2", "wooden");
+    state = add(state, T.SUBLEVEL, "Another Wooden Type", "no2", "another");
+    state = add(state, T.SUBLEVEL, "Details", "wooden", "details");
+    state = add(state, T.LEVEL, "Independent Level", "details", "fresh-l");
+    state = add(state, T.SUBLEVEL, "Independent Sublevel", "fresh-l", "fresh-sl");
+
+    const expected = {
+      writing: "L1", pencils: "SL1", sizes: "L1", no2: "SL1",
+      wooden: "SL2", another: "SL2", details: "SL3",
+      "fresh-l": "L1", "fresh-sl": "SL1",
+    };
+    const before = JSON.stringify(state);
+    for (const [id, label] of Object.entries(expected)) {
+      expect(getHierarchyDisplayLabel(state, id)).toBe(label);
+    }
+    expect(JSON.stringify(state)).toBe(before);
+    expect(validateHierarchy(state).valid).toBe(true);
+    expect(state.nodes.no2.children_ids).toEqual(["wooden", "another"]);
+  });
+
   test("remembers last successful green-plus choice for a parent", () => {
     let state = add(createEmptyHierarchy(), T.MAIN, "Main", null, "main");
     state = add(state, T.SUBCATEGORY, "SC", "main", "sc");
