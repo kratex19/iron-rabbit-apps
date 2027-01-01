@@ -1936,8 +1936,8 @@
     box-shadow: 0 0 0 rgba(var(--hierarchy-new-glow), 0);
   }
   12% {
-    box-shadow: 0 0 14px rgba(var(--hierarchy-new-glow), 0.72),
-                0 0 4px rgba(var(--hierarchy-new-glow), 0.55);
+    box-shadow: 0 0 14px rgba(var(--hierarchy-new-glow), 0.88),
+                0 0 4px rgba(var(--hierarchy-new-glow), 0.72);
   }
   100% {
     box-shadow: 0 0 0 rgba(var(--hierarchy-new-glow), 0);

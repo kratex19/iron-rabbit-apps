@@ -110,6 +110,38 @@ describe("isolated hierarchy row", () => {
     }
   });
 
+  test.each([
+    ["M", "red", "239,68,68"],
+    ["SC", "blue", "96,165,250"],
+    ["Sc", "cyan", "34,211,238"],
+    ["L", "emerald", "52,211,153"],
+    ["SL", "amber", "251,191,36"],
+    ["BR", "purple", "168,85,247"],
+  ])("brightens only type borders and preserves the existing new-row glow color for %s", (type, color, glow) => {
+    for (const isDark of [true, false]) {
+      act(() => {
+        root.render(
+          <HierarchyRow
+            node={{ id: "border-test", type, label: type, name: "Example", hierarchy_new_glow: true }}
+            isDark={isDark}
+          />
+        );
+      });
+
+      const frame = container.querySelector('[data-testid="hierarchy-row-frame-border-test"]');
+      const badge = container.querySelector('[data-testid="hierarchy-type-border-test"]');
+      const border = `border-${color}-400/75`;
+      expect(frame.className).toContain(border);
+      expect(badge.className).toContain(border);
+      expect(frame.className).toContain(isDark ? "bg-white/[0.03]" : "bg-white");
+      expect(badge.className).toContain(`bg-${color}-500/15`);
+      expect(badge.className).toContain(`text-${color}-300`);
+      expect(frame.className).toContain("hierarchy-new-row");
+      expect(frame.style.getPropertyValue("--hierarchy-new-glow")).toBe(glow);
+      expect(frame.className).not.toMatch(/border-white\/10|border-gray-200/);
+    }
+  });
+
   test("semantic hierarchy plus on M offers only SC", () => {
     const onCreateChild = jest.fn();
     act(() => {
