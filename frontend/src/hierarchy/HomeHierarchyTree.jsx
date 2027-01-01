@@ -20,6 +20,7 @@ import HierarchyNodeEditor from "./HierarchyNodeEditor";
 import AccordionNoteItem from "../notes/AccordionNoteItem";
 import CategoryHeader from "../notes/CategoryHeader";
 import AccordionBody from "../components/AccordionBody";
+import { createHierarchyScrollStabilizer } from "./hierarchyScrollStabilizer";
 
 const EMPTY_TREE = Object.freeze([]);
 const EMPTY_NOTES = Object.freeze([]);
@@ -89,6 +90,7 @@ function SortableHomeHierarchyNode({
   newHierarchyNodeId,
   setNewHierarchyNodeId,
   ancestorClosing = false,
+  onBeforeCollapse,
 }) {
   const {
     attributes,
@@ -137,6 +139,7 @@ function SortableHomeHierarchyNode({
   const handleToggle = isAccordion
     ? (nodeId) => {
         const nextOpen = !isOpen;
+        if (!nextOpen) onBeforeCollapse?.();
         const subtreeIds = collectSubtreeIds(node);
         setAccordionOverrides(current => {
           const next = { ...current };
@@ -226,6 +229,7 @@ function SortableHomeHierarchyNode({
               newHierarchyNodeId,
               setNewHierarchyNodeId,
               ancestorClosing: ancestorClosing || !showContents,
+              onBeforeCollapse,
             }),
           })
         )
@@ -398,6 +402,14 @@ export default function HomeHierarchyTree({
   const [moveError, setMoveError] = useState("");
   const [localUncategorizedOpen, setLocalUncategorizedOpen] = useState(true);
   const [newHierarchyNodeId, setNewHierarchyNodeId] = useState(null);
+  const scrollStabilizerRef = useRef(null);
+  const setScrollFloorElement = useCallback(element => {
+    scrollStabilizerRef.current?.dispose();
+    scrollStabilizerRef.current = element ? createHierarchyScrollStabilizer(element) : null;
+  }, []);
+  const stabilizeBeforeCollapse = useCallback(() => {
+    scrollStabilizerRef.current?.reserve();
+  }, []);
 
   const safeTree = Array.isArray(tree) ? tree : null;
   const safeUnresolvedNotes = Array.isArray(unresolvedNotes)
@@ -522,6 +534,7 @@ export default function HomeHierarchyTree({
     onRenameNode,
     newHierarchyNodeId,
     setNewHierarchyNodeId,
+    onBeforeCollapse: stabilizeBeforeCollapse,
   });
 
   const rootEditor = editorState?.mode === "create" && editorState.parentId == null
@@ -645,8 +658,8 @@ export default function HomeHierarchyTree({
       onDragEnd: handleDragEnd,
     },
     React.createElement(
-      React.Fragment,
-      null,
+      "div",
+      { ref: setScrollFloorElement, className: "min-w-0", "data-testid": "home-hierarchy-scroll-floor" },
       treeContent,
       moveError
         ? React.createElement(

@@ -150,6 +150,38 @@ describe("isolated permanent-ID Home hierarchy renderer", () => {
     }
   });
 
+  test("reserves the page scroll position before a real hierarchy collapse", () => {
+    act(() => root.render(<HomeHierarchyTree tree={makeTree()} />));
+    const floor = container.querySelector('[data-testid="home-hierarchy-scroll-floor"]');
+    const page = document.scrollingElement || document.documentElement;
+    const descriptors = Object.fromEntries(["scrollTop", "scrollHeight", "clientHeight"]
+      .map(key => [key, Object.getOwnPropertyDescriptor(page, key)]));
+    const measure = jest.spyOn(floor, "getBoundingClientRect").mockReturnValue({ height: 650 });
+
+    try {
+      Object.defineProperties(page, {
+        scrollTop: { configurable: true, writable: true, value: 700 },
+        scrollHeight: { configurable: true, value: 1200 },
+        clientHeight: { configurable: true, value: 500 },
+      });
+      act(() => container.querySelector('[data-testid="hierarchy-row-main-1"]').click());
+      expect(floor.style.minHeight).toBe("650px");
+      expect(container.querySelector('[data-testid="hierarchy-row-main-1"]').getAttribute("aria-expanded")).toBe("false");
+      page.scrollTop = 600;
+      window.dispatchEvent(new Event("scroll"));
+      expect(floor.style.minHeight).toBe("550px");
+      page.scrollTop = 0;
+      window.dispatchEvent(new Event("scroll"));
+      expect(floor.style.minHeight).toBe("");
+    } finally {
+      measure.mockRestore();
+      for (const [key, descriptor] of Object.entries(descriptors)) {
+        if (descriptor) Object.defineProperty(page, key, descriptor);
+        else delete page[key];
+      }
+    }
+  });
+
   test("rapid reopening cancels cleanup without changing saved subtree toggle behavior", () => {
     jest.useFakeTimers();
     try {
