@@ -20,37 +20,37 @@ const TYPE_STYLES = Object.freeze({
     text: "M",
     color: "text-red-300",
     background: "bg-red-500/15",
-    border: "border-red-400/50",
+    border: "border-red-400/75",
   },
   SC: {
     text: "SC",
     color: "text-blue-300",
     background: "bg-blue-500/15",
-    border: "border-blue-400/50",
+    border: "border-blue-400/75",
   },
   Sc: {
     text: "Sc",
     color: "text-cyan-300",
     background: "bg-cyan-500/15",
-    border: "border-cyan-400/50",
+    border: "border-cyan-400/75",
   },
   L: {
     text: "L",
     color: "text-emerald-300",
     background: "bg-emerald-500/15",
-    border: "border-emerald-400/50",
+    border: "border-emerald-400/75",
   },
   SL: {
     text: "SL",
     color: "text-amber-300",
     background: "bg-amber-500/15",
-    border: "border-amber-400/50",
+    border: "border-amber-400/75",
   },
   BR: {
     text: "BR",
     color: "text-purple-300",
     background: "bg-purple-500/15",
-    border: "border-purple-400/50",
+    border: "border-purple-400/75",
   },
 });
 
@@ -161,7 +161,7 @@ export default function HierarchyRow({
   const PinIcon = LucideIcons.Pin || LucideIcons.Star;
   const hasActions = canTrash || canReportGlitch || canTogglePin || canCreateChild || canRename;
   const hasDragHandle = !!dragHandleProps;
-  const rowShellClass = `relative flex min-w-0 w-full items-center gap-0.5 rounded-lg border p-1 focus-within:ring-1 focus-within:ring-indigo-400/70 sm:gap-1 sm:p-1.5 ${isDark ? "border-white/10 bg-white/[0.03]" : "border-gray-200 bg-white"}`;
+  const rowShellClass = `relative flex min-w-0 w-full items-center gap-0.5 rounded-lg border p-1 focus-within:ring-1 focus-within:ring-indigo-400/70 sm:gap-1 sm:p-1.5 ${typeStyle.border} ${isDark ? "bg-white/[0.03]" : "bg-white"}`;
   const hierarchyNewGlowStyle = node.hierarchy_new_glow
     ? {
         "--hierarchy-new-glow": ({
